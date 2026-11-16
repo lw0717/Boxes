@@ -431,8 +431,16 @@ void ProcessBinary(uint8_t* dest, uint8_t* src, size_t size){
 }
 
 void LoadRom(){
-	uint8_t* temp_buff = (uint8_t*)malloc(ROM_SIZE);
+	uint8_t* temp_buff = (uint8_t*)calloc(1, ROM_SIZE);
 	FILE* file = fopen(nc1020_rom.romPath.c_str(), "rb");
+	if (temp_buff == NULL || file == NULL) {
+		printf("load rom failed: %s\n", nc1020_rom.romPath.c_str());
+		free(temp_buff);
+		if (file) {
+			fclose(file);
+		}
+		return;
+	}
 	fread(temp_buff, 1, ROM_SIZE, file);
 	ProcessBinary(rom_buff, temp_buff, ROM_SIZE);
 	free(temp_buff);
@@ -440,8 +448,16 @@ void LoadRom(){
 }
 
 void LoadNor(){
-	uint8_t* temp_buff = (uint8_t*)malloc(NOR_SIZE);
+	uint8_t* temp_buff = (uint8_t*)calloc(1, NOR_SIZE);
 	FILE* file = fopen(nc1020_rom.norFlashPath.c_str(), "rb");
+	if (temp_buff == NULL || file == NULL) {
+		printf("load nor flash failed: %s\n", nc1020_rom.norFlashPath.c_str());
+		free(temp_buff);
+		if (file) {
+			fclose(file);
+		}
+		return;
+	}
 	fread(temp_buff, 1, NOR_SIZE, file);
 	ProcessBinary(nor_buff, temp_buff, NOR_SIZE);
 	free(temp_buff);
@@ -451,8 +467,19 @@ void LoadNor(){
 void SaveNor(){
 	uint8_t* temp_buff = (uint8_t*)malloc(NOR_SIZE);
 	FILE* file = fopen(nc1020_rom.norFlashPath.c_str(), "wb");
+	if (temp_buff == NULL || file == NULL) {
+		printf("save nor flash failed: %s\n", nc1020_rom.norFlashPath.c_str());
+		free(temp_buff);
+		if (file) {
+			fclose(file);
+		}
+		return;
+	}
 	ProcessBinary(temp_buff, nor_buff, NOR_SIZE);
-	fwrite(temp_buff, 1, NOR_SIZE, file);
+	size_t written = fwrite(temp_buff, 1, NOR_SIZE, file);
+	if (written != NOR_SIZE) {
+		printf("save nor flash incomplete: %zu/%zu\n", written, NOR_SIZE);
+	}
 	fflush(file);
 	free(temp_buff);
 	fclose(file);
@@ -536,7 +563,7 @@ inline void Store(uint16_t addr, uint8_t value) {
                 if (fp_type == 1) {
                     fp_bank_idx = bank_idx;
                     fp_bak1 = bank[0x4000];
-                    fp_bak1 = bank[0x4001];
+                    fp_bak2 = bank[0x4001];
                 }
                 fp_step = 3;
                 return;
@@ -608,7 +635,7 @@ void Initialize(WqxRom rom) {
 	for (size_t i=0; i<0x100; i++) {
 		rom_volume0[i] = rom_buff + (0x8000 * i);
 		rom_volume1[i] = rom_buff + (0x8000 * (0x100 + i));
-		rom_volume1[i] = rom_buff + (0x8000 * (0x200 + i));
+		rom_volume2[i] = rom_buff + (0x8000 * (0x200 + i));
 	}
 	for (size_t i=0; i<0x20; i++) {
 		nor_banks[i] = nor_buff + (0x8000 * i);
@@ -674,6 +701,7 @@ void ResetStates(){
 
 	memset(fp_buff, 0, 0x100);
 	fp_step = 0;
+	fp_type = 0;
 
 	should_irq = false;
 
@@ -704,8 +732,13 @@ void LoadStates(){
 	if (file == NULL) {
 		return;
 	}
-	fread(&nc1020_states, 1, sizeof(nc1020_states), file);
+	size_t read_size = fread(&nc1020_states, 1, sizeof(nc1020_states), file);
 	fclose(file);
+	if (read_size != sizeof(nc1020_states)) {
+		printf("load states incomplete: %zu/%zu\n", read_size, sizeof(nc1020_states));
+		ResetStates();
+		return;
+	}
 	if (version != VERSION) {
 		return;
 	}
@@ -714,7 +747,14 @@ void LoadStates(){
 
 void SaveStates(){
 	FILE* file = fopen(nc1020_rom.statesPath.c_str(), "wb");
-	fwrite(&nc1020_states, 1, sizeof(nc1020_states), file);
+	if (file == NULL) {
+		printf("save states failed: %s\n", nc1020_rom.statesPath.c_str());
+		return;
+	}
+	size_t written = fwrite(&nc1020_states, 1, sizeof(nc1020_states), file);
+	if (written != sizeof(nc1020_states)) {
+		printf("save states incomplete: %zu/%zu\n", written, sizeof(nc1020_states));
+	}
 	fflush(file);
 	fclose(file);
 }
