@@ -15,9 +15,9 @@
 #define LCD_HEIGHT 80
 // 1bpp 有效像素区：drawRect 按这 1600 字节展开（`每字节 8 像素`）。
 #define WQX_LCD_BUFF_SIZE 1600
-// 实际分配容量：NC3000 灰阶模式下 CopyLcdBuffer 会写 3200 字节（2bpp），
-// 必须按最大写入量分配，否则灰阶模式下每帧越界写 1600 字节导致堆破坏。
-// 多余的 1600 字节在 1bpp 渲染路径下被忽略，屏幕像素零变化。
+// 实际分配容量：NC3000 灰阶模式下 CopyLcdBuffer 会写 3200 字节（2bpp，
+// 4 灰阶），drawRect 按 IsGreyMode 解码全部 3200 字节铺满 160x80；
+// 1bpp 模式只写/解码前 1600 字节。按最大写入量分配避免灰阶下堆越界。
 #define WQX_LCD_CAPACITY 3200
 #define IOS_LCD_BUFF_SIZE 1600*8
 
@@ -74,14 +74,38 @@
 // An empty implementation adversely affects performance during animation.
 - (void)drawRect:(CGRect)rect {
 
-    BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer] : NO;
+    BOOL greyMode = NO;
+    BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer greyMode:&greyMode] : NO;
     if (!_needUpdate || !copied) return;
 
-    int index = 0;
-    for (int i=0; i<WQX_LCD_BUFF_SIZE; i++) {
-        uint8_t p = _wqcLcdBuffer[i];
-        for (int j=0; j<8; j++) {
-            _iosLcdBuffer[index++] = (uint8_t) ((p & (1 << (7 - j))) != 0 ? 0xFF : 0x00);
+    if (greyMode) {
+        // NC3000 4-grey mode: 3200 bytes, 2 bits per pixel (4 pixels/byte).
+        // Mirrors the reference core's display.cpp grey decoder:
+        //   value = (buf[i] >> (6 - j*2)) & 0x03;  pos = i*4 + j
+        // 3200 bytes * 4 pixels = 12800 = 160*80, filling the whole screen.
+        // The core's grey palette is {245,180,105,0} (white->black); map it to
+        // alpha as (255 - level) so darker pixels are more opaque, matching the
+        // 1bpp path where a set bit (a "black" pixel) becomes 0xFF.
+        static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
+        const int greyBytes = WQX_LCD_CAPACITY;  // 3200
+        for (int i = 0; i < greyBytes; ++i) {
+            uint8_t p = _wqcLcdBuffer[i];
+            for (int j = 0; j < 4; ++j) {
+                uint8_t value = (uint8_t)((p >> (6 - j * 2)) & 0x03);
+                int pos = i * 4 + j;
+                if (pos < IOS_LCD_BUFF_SIZE) {
+                    _iosLcdBuffer[pos] = kGreyAlpha[value];
+                }
+            }
+        }
+    } else {
+        // Normal 1bpp: 1600 bytes, 8 pixels/byte.
+        int index = 0;
+        for (int i=0; i<WQX_LCD_BUFF_SIZE; i++) {
+            uint8_t p = _wqcLcdBuffer[i];
+            for (int j=0; j<8; j++) {
+                _iosLcdBuffer[index++] = (uint8_t) ((p & (1 << (7 - j))) != 0 ? 0xFF : 0x00);
+            }
         }
     }
 

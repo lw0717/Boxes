@@ -27,7 +27,10 @@
 
 - (void)runTimeSlice:(size_t)milliseconds;
 - (void)setKey:(uint8_t)keyCode down:(BOOL)down;
-- (BOOL)copyLcdBuffer:(uint8_t *)buffer;
+// Copies the LCD into `buffer` (capacity >= 3200 bytes) and reports, via
+// `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp (NO).  Both are
+// captured under one lock so the mode cannot change between copy and decode.
+- (BOOL)copyLcdBuffer:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode;
 - (void)loadState;
 - (void)saveState;
 

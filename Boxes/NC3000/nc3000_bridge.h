@@ -56,8 +56,14 @@ uint32_t AudioSampleRate();
 // Copy the LCD into `buffer`.  Callers MUST provide at least 3200 bytes.
 // Normal 1bpp mode writes 1600 bytes; NC3000/NC2000 grey mode (lcd_addr==0x1380)
 // writes 3200 bytes of 2bpp data.  LWWQXLCDView allocates 3200 (WQX_LCD_CAPACITY)
-// and consumes the first 1600 bytes as 1bpp.
+// and decodes either 1bpp (first 1600 bytes) or 2bpp (all 3200 bytes) per
+// IsGreyMode().
 bool CopyLcdBuffer(uint8_t* buffer);
+
+// True when the core is rendering the 4-grey 2bpp framebuffer (lcd_addr==0x1380).
+// Query this together with CopyLcdBuffer under the same backend lock so the
+// mode cannot change between the copy and the decode.
+bool IsGreyMode();
 
 // Load / save the emulator state from/to config.state_path.
 void LoadState();

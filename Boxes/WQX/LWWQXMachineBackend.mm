@@ -137,15 +137,23 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     }
 }
 
-- (BOOL)copyLcdBuffer:(uint8_t *)buffer {
+- (BOOL)copyLcdBuffer:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode {
+    if (outGreyMode) *outGreyMode = NO;
     // Called from the main thread on every drawRect.  tryLock keeps the main
     // thread non-blocking: if the simulation thread holds the lock (up to
     // ~20ms), skip this frame rather than stalling UI (drawRect handles NO).
     if (![_lock tryLock]) return NO;
     @try {
-        return self.isNC3000
-            ? wqx::nc3000::CopyLcdBuffer(buffer)
-            : wqx::CopyLcdBuffer(buffer);
+        bool ok;
+        if (self.isNC3000) {
+            ok = wqx::nc3000::CopyLcdBuffer(buffer);
+            // Capture the mode under the same lock as the copy so the mode
+            // cannot change between copying and decoding on the main thread.
+            if (outGreyMode) *outGreyMode = wqx::nc3000::IsGreyMode() ? YES : NO;
+        } else {
+            ok = wqx::CopyLcdBuffer(buffer);  // NC1020 is always 1bpp
+        }
+        return ok;
     } @finally {
         [_lock unlock];
     }

@@ -109,6 +109,10 @@ bool CopyLcdBuffer(uint8_t* buffer) {
     return ::CopyLcdBuffer(buffer);
 }
 
+bool IsGreyMode() {
+    return ::is_grey_mode();
+}
+
 void LoadState() {
     if (!g_config.state_path.empty()) {
         nc2k_rom.statesPath = g_config.state_path;
