@@ -1,0 +1,50 @@
+//
+//  LWWQXArchive.h
+//  NC1020
+//
+//  Created by lw0717 on 2024/4/16.
+//  Copyright © 2024 lw0717. All rights reserved.
+//
+
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface LWWQXArchive : NSObject
+
+@property (nonatomic, copy) NSString *name;
+
+@property (nonatomic, copy) NSString *directory;
+/// rom: eg. obj_lu.bin
+@property (nonatomic, copy) NSString *romName;
+/// backups nor flash, fls: eg. obj_nc1020.fls
+@property (nonatomic, copy) NSString *flsName;
+/// fls: eg. nc1020.fls
+@property (nonatomic, copy) NSString *norFlashName;
+/// sts: eg. nc1020.sts
+@property (nonatomic, copy) NSString *statesName;
+
+/// 0 = NC1020, 1 = NC3000. Stored as number in config.json.
+@property (nonatomic, assign) NSInteger machine;
+
+/// NC3000 only: NAND dumps and optional speech DSP firmware.
+@property (nonatomic, copy) NSString *nandName;
+@property (nonatomic, copy) NSString *nand0Name;
+@property (nonatomic, copy) NSString *dspFirmwareName;
+
+- (instancetype)initWithName:(NSString *)name directory:(NSString *)directory;
+- (instancetype)initWithDictionary:(NSDictionary *)dict;
+
+- (NSString *)romPath;
+- (NSString *)flsPath;
+- (NSString *)norFlashPath;
+- (NSString *)statesPath;
+- (NSString *)nandPath;
+- (NSString *)nand0Path;
+- (NSString *)dspFirmwarePath;
+
+- (NSDictionary *)toDictionary;
+
+@end
+
+NS_ASSUME_NONNULL_END

@@ -1,0 +1,69 @@
+#ifndef NC3000_BRIDGE_H_
+#define NC3000_BRIDGE_H_
+
+// C++ bridge that exposes the vendored GPL-3.0 NC3000 core through the same
+// minimal API shape used by Boxes' nc1020.h.  The core itself is in
+// Boxes/NC3000/src_nc3000; this header is the only file Boxes needs to include.
+//
+// NOTE (licensing): linking this bridge makes the calling binary a derivative
+// work of GPL-3.0 code.  See Boxes/NC3000/README.md.
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string>
+
+namespace wqx {
+namespace nc3000 {
+
+// Files: NOR dump path, NAND dump path, optional nand0 path, optional state path.
+// An empty nand0 path makes the core synthesize a 64-page all-FF image.
+struct NC3000Config {
+    std::string nor_path;
+    std::string nand_path;
+    std::string nand0_path;
+    std::string state_path;
+};
+
+// Initialize the core with explicit dump paths and start from a clean reset.
+void Initialize(const NC3000Config& config);
+
+// Run one millisecond of emulated time.  `speed_up` is accepted for API
+// parity with nc1020; the reference core controls speed via its own globals.
+void RunTimeSlice(size_t milliseconds, bool speed_up);
+
+// Inject a key by matrix coordinate (row 0..7, col 0..15).
+void SetKeyMatrix(int row, int col, bool down);
+
+// Inject a key by the NC3000 firmware key code used by the app's keyboard
+// views (e.g. Q=0x20, Y=0x25, N=0x35, Z=0x30).  The bridge maps the key code
+// to the real matrix (row, col) using the reference core's authoritative
+// key table (src_nc3000/key_new.cpp), then calls SetKeyMatrix().
+void SetKey(uint8_t key_code, bool down);
+
+// Load a factory 061.dat firmware dump from `path` (64 KB, header 283D).
+// Returns true if accepted.  No firmware bytes are stored by the bridge beyond
+// the in-memory copy inside the DSP core.  Must be called before Initialize().
+bool LoadFirmware(const std::string& path);
+// True if a real 061.dat firmware has been injected.
+bool HasFirmware();
+
+// Pull mixed PCM (16-bit signed mono) decoded by the core.  Returns the number
+// of frames actually written (frames with no decoded audio are written as 0).
+// Sample rate is reported by AudioSampleRate() (44100 Hz fixed output).
+size_t ReadAudio(int16_t* out, size_t frames);
+uint32_t AudioSampleRate();
+
+// Copy the 160x80 1bpp LCD (1600 bytes) into `buffer`.
+bool CopyLcdBuffer(uint8_t* buffer);
+
+// Load / save the emulator state from/to config.state_path.
+void LoadState();
+void SaveState();
+
+// Reset the machine (warm reset).
+void Reset();
+
+}  // namespace nc3000
+}  // namespace wqx
+
+#endif /* NC3000_BRIDGE_H_ */

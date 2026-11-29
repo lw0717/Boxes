@@ -1,0 +1,12 @@
+# 构建产物
+build/
+out/
+*.exe
+*.o
+*.obj
+__pycache__/
+
+# 固件本体（凌阳版权物，自己 dump 自己生成）
+rom/*.dat
+emu/firmware_061.c
+host/firmware_061_nand.c

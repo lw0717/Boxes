@@ -1,0 +1,135 @@
+# XcodeGen project definition — the single source of truth for the Boxes
+# Xcode project.  Regenerate with:
+#     xcodegen generate
+# (Previously the project was maintained by CocoaPods + hand-edited pbxproj
+# patch scripts; those are being retired.)
+#
+# NOTE: CocoaPods was removed.  MBProgressHUD is vendored as local source under
+# Boxes/Utils/MBProgressHUD/ (see its LICENSE).
+
+name: Boxes
+options:
+  bundleIdPrefix: com.lw
+  deploymentTarget:
+    iOS: "15.0"
+  groupSortPosition: top
+  fileTypes:
+   inc:
+      file: true
+
+configs:
+  Debug: debug
+  Release: release
+
+settingGroups:
+  common:
+    CODE_SIGN_IDENTITY: "Apple Development"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    PROVISIONING_PROFILE_SPECIFIER: ""
+    PRODUCT_NAME: "电子盒子"
+    MARKETING_VERSION: "3.4.10"
+    CURRENT_PROJECT_VERSION: 1
+    INFOPLIST_FILE: Boxes/SupportingFiles/Info.plist
+    INFOPLIST_KEY_CFBundleDisplayName: "电子盒子"
+    PRODUCT_BUNDLE_IDENTIFIER: com.lw.NC1020
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    COMPRESS_PNG_FILES: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME: LaunchImage
+    LD_RUNPATH_SEARCH_PATHS:
+      - "$(inherited)"
+      - "@executable_path/Frameworks"
+    HEADER_SEARCH_PATHS:
+      - "$(inherited)"
+      - "$(SRCROOT)/Boxes/NC3000"
+      - "$(SRCROOT)/Boxes/NC3000/src_nc3000"
+      - "$(SRCROOT)/Boxes/NC3000/src_nc3000/ansi"
+      - "$(SRCROOT)/Boxes/NC3000/src_nc3000/compare"
+      - "$(SRCROOT)/Boxes/NC3000/src_nc3000/misc"
+      - "$(SRCROOT)/Boxes/NC3000/spce061a/emu"
+      - "$(SRCROOT)/Boxes/NC3000/spce061a/host"
+      - "$(SRCROOT)/Boxes/NC3000/sdlshim"
+      - "$(SRCROOT)/Boxes/NC3000/sdlshim/SDL2"
+    GCC_PREPROCESSOR_DEFINITIONS:
+      - "$(inherited)"
+      - HANDYPSP
+
+targets:
+  Boxes:
+    type: application
+    platform: iOS
+    sources:
+      # Single Boxes source root so xcodegen mirrors the on-disk tree:
+      #   Boxes > AppDelegate/Controller/.../NC1020/NC3000/WQX/...
+      # NC3000 > src_nc3000 > ansi/compare/dsp/misc, spce061a > emu/host.
+      # Excludes below are relative to Boxes/.
+      - path: Boxes
+        excludes:
+          - "SupportingFiles/Info.plist"
+          - "SupportingFiles/LaunchScreen.storyboard"
+          - "SupportingFiles/Images.xcassets"
+          - "**/.DS_Store"
+          - "**/*.txt"
+          - "**/*.md"
+          - "**/*.mdown"
+          - "**/*.py"
+          - "**/*.ps1"
+          - "**/*.git*"     # .gitignore / .git files
+          - "**/LICENSE*"
+          - "**/CMakeLists.txt"
+          - "**/Pods*"
+          # NC3000: GUI/test/tool sources (need real SDL2 or have own main()).
+          - "NC3000/sdlshim/**"
+          - "NC3000/bridge_test.cpp"
+          - "NC3000/src_nc3000/main.cpp"
+          - "NC3000/src_nc3000/display.cpp"
+          - "NC3000/src_nc3000/headless/**"
+          - "NC3000/src_nc3000/lcdstripe/**"
+          - "NC3000/src_nc3000/misc/udp_server.cpp"
+          - "NC3000/spce061a/emu/a1600*.c"
+          - "NC3000/spce061a/emu/demo_*.c"
+          - "NC3000/spce061a/emu/main_*.c"
+          - "NC3000/spce061a/host/diag_start.c"
+          - "NC3000/spce061a/host/dsp_probe.c"
+          - "NC3000/spce061a/host/dsp_selftest.c"
+          - "NC3000/spce061a/host/nc3000_conformance.c"
+          - "NC3000/spce061a/host/nc3000_version.c"
+          - "NC3000/spce061a/host/nc3000_word.c"
+          - "NC3000/spce061a/host/s200_*.c"
+          - "NC3000/spce061a/host/wd_probe.c"
+          - "NC3000/spce061a/host/wire_replay.c"
+          - "NC3000/spce061a/host/word_*.c"
+      - path: Boxes/SupportingFiles/LaunchScreen.storyboard
+        buildPhase: resources
+      - path: Boxes/SupportingFiles/Images.xcassets
+        buildPhase: resources
+    settings:
+      groups: [common]
+    dependencies:
+      - sdk: AVFoundation.framework
+    preBuildScripts: []
+    postBuildScripts: []
+    # Use the existing Info.plist as-is (do NOT let xcodegen regenerate it —
+    # it would drop UIApplicationSceneManifest / ITSAppUsesNonExemptEncryption).
+
+schemes:
+  Boxes:
+    build:
+      targets:
+        Boxes: [build, run, test, profile, analyze, archive]
+    run:
+      config: Debug
+    test:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

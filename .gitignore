@@ -1,3 +1,21 @@
+.workbuddy/
+.workbuddy-ai/
+.zcode/
+
+# WQX ROM dumps: never commit or bundle these in the App Store build.
+# Users import their own dumps through the document picker.
+roms/
+*.bin
+*.nor
+*.nand
+*.nand0
+*.fls
+*.sts
+*.rom
+*.sav
+*.state
+061.dat
+
 # Xcode
 #
 # gitignore contributors: remember to update Global/Xcode.gitignore, Objective-C.gitignore & Swift.gitignore
@@ -54,16 +72,8 @@ playground.xcworkspace
 
 .build/
 
-# CocoaPods
-#
-# We recommend against adding the Pods directory to your .gitignore. However
-# you should judge for yourself, the pros and cons are mentioned at:
-# https://guides.cocoapods.org/using/using-cocoapods.html#should-i-check-the-pods-directory-into-source-control
-#
-Pods/
-#
-# Add this line if you want to avoid checking in source code from the Xcode workspace
-# *.xcworkspace
+# XcodeGen generated project is checked in; regenerate with `xcodegen generate`.
+# CocoaPods was retired — MBProgressHUD is vendored under Boxes/Utils/MBProgressHUD/.
 
 # Carthage
 #
