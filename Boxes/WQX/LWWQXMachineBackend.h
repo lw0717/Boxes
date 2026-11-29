@@ -31,4 +31,8 @@
 - (void)loadState;
 - (void)saveState;
 
+// Audio (NC3000).  Returned sample rate is the mixer's fixed output rate.
+- (size_t)readAudio:(int16_t *)out frames:(size_t)frames;
+- (uint32_t)audioSampleRate;
+
 @end

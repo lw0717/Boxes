@@ -73,7 +73,7 @@
     [self.backend initializeCore];
     [[self.screenView lcdView] setBackend:self.backend];
     if (self.backend.hasAudio) {
-        self.audioOutput = [[LWAudioOutput alloc] init];
+        self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
         [self.audioOutput start];
     }
 

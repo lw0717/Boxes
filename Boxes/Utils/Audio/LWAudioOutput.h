@@ -7,13 +7,15 @@
 
 #import <Foundation/Foundation.h>
 
+@class LWWQXMachineBackend;
+
 NS_ASSUME_NONNULL_BEGIN
 
-/// Plays the NC3000 core's mixed PCM (beeper + emulated 061 speech) through
-/// AVAudioEngine.  Only meaningful when a real 061.dat firmware is loaded;
-/// otherwise the core yields silence and this is a no-op.
+/// Plays PCM from the machine backend through AVAudioEngine.  Knows nothing
+/// about the concrete emulator cores — it only pulls samples from the backend.
 @interface LWAudioOutput : NSObject
 
+- (instancetype)initWithBackend:(LWWQXMachineBackend *)backend;
 - (void)start;
 - (void)stop;
 

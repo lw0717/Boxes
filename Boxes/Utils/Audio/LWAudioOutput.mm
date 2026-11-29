@@ -4,18 +4,24 @@
 //
 
 #import "LWAudioOutput.h"
-#import "nc3000_bridge.h"
+#import "LWWQXMachineBackend.h"
 #import <AVFoundation/AVFoundation.h>
 #include <vector>
 
 @interface LWAudioOutput () {
     AVAudioEngine *_engine;
     AVAudioSourceNode *_sourceNode;
+    LWWQXMachineBackend *_backend;
     std::vector<int16_t> _scratch;
 }
 @end
 
 @implementation LWAudioOutput
+
+- (instancetype)initWithBackend:(LWWQXMachineBackend *)backend {
+    if (self = [super init]) _backend = backend;
+    return self;
+}
 
 - (void)dealloc {
     [self stop];
@@ -24,7 +30,7 @@
 - (void)start {
     if (_engine) return;
 
-    double coreRate = static_cast<double>(wqx::nc3000::AudioSampleRate());
+    double coreRate = static_cast<double>([_backend audioSampleRate]);
     if (coreRate < 7000.0 || coreRate > 48000.0) coreRate = 44100.0;
     AVAudioFormat *format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:coreRate channels:1];
 
@@ -39,7 +45,7 @@
             return noErr;
         }
         strongSelf->_scratch.resize(frameCount);
-        wqx::nc3000::ReadAudio(strongSelf->_scratch.data(), frameCount);
+        [strongSelf->_backend readAudio:strongSelf->_scratch.data() frames:frameCount];
         float *out = static_cast<float *>(outputData->mBuffers[0].mData);
         for (AVAudioFrameCount i = 0; i < frameCount; ++i) {
             out[i] = static_cast<float>(strongSelf->_scratch[i]) / 32768.0f;

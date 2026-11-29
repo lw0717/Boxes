@@ -96,40 +96,6 @@ static dispatch_once_t _wqx_once_token;
     return newArchive;
 }
 
-- (wqx::WqxRom)wqxRomWithArchive:(LWWQXArchive *)archive {
-    wqx::WqxRom rom;
-    NSString *basePath = [LWFileTools documentDirectoryPath];
-    rom.romPath = [basePath stringByAppendingPathComponent:archive.romPath].UTF8String;
-    rom.norFlashPath = [basePath stringByAppendingPathComponent:archive.norFlashPath].UTF8String;
-    rom.statesPath = [basePath stringByAppendingPathComponent:archive.statesPath].UTF8String;
-    return rom;
-}
-
-- (wqx::nc3000::NC3000Config)nc3000ConfigWithArchive:(LWWQXArchive *)archive {
-    wqx::nc3000::NC3000Config config;
-    NSString *basePath = [LWFileTools documentDirectoryPath];
-
-    // The NC3000 NOR dump lives in `romPath` (the file-picker writes it into
-    // the slot labelled "NOR 文件").  `norFlashPath` is the NC1020 flash
-    // backup slot and must NOT be used here.
-    NSString *norRel = archive.romPath;
-    NSString *norAbs = [basePath stringByAppendingPathComponent:norRel];
-    // Backward compatibility: archives created before this fix might still
-    // point at the wrong file; fall back to the literal nc3000.nor name.
-    if (![[NSFileManager defaultManager] fileExistsAtPath:norAbs]) {
-        NSString *fallback = [[basePath stringByAppendingPathComponent:archive.directory]
-                              stringByAppendingPathComponent:@"nc3000.nor"];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:fallback]) norAbs = fallback;
-    }
-    config.nor_path = norAbs.UTF8String;
-    config.nand_path = [basePath stringByAppendingPathComponent:archive.nandPath].UTF8String;
-    if (archive.nand0Path.length) {
-        config.nand0_path = [basePath stringByAppendingPathComponent:archive.nand0Path].UTF8String;
-    }
-    config.state_path = [basePath stringByAppendingPathComponent:archive.statesPath].UTF8String;
-    return config;
-}
-
 - (void)removeAllArchives {
     [_archives removeAllObjects];
 }

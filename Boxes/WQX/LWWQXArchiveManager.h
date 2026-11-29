@@ -7,10 +7,11 @@
 //
 
 #import <Foundation/Foundation.h>
-#import "nc1020.h"
-#import "nc3000_bridge.h"
 #import "UIColor+LW.h"
 #import "LWWQXArchive.h"
+
+// Pure archive persistence.  No emulator / C++ headers here — all core
+// interaction lives in LWWQXMachineBackend.
 
 @interface LWWQXArchiveManager : NSObject
 
@@ -20,11 +21,6 @@
 
 - (LWWQXArchive *)archiveWithName:(NSString *)name;
 - (LWWQXArchive *)archiveCopyFrom:(LWWQXArchive *)archive withNewName:(NSString *)name;
-
-- (wqx::WqxRom)wqxRomWithArchive:(LWWQXArchive *)archive;
-
-/// NC3000 (GPL core) config with absolute dump paths from an archive.
-- (wqx::nc3000::NC3000Config)nc3000ConfigWithArchive:(LWWQXArchive *)archive;
 
 - (void)addArchive:(LWWQXArchive *)archive;
 - (void)removeArchiveWithName:(NSString *)name;

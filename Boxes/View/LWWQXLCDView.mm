@@ -7,10 +7,9 @@
 //
 
 #import "LWWQXLCDView.h"
-#import "nc1020.h"
 #import "LWWQXMachineBackend.h"
+#import "UIColor+LW.h"
 #import <QuartzCore/QuartzCore.h>
-#import "LWWQXArchiveManager.h"
 
 #define LCD_WIDTH 160
 #define LCD_HEIGHT 80
@@ -70,9 +69,7 @@
 // An empty implementation adversely affects performance during animation.
 - (void)drawRect:(CGRect)rect {
 
-    BOOL copied = self.backend
-        ? [self.backend copyLcdBuffer:_wqcLcdBuffer]
-        : wqx::CopyLcdBuffer(_wqcLcdBuffer);
+    BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer] : NO;
     if (!_needUpdate || !copied) return;
 
     int index = 0;
