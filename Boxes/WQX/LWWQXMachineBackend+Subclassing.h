@@ -1,0 +1,34 @@
+//
+//  LWWQXMachineBackend+Subclassing.h
+//  nc1020
+//
+//  Internal contract between the LWWQXMachineBackend base class and its
+//  concrete subclasses.  NOT part of the public app interface: only the
+//  backend base/implementation files and the two machine subclasses import it.
+//
+//  Subclasses override the `Impl` methods; the base's public template methods
+//  hold the recursive lock (except audio, which keeps the core's own mutex).
+//
+
+#import "LWWQXMachineBackend.h"
+
+@class LWWQXArchive;
+
+@interface LWWQXMachineBackend (Subclassing)
+
+/// The archive this backend was created for (readonly for subclasses).
+@property (nonatomic, strong, readonly) LWWQXArchive *archive;
+
+/// Subclasses must override every method below.  The base implementations
+/// raise an exception so a missing override fails loudly in development.
+- (BOOL)hasAudioImpl;
+- (void)initializeCoreImpl;
+- (void)runTimeSliceImpl:(size_t)milliseconds;
+- (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down;
+- (BOOL)copyLcdBufferImpl:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode;
+- (void)loadStateImpl;
+- (void)saveStateImpl;
+- (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames;
+- (uint32_t)audioSampleRateImpl;
+
+@end

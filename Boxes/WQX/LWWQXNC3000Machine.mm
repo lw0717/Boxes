@@ -1,0 +1,98 @@
+//
+//  LWWQXNC3000Machine.mm
+//  nc1020
+//
+//  NC3000 implementation of the backend.  This is the only place that speaks
+//  to the NC3000 (GPL) C++ core; no `isNC3000` branching is needed here.
+//
+
+#import "LWWQXNC3000Machine.h"
+#import "LWWQXMachineBackend+Subclassing.h"
+#import "LWWQXArchive.h"
+#import "LWFileTools.h"
+
+// --- the NC3000 C++ boundary ----------------------------------------------
+#import "nc3000_bridge.h"
+
+@implementation LWWQXNC3000Machine {
+    BOOL _hasAudio;
+}
+
+static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
+    wqx::nc3000::NC3000Config config;
+    NSString *base = [LWFileTools documentDirectoryPath];
+
+    // The NC3000 NOR dump lives in `romPath` (the "NOR 文件" picker slot).
+    // `norFlashPath` is the NC1020 backup slot and must NOT be used here.
+    NSString *norAbs = [base stringByAppendingPathComponent:archive.romPath];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:norAbs]) {
+        NSString *fallback = [[base stringByAppendingPathComponent:archive.directory]
+                              stringByAppendingPathComponent:@"nc3000.nor"];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:fallback]) norAbs = fallback;
+    }
+    config.nor_path = norAbs.UTF8String;
+    config.nand_path = [base stringByAppendingPathComponent:archive.nandPath].UTF8String;
+    if (archive.nand0Path.length) {
+        config.nand0_path = [base stringByAppendingPathComponent:archive.nand0Path].UTF8String;
+    }
+    config.state_path = [base stringByAppendingPathComponent:archive.statesPath].UTF8String;
+    return config;
+}
+
+- (BOOL)hasAudioImpl {
+    return _hasAudio;
+}
+
+- (void)initializeCoreImpl {
+    wqx::nc3000::NC3000Config config = MakeNC3000Config(self.archive);
+    NSLog(@"lw0717: NC3000 NOR=%s NAND=%s", config.nor_path.c_str(), config.nand_path.c_str());
+
+    // A real 061.dat must be injected before Initialize() so the DSP boots
+    // with the genuine image; without it the stub produces noise, so stay
+    // silent (handled by hasAudio / ReadAudio).
+    NSString *dspPath = [[LWFileTools documentDirectoryPath]
+                         stringByAppendingPathComponent:self.archive.dspFirmwarePath];
+    if (self.archive.dspFirmwarePath.length &&
+        [[NSFileManager defaultManager] fileExistsAtPath:dspPath]) {
+        BOOL ok = wqx::nc3000::LoadFirmware(dspPath.UTF8String);
+        NSLog(@"lw0717: 061.dat firmware %@", ok ? @"accepted" : @"REJECTED (bad header/size)");
+    }
+    wqx::nc3000::Initialize(config);
+    _hasAudio = wqx::nc3000::HasFirmware();
+}
+
+- (void)runTimeSliceImpl:(size_t)milliseconds {
+    wqx::nc3000::RunTimeSlice(milliseconds, false);
+}
+
+- (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {
+    // The code→matrix mapping is the single source of truth in
+    // nc3000_keymap.h, applied by wqx::nc3000::SetKey.
+    wqx::nc3000::SetKey(keyCode, down ? TRUE : FALSE);
+}
+
+- (BOOL)copyLcdBufferImpl:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode {
+    BOOL ok = wqx::nc3000::CopyLcdBuffer(buffer) ? YES : NO;
+    // Capture the mode under the same lock as the copy so the mode cannot
+    // change between copying and decoding on the main thread.
+    if (outGreyMode) *outGreyMode = wqx::nc3000::IsGreyMode() ? YES : NO;
+    return ok;
+}
+
+- (void)loadStateImpl {
+    wqx::nc3000::LoadState();
+}
+
+- (void)saveStateImpl {
+    wqx::nc3000::SaveState();
+}
+
+- (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {
+    return wqx::nc3000::ReadAudio(out, frames);
+}
+
+- (uint32_t)audioSampleRateImpl {
+    return wqx::nc3000::AudioSampleRate();
+}
+
+@end

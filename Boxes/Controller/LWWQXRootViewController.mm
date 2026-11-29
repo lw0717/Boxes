@@ -83,7 +83,7 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     // Select the machine backend once; all core calls below go through it.
     // The core must NOT be re-initialized on resume — its state lives in
     // process-global C++ objects owned by this backend.
-    self.backend = [[LWWQXMachineBackend alloc] initWithArchive:self.archive];
+    self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
     [self.backend initializeCore];
 
     [self startEmulation];

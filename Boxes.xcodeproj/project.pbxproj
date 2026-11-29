@@ -23,6 +23,7 @@
 		41B8B042EEA158976597BCAA /* rom.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4FEECE68B77AF4DC7A7BC55B /* rom.cpp */; };
 		42BCF720BA63D2271ABCB680 /* LWAutolayout.m in Sources */ = {isa = PBXBuildFile; fileRef = CC723FD908D718FBB36231D2 /* LWAutolayout.m */; };
 		4B8AE02F3886A265DC77049E /* LWFileTools.m in Sources */ = {isa = PBXBuildFile; fileRef = 515E9455E74252E586D268A6 /* LWFileTools.m */; };
+		50B9C4C4CEB1DEAE5D731C7C /* LWWQXNC1020Machine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1CCF44EB8F154AA16B5F25A4 /* LWWQXNC1020Machine.mm */; };
 		56126FE13267A76D29EBC342 /* LWAboutViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9908A654E8F2DB7837FB02 /* LWAboutViewController.m */; };
 		58F263E95F0CFDBD11F9F57B /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9691E95E15927BB062FC2605 /* Images.xcassets */; };
 		5A7C6F52369BDB1B02D19B4B /* dsp.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5B98F60538AE6C95A14A7921 /* dsp.cpp */; };
@@ -66,6 +67,7 @@
 		D8842068FA5749F333EA54C9 /* LWWQXLCDView.mm in Sources */ = {isa = PBXBuildFile; fileRef = B908F374C106A0AC99462EC1 /* LWWQXLCDView.mm */; };
 		E0A564336C375822F61AA62C /* iv_uart.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1DF95BC335E1293613155C40 /* iv_uart.cpp */; };
 		E18D6FD53CF6F89814C657F2 /* cpu_loop.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 205E258F26067ED84C1A5040 /* cpu_loop.cpp */; };
+		E4A73055C53083CDEBD67637 /* LWWQXNC3000Machine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8EE9E4C5E7C0D6E9900C71C1 /* LWWQXNC3000Machine.mm */; };
 		E835212F98F89815FA37B393 /* sound.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 45313ED2F3B4FC4480A8F085 /* sound.cpp */; };
 		EB75EF211C6AB74B16F12E8B /* nc3000_bridge.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9927DCB8A702123C80B6A462 /* nc3000_bridge.cpp */; };
 		F1333547BD690269E0BAC8FF /* settings.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CB6875EE148DF681011E26A3 /* settings.cpp */; };
@@ -100,9 +102,11 @@
 		172C3E501DD547CCB331E886 /* udp_server.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = udp_server.h; sourceTree = "<group>"; };
 		17A7D8D289F678509026F7C8 /* UIButton+LW.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIButton+LW.m"; sourceTree = "<group>"; };
 		19FD208E706089CD48521438 /* nc1020.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = nc1020.h; sourceTree = "<group>"; };
+		1CCF44EB8F154AA16B5F25A4 /* LWWQXNC1020Machine.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXNC1020Machine.mm; sourceTree = "<group>"; };
 		1DF95BC335E1293613155C40 /* iv_uart.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = iv_uart.cpp; sourceTree = "<group>"; };
 		1E2A15EB8BE30353C6012287 /* MBProgressHUD+LW.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "MBProgressHUD+LW.h"; sourceTree = "<group>"; };
 		1E3639C88EB26C387817F6BB /* io_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = io_new.cpp; sourceTree = "<group>"; };
+		1E61778FBE71C81277F9F12A /* LWWQXNC1020Machine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXNC1020Machine.h; sourceTree = "<group>"; };
 		1F55AAFCD4F75F33CE9F6CEA /* key.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = key.cpp; sourceTree = "<group>"; };
 		20499B08A35EB263E781554E /* LWM9Dev.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWM9Dev.h; sourceTree = "<group>"; };
 		205E258F26067ED84C1A5040 /* cpu_loop.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cpu_loop.cpp; sourceTree = "<group>"; };
@@ -123,6 +127,7 @@
 		3AE338D828D7E6C79B1DA4DA /* UIColor+LW.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIColor+LW.h"; sourceTree = "<group>"; };
 		3BAAA3DE8A77499DBE72C0C1 /* ram.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ram.h; sourceTree = "<group>"; };
 		3CA189F73DFFBD3EF1EACA16 /* LWWQXArchive.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXArchive.m; sourceTree = "<group>"; };
+		3EB1799D873D6AD773972ECA /* LWWQXMachineBackend+Subclassing.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "LWWQXMachineBackend+Subclassing.h"; sourceTree = "<group>"; };
 		3EC365CB561849A8095CC9F9 /* unsp_jit_x64.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = unsp_jit_x64.c; sourceTree = "<group>"; };
 		41AE19EE6B9D44F8887CD361 /* LWWQXArchiveManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXArchiveManager.h; sourceTree = "<group>"; };
 		42E2778ECD685BD29E544942 /* MBProgressHUD.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MBProgressHUD.m; sourceTree = "<group>"; };
@@ -161,6 +166,7 @@
 		8951FC51183B6EE545889F66 /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppDelegate.mm; sourceTree = "<group>"; };
 		8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXArchiveManagerViewController.mm; sourceTree = "<group>"; };
 		8C499F9CEC52B87653927833 /* nand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nand.cpp; sourceTree = "<group>"; };
+		8EE9E4C5E7C0D6E9900C71C1 /* LWWQXNC3000Machine.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXNC3000Machine.mm; sourceTree = "<group>"; };
 		8FB7F65A90F13CF04FDBFDB8 /* io.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = io.h; sourceTree = "<group>"; };
 		92059E4BF11B50A504CB9F1D /* LWWQXDefaultScreenView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXDefaultScreenView.h; sourceTree = "<group>"; };
 		92F827F39FB6CA4A3193084D /* MBProgressHUD.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MBProgressHUD.h; sourceTree = "<group>"; };
@@ -207,6 +213,7 @@
 		D272F6B64F69A27D776B6430 /* io.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = io.cpp; sourceTree = "<group>"; };
 		D7488C4098505CAE0CDBC288 /* ram.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ram.cpp; sourceTree = "<group>"; };
 		D9A79A40599D9AFB3100EA88 /* a1600.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = a1600.h; sourceTree = "<group>"; };
+		D9F4DFDB4A94F1568D4E5618 /* LWWQXNC3000Machine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXNC3000Machine.h; sourceTree = "<group>"; };
 		DBE476D8C9B45C5A974EDF89 /* unsp.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = unsp.h; sourceTree = "<group>"; };
 		E047D08CC71276373E66DFF9 /* LWAddWQXArchiveViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWAddWQXArchiveViewController.mm; sourceTree = "<group>"; };
 		E39CA93A32A41AD3EA2807B4 /* nc2000.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nc2000.cpp; sourceTree = "<group>"; };
@@ -354,6 +361,11 @@
 				B2DC188000E11624D9D0F078 /* LWWQXArchiveManager.mm */,
 				62E5010AC2A36D8DE4A89E2F /* LWWQXMachineBackend.h */,
 				55F15F8CAF75ABFA23687DA6 /* LWWQXMachineBackend.mm */,
+				3EB1799D873D6AD773972ECA /* LWWQXMachineBackend+Subclassing.h */,
+				1E61778FBE71C81277F9F12A /* LWWQXNC1020Machine.h */,
+				1CCF44EB8F154AA16B5F25A4 /* LWWQXNC1020Machine.mm */,
+				D9F4DFDB4A94F1568D4E5618 /* LWWQXNC3000Machine.h */,
+				8EE9E4C5E7C0D6E9900C71C1 /* LWWQXNC3000Machine.mm */,
 			);
 			path = WQX;
 			sourceTree = "<group>";
@@ -704,6 +716,8 @@
 				6DEB2026EB5F366A4FBCCBED /* LWWQXGMUDScreenView.mm in Sources */,
 				D8842068FA5749F333EA54C9 /* LWWQXLCDView.mm in Sources */,
 				5BEA86C183A02A446E1F663D /* LWWQXMachineBackend.mm in Sources */,
+				50B9C4C4CEB1DEAE5D731C7C /* LWWQXNC1020Machine.mm in Sources */,
+				E4A73055C53083CDEBD67637 /* LWWQXNC3000Machine.mm in Sources */,
 				A183DD84BCA0A0C6764AF201 /* LWWQXRootViewController.mm in Sources */,
 				0C7BA54CBBAA3365BC17A211 /* LWWQXScreenView.mm in Sources */,
 				02D4A625DAFB7B0A5B836ADE /* MBProgressHUD+LW.m in Sources */,

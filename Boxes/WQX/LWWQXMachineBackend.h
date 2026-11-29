@@ -2,9 +2,13 @@
 //  LWWQXMachineBackend.h
 //  nc1020
 //
-//  Unified facade over the NC1020 core and the NC3000 (GPL reference) core.
-//  The rest of the app talks to this object instead of branching on
-//  `archive.machine` at every call site.
+//  Abstract base for every emulator backend.  The rest of the app talks to
+//  this class only; the concrete core (NC1020 / NC3000) is chosen once by the
+//  factory below, so no call site needs to know which machine is running.
+//
+//  The public methods are template methods: the base serializes access with
+//  its recursive lock, then forwards to the subclass `Impl` methods declared
+//  in LWWQXMachineBackend+Subclassing.h.  Do not override the public methods.
 //
 
 #import <Foundation/Foundation.h>
@@ -15,18 +19,22 @@
 
 @interface LWWQXMachineBackend : NSObject
 
-/// YES when backed by the NC3000 core.
-@property (nonatomic, readonly) BOOL isNC3000;
-/// Whether a real 061.dat firmware was loaded (audio should be enabled only then).
-@property (nonatomic, readonly) BOOL hasAudio;
+/// Create the backend matching `archive.machine`.  This is the ONLY place
+/// that asks which machine an archive belongs to.
++ (instancetype)machineWithArchive:(LWWQXArchive *)archive;
 
+/// Designated initializer for subclasses.  Prefer `machineWithArchive:`.
 - (instancetype)initWithArchive:(LWWQXArchive *)archive;
+
+/// Whether a real 061.dat DSP firmware was loaded (NC3000 only).
+@property (nonatomic, readonly) BOOL hasAudio;
 
 /// Load dumps / inject firmware and reset the core.  Call once before the loop.
 - (void)initializeCore;
 
 - (void)runTimeSlice:(size_t)milliseconds;
 - (void)setKey:(uint8_t)keyCode down:(BOOL)down;
+
 // Copies the LCD into `buffer` (capacity >= 3200 bytes) and reports, via
 // `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp (NO).  Both are
 // captured under one lock so the mode cannot change between copy and decode.
@@ -35,6 +43,8 @@
 - (void)saveState;
 
 // Audio (NC3000).  Returned sample rate is the mixer's fixed output rate.
+// Called from the realtime audio thread and intentionally NOT wrapped in the
+// base lock: the core's audio queue has its own mutex.
 - (size_t)readAudio:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRate;
 

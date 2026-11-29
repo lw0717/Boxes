@@ -78,6 +78,8 @@ playground.xcworkspace
 
 # XcodeGen generated project is checked in; regenerate with `xcodegen generate`.
 # CocoaPods was retired — MBProgressHUD is vendored under Boxes/Utils/MBProgressHUD/.
+# The app uses Boxes.xcodeproj directly (no SPM packages); the workspace was retired.
+Boxes.xcworkspace/
 
 # Carthage
 #
