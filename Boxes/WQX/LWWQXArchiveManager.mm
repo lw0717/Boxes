@@ -56,6 +56,7 @@ static dispatch_once_t _wqx_once_token;
     NSString *romDirectoryPath = [LWFileTools documentDirectoryPath];
 
     if (archive != Nil) {
+        srcRomPath = [documentPath stringByAppendingPathComponent:archive.romPath];
         srcNorFlashPath = [documentPath stringByAppendingPathComponent:archive.norFlashPath];
         srcStatesPath = [documentPath stringByAppendingPathComponent:archive.statesPath];
     } else {
@@ -64,33 +65,31 @@ static dispatch_once_t _wqx_once_token;
         srcStatesPath = [romDirectoryPath stringByAppendingPathComponent:@"nc1020.sts"];
     }
 
-    NSError *error;
+    NSError *error = nil;
+    // Each destination is checked independently — checking romPath for all four
+    // (the old bug) meant fls/nor/states were never copied.
     NSString *romPath = [documentPath stringByAppendingPathComponent:newArchive.romPath];
     if (![LWFileTools fileExistsAtPath:romPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcRomPath
-                             toPath:romPath
-                              error:&error];
+        [LWFileTools copyItemAtPath:srcRomPath toPath:romPath error:&error];
+        if (error) NSLog(@"lw0717: copy rom failed: %@", error), error = nil;
     }
 
     NSString *flsPath = [documentPath stringByAppendingPathComponent:newArchive.flsPath];
-    if (![LWFileTools fileExistsAtPath:romPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcNorFlashPath
-                             toPath:flsPath
-                              error:&error];
+    if (![LWFileTools fileExistsAtPath:flsPath isDirectory:&isDir]) {
+        [LWFileTools copyItemAtPath:srcNorFlashPath toPath:flsPath error:&error];
+        if (error) NSLog(@"lw0717: copy fls failed: %@", error), error = nil;
     }
 
     NSString *norFlashPath = [documentPath stringByAppendingPathComponent:newArchive.norFlashPath];
-    if (![LWFileTools fileExistsAtPath:romPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcNorFlashPath
-                             toPath:norFlashPath
-                              error:&error];
+    if (![LWFileTools fileExistsAtPath:norFlashPath isDirectory:&isDir]) {
+        [LWFileTools copyItemAtPath:srcNorFlashPath toPath:norFlashPath error:&error];
+        if (error) NSLog(@"lw0717: copy norFlash failed: %@", error), error = nil;
     }
 
     NSString *statesPath = [documentPath stringByAppendingPathComponent:newArchive.statesPath];
-    if(![LWFileTools fileExistsAtPath:romPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcStatesPath
-                             toPath:statesPath
-                              error:&error];
+    if (![LWFileTools fileExistsAtPath:statesPath isDirectory:&isDir]) {
+        [LWFileTools copyItemAtPath:srcStatesPath toPath:statesPath error:&error];
+        if (error) NSLog(@"lw0717: copy states failed: %@", error), error = nil;
     }
 
     return newArchive;
@@ -107,31 +106,53 @@ static dispatch_once_t _wqx_once_token;
     [self save];
 }
 
-- (void)removeArchiveWithName:(NSString *)name {
-    //
-}
-
 - (BOOL)save {
     NSMutableDictionary *dict = [[NSMutableDictionary alloc] init];
     for (NSString *name in self.archives.allKeys) {
         LWWQXArchive *archive = self.archives[name];
         [dict setValue:archive.toDictionary forKey:name];
     }
-    NSData *resultData = [NSJSONSerialization dataWithJSONObject:dict options:NSJSONWritingPrettyPrinted error:nil];
+    NSError *jsonError = nil;
+    NSData *resultData = [NSJSONSerialization dataWithJSONObject:dict
+                                                        options:NSJSONWritingPrettyPrinted
+                                                          error:&jsonError];
+    if (!resultData) {
+        NSLog(@"lw0717: archive JSON serialize failed: %@", jsonError);
+        return NO;
+    }
     NSString *path = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:@"config.json"];
-    return [resultData writeToFile:path atomically:YES];
+    NSError *writeError = nil;
+    BOOL ok = [resultData writeToFile:path options:NSDataWritingAtomic error:&writeError];
+    if (!ok) {
+        NSLog(@"lw0717: archive config write failed: %@", writeError);
+    }
+    return ok;
 }
 
 - (void)load {
     NSString *path = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:@"config.json"];
-    NSData *data = [NSData dataWithContentsOfFile:path];
+    NSError *readError = nil;
+    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:&readError];
     if (data.length == 0) {
+        if (readError) NSLog(@"lw0717: archive config read failed: %@", readError);
         return;
     }
-    NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil];
+    NSError *jsonError = nil;
+    NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data
+                                                        options:NSJSONReadingMutableContainers
+                                                          error:&jsonError];
+    if (![dict isKindOfClass:[NSDictionary class]]) {
+        // Corrupt JSON used to silently wipe the whole archive list.  Keep
+        // whatever is already loaded instead and surface the error.
+        NSLog(@"lw0717: archive config JSON invalid, keeping existing archives: %@", jsonError);
+        return;
+    }
+    [_archives removeAllObjects];
     for (NSString *name in dict.allKeys) {
         LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:dict[name]];
-        [self.archives setValue:archive forKey:name];
+        if (archive) {
+            [_archives setValue:archive forKey:name];
+        }
     }
 }
 

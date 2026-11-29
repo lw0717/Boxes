@@ -13,7 +13,12 @@
 
 #define LCD_WIDTH 160
 #define LCD_HEIGHT 80
+// 1bpp 有效像素区：drawRect 按这 1600 字节展开（`每字节 8 像素`）。
 #define WQX_LCD_BUFF_SIZE 1600
+// 实际分配容量：NC3000 灰阶模式下 CopyLcdBuffer 会写 3200 字节（2bpp），
+// 必须按最大写入量分配，否则灰阶模式下每帧越界写 1600 字节导致堆破坏。
+// 多余的 1600 字节在 1bpp 渲染路径下被忽略，屏幕像素零变化。
+#define WQX_LCD_CAPACITY 3200
 #define IOS_LCD_BUFF_SIZE 1600*8
 
 @implementation LWWQXLCDView
@@ -27,7 +32,7 @@
 }
 
 - (void)initVars {
-    _wqcLcdBuffer = (uint8_t *)malloc(WQX_LCD_BUFF_SIZE);
+    _wqcLcdBuffer = (uint8_t *)malloc(WQX_LCD_CAPACITY);
     _iosLcdBuffer = (uint8_t *)malloc(IOS_LCD_BUFF_SIZE);
 
     _backgroundColor = [UIColor lcdBackgroundColor];

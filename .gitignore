@@ -2,6 +2,9 @@
 .workbuddy-ai/
 .zcode/
 
+# macOS
+.DS_Store
+
 # WQX ROM dumps: never commit or bundle these in the App Store build.
 # Users import their own dumps through the document picker.
 roms/
@@ -14,6 +17,7 @@ roms/
 *.rom
 *.sav
 *.state
+*.dat
 061.dat
 
 # Xcode

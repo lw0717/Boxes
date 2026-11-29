@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# DEPRECATED (2026-11-29): pbxproj is now generated from project.yml via
+# `xcodegen generate`.  UUID anchors are stale; historical reference only. DO NOT RUN.
 """Add LWWQXMachineBackend.{h,mm} (unified machine facade) to the Boxes target.
 Idempotent. Run after patch_pbxproj_nc3000.py / patch_pbxproj_audio.py.
 """

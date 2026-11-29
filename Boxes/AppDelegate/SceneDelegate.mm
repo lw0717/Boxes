@@ -33,14 +33,14 @@
     }
 }
 
-// 场景即将进入后台（如用户按 Home 键，或窗口被最小化）
+// 场景即将进入前台：通知当前可见的模拟器恢复运行
 - (void)sceneWillEnterForeground:(UIScene *)scene {
-    // 前台恢复：刷新 UI 状态、重新加载网络数据
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"LWEmulatorResumeNotification" object:nil];
 }
 
-// 场景已进入后台（如窗口完全被隐藏）
+// 场景已进入后台：通知模拟器保存状态并挂起，避免后台空转
 - (void)sceneDidEnterBackground:(UIScene *)scene {
-    // 后台处理：保存持久化数据、释放场景专属内存（如大图缓存）
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"LWEmulatorSuspendNotification" object:nil];
 }
 
 // 场景即将断开会话（如用户关闭窗口，或系统回收资源）

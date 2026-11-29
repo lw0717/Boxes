@@ -14,8 +14,34 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include "sound.h"
+
+// --- Save-state container -------------------------------------------------
+// The original core wrote the raw nc2k_states_t byte range (BEGIN..END) with
+// no header/version, so an already-shipped app has legacy .sts files of a
+// fixed size.  We now prepend a small header, but still recognize those legacy
+// files by their exact size so no existing user save is lost.
+// Legacy payload size = offsetof(nc2k_states_t, SAVE_STATE_END) - offsetof(..., SAVE_STATE_BEGIN)
+// = 115564 bytes, measured with the struct layout in state.h as of 2026-11-29.
+// FREEZE THIS VALUE: it must keep describing the legacy layout forever, even
+// if new fields are later appended to the struct.
+static const uint32_t kLegacyPayloadSize = 115564;
+static const uint8_t  kStateMagic[8] = {'N','C','2','K','S','T','0','1'};
+static const uint32_t kStateVersion  = 1;
+
+static void write_u32_le(FILE *f, uint32_t v) {
+    uint8_t b[4] = {(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)};
+    fwrite(b, 1, 4, f);
+}
+
+static uint32_t read_u32_le(FILE *f) {
+    uint8_t b[4] = {0, 0, 0, 0};
+    if (fread(b, 1, 4, f) != 4) return 0;
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) |
+           ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+}
 
 /* RunTimeSlice() 的时基补偿累加器（见该函数里的注释） */
 static int64_t cycle_carry = 0;
@@ -37,7 +63,15 @@ void save_state(string file_name){
 		printf("states file %s open failed, skip saving!\n", nc2k_rom.statesPath.c_str());
 		return;
 	}
-	fwrite(&nc2k_states.SAVE_STATE_BEGIN, 1, &nc2k_states.SAVE_STATE_END-&nc2k_states.SAVE_STATE_BEGIN, file);
+	const size_t payload = &nc2k_states.SAVE_STATE_END - &nc2k_states.SAVE_STATE_BEGIN;
+	// New-format header: magic + version + payload length (explicit little endian).
+	fwrite(kStateMagic, 1, sizeof(kStateMagic), file);
+	write_u32_le(file, kStateVersion);
+	write_u32_le(file, (uint32_t)payload);
+	size_t written = fwrite(&nc2k_states.SAVE_STATE_BEGIN, 1, payload, file);
+	if (written != payload) {
+		printf("state save incomplete: %zu/%zu bytes!\n", written, payload);
+	}
 	fflush(file);
 	fclose(file);
 	printf("state saved to file %s!!\n",file_name.c_str());
@@ -54,14 +88,52 @@ void delete_state(string file_name){
 }
 
 void load_state(){
-	FILE* file = fopen(nc2k_rom.statesPath.c_str(), "rb");
+	const char *path = nc2k_rom.statesPath.c_str();
+	FILE* file = fopen(path, "rb");
 	if (file == NULL) {
-		printf("states file %s open failed, skip loading!\n", nc2k_rom.statesPath.c_str());
+		printf("states file %s open failed, skip loading!\n", path);
 		return;
 	}
-	int ret=fread(&nc2k_states.SAVE_STATE_BEGIN, 1, &nc2k_states.SAVE_STATE_END-&nc2k_states.SAVE_STATE_BEGIN, file);
+
+	const size_t payloadNow = &nc2k_states.SAVE_STATE_END - &nc2k_states.SAVE_STATE_BEGIN;
+	bool loaded = false;
+
+	uint8_t magic[8] = {0};
+	size_t got = fread(magic, 1, sizeof(magic), file);
+	if (got == sizeof(magic) && memcmp(magic, kStateMagic, sizeof(magic)) == 0) {
+		// --- New format: magic + version + payloadSize + payload ---
+		uint32_t version = read_u32_le(file);
+		uint32_t payloadSize = read_u32_le(file);
+		if (version == kStateVersion && payloadSize <= payloadNow) {
+			size_t ret = fread(&nc2k_states.SAVE_STATE_BEGIN, 1, payloadSize, file);
+			if (ret == payloadSize) {
+				loaded = true;  // fields beyond payloadSize keep init() defaults
+			} else {
+				printf("state load incomplete: %u/%u bytes\n", (unsigned)ret, payloadSize);
+			}
+		} else {
+			printf("state version/size mismatch (v=%u size=%u), skip loading!\n",
+			       version, payloadSize);
+		}
+	} else {
+		// --- Legacy format: the entire file is exactly the raw BEGIN..END range ---
+		fseek(file, 0, SEEK_END);
+		long fsize = ftell(file);
+		fseek(file, 0, SEEK_SET);
+		if (fsize == (long)kLegacyPayloadSize && kLegacyPayloadSize <= payloadNow) {
+			size_t ret = fread(&nc2k_states.SAVE_STATE_BEGIN, 1, kLegacyPayloadSize, file);
+			if (ret == kLegacyPayloadSize) {
+				loaded = true;  // newly appended fields keep init() defaults
+			} else {
+				printf("legacy state load incomplete: %zu/%u bytes\n", ret, kLegacyPayloadSize);
+			}
+		} else {
+			printf("state file size %ld unrecognized (not new format, not legacy %u), skip loading!\n",
+			       fsize, kLegacyPayloadSize);
+		}
+	}
 	fclose(file);
-	printf("loaded states from %s, ret=%d\n", nc2k_rom.statesPath.c_str(),ret);
+	printf("loaded states from %s, %s\n", path, loaded ? "ok" : "SKIPPED (kept init state)");
 	//super_switch();
 }
 

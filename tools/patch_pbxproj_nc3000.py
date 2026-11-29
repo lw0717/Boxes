@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# DEPRECATED (2026-11-29): pbxproj is now generated from project.yml via
+# `xcodegen generate`.  UUID anchors are stale; historical reference only. DO NOT RUN.
 """Add the vendored NC3000 GPL core sources to the Boxes Xcode target.
 
 Classic (explicit file-ref) pbxproj: edits PBXBuildFile, PBXFileReference,

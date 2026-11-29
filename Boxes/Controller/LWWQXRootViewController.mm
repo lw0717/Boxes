@@ -16,10 +16,25 @@
 #import "MBProgressHUD+LW.h"
 #import "UIColor+LW.h"
 #import "LWAutolayout.h"
+#include <atomic>
+
+// Posted by SceneDelegate on scene foreground/background transitions so the
+// running emulator can suspend/resume.  Deliberately app-scoped (the emulator
+// lives in the visible RootVC).
+static NSString * const LWEmulatorResumeNotification = @"LWEmulatorResumeNotification";
+static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotification";
 
 @interface LWWQXRootViewController () <LWKeyboardViewDelegate>
 {
     NSThread *_wqxLoopThread;
+    // Written on the main thread, read by the simulation thread: use an atomic
+    // so the loop observes stop/start without a data race.
+    std::atomic<bool> _runLoop;
+    // YES only when the user explicitly powered off / popped away; in that case
+    // viewWillAppear must NOT restart the emulator.
+    BOOL _stoppedForPowerOff;
+    // Main-thread-only guard making start/stop idempotent.
+    BOOL _emulationStarted;
 }
 
 @property (nonatomic, strong) LWWQXArchive *archive;
@@ -29,8 +44,6 @@
 @property (nonatomic, strong) LWWQXScreenView *screenView;
 
 @property (nonatomic, assign) BOOL defaultScreenView;
-
-@property (nonatomic, assign) BOOL run;
 
 @property (nonatomic, strong) LWAudioOutput *audioOutput;
 
@@ -65,39 +78,109 @@
     }];
 
     self.defaultScreenView = YES;
-    self.run = YES;
     self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self];
 
     // Select the machine backend once; all core calls below go through it.
+    // The core must NOT be re-initialized on resume — its state lives in
+    // process-global C++ objects owned by this backend.
     self.backend = [[LWWQXMachineBackend alloc] initWithArchive:self.archive];
     [self.backend initializeCore];
+
+    [self startEmulation];
+
+    // Resume/suspend when the scene enters foreground/background.  Without
+    // this, viewDidDisappear stops everything and reappearing left a black
+    // screen that never ran again.
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleEmulatorResume:)
+                                                 name:LWEmulatorResumeNotification
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleEmulatorSuspend:)
+                                                 name:LWEmulatorSuspendNotification
+                                               object:nil];
+}
+
+#pragma mark - Emulation lifecycle (idempotent, main-thread only)
+
+- (void)startEmulation {
+    if (_emulationStarted) return;
+    _emulationStarted = YES;
+    _stoppedForPowerOff = NO;
+
+    // Rebuild the screen if it was torn down by a previous disappear.
+    if (!self.screenView) {
+        self.screenView = self.defaultScreenView
+            ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self]
+            : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self];
+    }
     [[self.screenView lcdView] setBackend:self.backend];
-    if (self.backend.hasAudio) {
+
+    if (self.backend.hasAudio && !self.audioOutput) {
         self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
         [self.audioOutput start];
     }
 
     [[self.screenView lcdView] beginUpdate];
-    _wqxLoopThread = [[NSThread alloc] initWithTarget:self selector:@selector(wqxloopThreadCallback) object:nil];
+    _runLoop.store(true);
 
+    _wqxLoopThread = [[NSThread alloc] initWithTarget:self selector:@selector(wqxloopThreadCallback) object:nil];
     [_wqxLoopThread start];
+}
+
+- (void)stopEmulation {
+    if (!_emulationStarted) return;
+    _emulationStarted = NO;
+    _runLoop.store(false);
+
+    // Drop the thread reference; the running loop observes _runLoop == false
+    // and exits on its own (no run loop is involved, so performSelector is not
+    // used here).
+    _wqxLoopThread = nil;
+
+    [self.audioOutput stop];
+    self.audioOutput = nil;
+}
+
+- (void)handleEmulatorSuspend:(NSNotification *)notification {
+    // Backgrounding: save state on the way out, then suspend.  The backend lock
+    // keeps this safe against the simulation thread.
+    if (_emulationStarted) {
+        [self.backend saveState];
+        [self stopEmulation];
+    }
+}
+
+- (void)handleEmulatorResume:(NSNotification *)notification {
+    if (!_stoppedForPowerOff && self.view.window) {
+        [self startEmulation];
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self.navigationController.navigationBar setHidden:YES];
+    // Resume only if we were suspended by covering/leaving — never after the
+    // user explicitly powered off (that path already popped this VC).
+    if (!_stoppedForPowerOff) {
+        [self startEmulation];
+    }
 }
 
 - (void)viewDidAppear:(BOOL)animated {
-    //
+    [super viewDidAppear:animated];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
-    self.screenView = nil;
-    self.run = NO;
-    _wqxLoopThread = nil;
-    [self.audioOutput stop];
-    self.audioOutput = nil;
+    [super viewDidDisappear:animated];
+    // Stop on disappearance, but keep the screenView so reappearing can reuse
+    // it and so the emulator state stays visible during a cover transition.
+    [self stopEmulation];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    _runLoop.store(false);
 }
 
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
@@ -138,10 +221,16 @@
 }
 
 - (void)wqxloopThreadCallback {
-    while (self.run) {
+    while (_runLoop.load()) {
         [self.backend runTimeSlice:20];
-        dispatch_sync(dispatch_get_main_queue(), ^{
-            [[self.screenView lcdView] setNeedsDisplay];
+        // Guard against a torn-down screenView during stop: dispatch_async to
+        // avoid blocking the simulation thread on the main thread (the old
+        // dispatch_sync could deadlock if the main thread was waiting on the
+        // backend lock held here).
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_emulationStarted) {
+                [[self.screenView lcdView] setNeedsDisplay];
+            }
         });
         [NSThread sleepForTimeInterval:0.02];
     }
@@ -183,11 +272,9 @@
         [self.backend setKey:(uint8_t)keyCode down:NO];
         if (keyCode == 0x0F) {
             NSLog(@"lw0717: 电源");
+            _stoppedForPowerOff = YES;   // prevent viewWillAppear from restarting
+            [self stopEmulation];
             self.screenView = nil;
-            self.run = NO;
-            _wqxLoopThread = nil;
-            [self.audioOutput stop];
-            self.audioOutput = nil;
             [self.navigationController popViewControllerAnimated:YES];
         }
     } else {

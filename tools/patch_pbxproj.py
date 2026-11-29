@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# DEPRECATED (2026-11-29): pbxproj is now generated from project.yml via
+# `xcodegen generate`.  This script's UUID anchors are stale and it is no
+# longer runnable; kept only for historical reference.  DO NOT RUN.
 """One-shot, idempotent integration of all NC3000 pieces into Boxes.xcodeproj.
 
 From a clean `master` project.pbxproj this applies, in order:

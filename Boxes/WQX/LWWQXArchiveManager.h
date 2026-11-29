@@ -23,7 +23,6 @@
 - (LWWQXArchive *)archiveCopyFrom:(LWWQXArchive *)archive withNewName:(NSString *)name;
 
 - (void)addArchive:(LWWQXArchive *)archive;
-- (void)removeArchiveWithName:(NSString *)name;
 - (void)removeAllArchives;
 
 - (BOOL)save;

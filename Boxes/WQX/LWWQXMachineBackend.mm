@@ -16,7 +16,15 @@
 #import "nc3000_bridge.h"
 #import "nc3000_keymap.h"
 
-@interface LWWQXMachineBackend ()
+@interface LWWQXMachineBackend () {
+    // The emulator cores keep their state in process-global C++ objects, while
+    // they are driven from the simulation thread and read/touched from the main
+    // thread (LCD/keyboard/save-load).  Serialize every core access here — this
+    // is the only ObjC<->C++ boundary.  Audio is intentionally NOT locked here:
+    // the core's audio queue already has its own mutex (sound.cpp) and locking
+    // on the realtime audio thread would cause priority inversion/glitches.
+    NSRecursiveLock *_lock;
+}
 @property (nonatomic, strong) LWWQXArchive *archive;
 @property (nonatomic, assign) BOOL isNC3000;
 @property (nonatomic, assign) BOOL hasAudio;
@@ -60,11 +68,22 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     if (self = [super init]) {
         self.archive = archive;
         self.isNC3000 = (archive.machine == 1);
+        _lock = [[NSRecursiveLock alloc] init];
+        _lock.name = @"LWWQXMachineBackend.coreLock";
     }
     return self;
 }
 
 - (void)initializeCore {
+    [_lock lock];
+    @try {
+        [self initializeCoreLocked];
+    } @finally {
+        [_lock unlock];
+    }
+}
+
+- (void)initializeCoreLocked {
     if (self.isNC3000) {
         wqx::nc3000::NC3000Config config = MakeNC3000Config(self.archive);
         NSLog(@"lw0717: NC3000 NOR=%s NAND=%s", config.nor_path.c_str(), config.nand_path.c_str());
@@ -92,36 +111,64 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
 }
 
 - (void)runTimeSlice:(size_t)milliseconds {
-    if (self.isNC3000) wqx::nc3000::RunTimeSlice(milliseconds, false);
-    else wqx::RunTimeSlice(milliseconds, false);
+    [_lock lock];
+    @try {
+        if (self.isNC3000) wqx::nc3000::RunTimeSlice(milliseconds, false);
+        else wqx::RunTimeSlice(milliseconds, false);
+    } @finally {
+        [_lock unlock];
+    }
 }
 
 - (void)setKey:(uint8_t)keyCode down:(BOOL)down {
-    // Key-code conversion lives here in the encapsulation layer: the keyboard
-    // views emit the app's raw key codes; each core gets whatever it expects.
-    // NC3000's code->matrix mapping is the single source of truth in
-    // nc3000_keymap.h, applied by wqx::nc3000::SetKey; NC1020 uses raw codes.
-    if (self.isNC3000) {
-        wqx::nc3000::SetKey(keyCode, down ? TRUE : FALSE);
-    } else {
-        wqx::SetKey(keyCode, down ? TRUE : FALSE);
+    [_lock lock];
+    @try {
+        // Key-code conversion lives here in the encapsulation layer: the keyboard
+        // views emit the app's raw key codes; each core gets whatever it expects.
+        // NC3000's code->matrix mapping is the single source of truth in
+        // nc3000_keymap.h, applied by wqx::nc3000::SetKey; NC1020 uses raw codes.
+        if (self.isNC3000) {
+            wqx::nc3000::SetKey(keyCode, down ? TRUE : FALSE);
+        } else {
+            wqx::SetKey(keyCode, down ? TRUE : FALSE);
+        }
+    } @finally {
+        [_lock unlock];
     }
 }
 
 - (BOOL)copyLcdBuffer:(uint8_t *)buffer {
-    return self.isNC3000
-        ? wqx::nc3000::CopyLcdBuffer(buffer)
-        : wqx::CopyLcdBuffer(buffer);
+    // Called from the main thread on every drawRect.  tryLock keeps the main
+    // thread non-blocking: if the simulation thread holds the lock (up to
+    // ~20ms), skip this frame rather than stalling UI (drawRect handles NO).
+    if (![_lock tryLock]) return NO;
+    @try {
+        return self.isNC3000
+            ? wqx::nc3000::CopyLcdBuffer(buffer)
+            : wqx::CopyLcdBuffer(buffer);
+    } @finally {
+        [_lock unlock];
+    }
 }
 
 - (void)loadState {
-    if (self.isNC3000) wqx::nc3000::LoadState();
-    else wqx::LoadNC1020();
+    [_lock lock];
+    @try {
+        if (self.isNC3000) wqx::nc3000::LoadState();
+        else wqx::LoadNC1020();
+    } @finally {
+        [_lock unlock];
+    }
 }
 
 - (void)saveState {
-    if (self.isNC3000) wqx::nc3000::SaveState();
-    else wqx::SaveNC1020();
+    [_lock lock];
+    @try {
+        if (self.isNC3000) wqx::nc3000::SaveState();
+        else wqx::SaveNC1020();
+    } @finally {
+        [_lock unlock];
+    }
 }
 
 - (size_t)readAudio:(int16_t *)out frames:(size_t)frames {

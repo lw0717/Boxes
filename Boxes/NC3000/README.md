@@ -54,8 +54,8 @@ cfg.nand_path = ".../nc3000.nand";
 cfg.nand0_path = "";   // 可空：核心自动补 64 页全 FF
 wqx::nc3000::Initialize(cfg);
 for (int i = 0; i < 16; ++i) wqx::nc3000::RunTimeSlice(1, false);
-uint8_t lcd[1600];
-wqx::nc3000::CopyLcdBuffer(lcd);   // 160x80 1bpp，供 LWWQXLCDView 复用
+uint8_t lcd[3200];                 // 必须 >= 3200：灰阶模式(2bpp)写 3200 字节
+wqx::nc3000::CopyLcdBuffer(lcd);   // 常规 1bpp 写前 1600 字节；LWWQXLCDView 按 1bpp 消费前 1600
 ```
 
 按键：`SetKeyMatrix(row, col, down)`（0..7 行 / 0..15 列）。存档：`LoadState/SaveState`。

@@ -7,19 +7,28 @@
 #import "LWWQXMachineBackend.h"
 #import <AVFoundation/AVFoundation.h>
 #include <vector>
+#include <atomic>
+
+// Preallocated render scratch capacity.  The audio render block runs on a
+// realtime thread and must never allocate, so we size it once in -start.
+static const size_t kRenderScratchCapacity = 4096;
 
 @interface LWAudioOutput () {
     AVAudioEngine *_engine;
     AVAudioSourceNode *_sourceNode;
     LWWQXMachineBackend *_backend;
     std::vector<int16_t> _scratch;
+    std::atomic<bool> _running;
 }
 @end
 
 @implementation LWAudioOutput
 
 - (instancetype)initWithBackend:(LWWQXMachineBackend *)backend {
-    if (self = [super init]) _backend = backend;
+    if (self = [super init]) {
+        _backend = backend;
+        _running.store(false);
+    }
     return self;
 }
 
@@ -29,6 +38,10 @@
 
 - (void)start {
     if (_engine) return;
+
+    // Allocate the render scratch off the realtime thread, once.
+    _scratch.resize(kRenderScratchCapacity);
+    _running.store(true);
 
     double coreRate = static_cast<double>([_backend audioSampleRate]);
     if (coreRate < 7000.0 || coreRate > 48000.0) coreRate = 44100.0;
@@ -40,11 +53,17 @@
                                                                                           AVAudioFrameCount frameCount,
                                                                                           AudioBufferList *outputData) {
         LWAudioOutput *strongSelf = weakSelf;
-        if (!strongSelf || outputData->mNumberBuffers == 0) {
+        if (!strongSelf || !strongSelf->_running.load() || outputData->mNumberBuffers == 0) {
             *isSilence = YES;
             return noErr;
         }
-        strongSelf->_scratch.resize(frameCount);
+        // Never resize on the realtime thread.  If a frame exceeds the
+        // preallocated capacity, output silence for this frame rather than
+        // allocating (which would cause an audio glitch).
+        if (frameCount > kRenderScratchCapacity) {
+            *isSilence = YES;
+            return noErr;
+        }
         [strongSelf->_backend readAudio:strongSelf->_scratch.data() frames:frameCount];
         float *out = static_cast<float *>(outputData->mBuffers[0].mData);
         for (AVAudioFrameCount i = 0; i < frameCount; ++i) {
@@ -70,6 +89,9 @@
 }
 
 - (void)stop {
+    // Signal the render block first: subsequent callbacks output silence and
+    // don't touch the backend while we tear down the engine.
+    _running.store(false);
     if (_engine) {
         [_engine stop];
         _engine = nil;

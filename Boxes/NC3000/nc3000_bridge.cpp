@@ -113,6 +113,11 @@ void LoadState() {
     if (!g_config.state_path.empty()) {
         nc2k_rom.statesPath = g_config.state_path;
     }
+    // NOTE: only the emulator CPU/RAM state is restored here.  NAND/NOR flash
+    // contents (and the DSP state) are intentionally NOT part of the state
+    // file — the core's save_flash() would overwrite the user's imported ROM
+    // dumps, which we must never do.  Flash modifications therefore do not
+    // survive a save/load; this is a known, accepted limitation.
     load_state();
 }
 
@@ -120,6 +125,7 @@ void SaveState() {
     if (!g_config.state_path.empty()) {
         nc2k_rom.statesPath = g_config.state_path;
     }
+    // See LoadState(): CPU/RAM state only; flash is left untouched.
     save_state("");
 }
 

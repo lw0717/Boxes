@@ -53,7 +53,10 @@ bool HasFirmware();
 size_t ReadAudio(int16_t* out, size_t frames);
 uint32_t AudioSampleRate();
 
-// Copy the 160x80 1bpp LCD (1600 bytes) into `buffer`.
+// Copy the LCD into `buffer`.  Callers MUST provide at least 3200 bytes.
+// Normal 1bpp mode writes 1600 bytes; NC3000/NC2000 grey mode (lcd_addr==0x1380)
+// writes 3200 bytes of 2bpp data.  LWWQXLCDView allocates 3200 (WQX_LCD_CAPACITY)
+// and consumes the first 1600 bytes as 1bpp.
 bool CopyLcdBuffer(uint8_t* buffer);
 
 // Load / save the emulator state from/to config.state_path.

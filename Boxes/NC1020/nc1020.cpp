@@ -740,6 +740,11 @@ void LoadStates(){
 		return;
 	}
 	if (version != VERSION) {
+		// fread above already overwrote the whole struct (including `version`)
+		// with the old-save layout; reset it before returning so the emulator
+		// doesn't run on a half-polluted state.
+		printf("state version mismatch: %u != %u, reset!\n", version, VERSION);
+		ResetStates();
 		return;
 	}
 	SwitchVolume();
