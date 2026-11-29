@@ -44,6 +44,10 @@ void Initialize(const NC3000Config& config) {
     cpu_version = CPU_HANDYPSP;
     cpu_loop_version = CPU_RUN3;
     io_version = IO_V2;
+    // Load the saved state on startup when one exists.  save_state() writes to
+    // nc2k_rom.statesPath (config.state_path); LoadNC2k() only calls
+    // load_state() when this flag is set, so leaving it false made every
+    // "Save" appear to do nothing after a power-cycle.
     enable_load_state = false;
     save_flash_on_exit = false;
     save_state_on_exit = false;
@@ -64,6 +68,15 @@ void Initialize(const NC3000Config& config) {
     nc2k_rom.statesPath = config.state_path;
     if (nc2k_rom.statesPath.empty()) {
         nc2k_rom.statesPath = rom_path + ".state";
+    }
+
+    // Resume from the saved state if the user previously saved one.
+    {
+        FILE* f = std::fopen(nc2k_rom.statesPath.c_str(), "rb");
+        if (f) {
+            std::fclose(f);
+            enable_load_state = true;
+        }
     }
 
     LoadNC2k();
