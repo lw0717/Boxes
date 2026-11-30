@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		02C9F346A7D2814DF78C5091 /* spce061a.c in Sources */ = {isa = PBXBuildFile; fileRef = C5B453F035B56BEAF3C5C38E /* spce061a.c */; };
+		02CA742B2498F061C9F5F638 /* LWGMUDNC3000KeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = 4C5E6DF9C24CD39C8C9036A6 /* LWGMUDNC3000KeyboardView.m */; };
 		02D4A625DAFB7B0A5B836ADE /* MBProgressHUD+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 027B76CEC44CF619D9E8EE14 /* MBProgressHUD+LW.m */; };
 		0C7BA54CBBAA3365BC17A211 /* LWWQXScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = A5244B5CF33FBB6D3A791DCF /* LWWQXScreenView.mm */; };
 		11D10C8CB9C77741367F85CB /* nor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 80C3446CCB27C1DA8C68D86D /* nor.cpp */; };
 		1804F2F12E9CC27376DB6F54 /* w65c02cpu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0CE00AF7826FAE41CDF24C66 /* w65c02cpu.cpp */; };
 		1DEFA1EB044EAB4330E7017B /* w65c02op.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 038A6A29EEC6B9F2E2832B2D /* w65c02op.cpp */; };
+		26B183EAF6AB139F8C34E3C8 /* LWGMUDNC1020KeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */; };
 		29CA53A5B4DAB4089C56ECF4 /* nc1020.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 693CB5026B3951B6D9700A5C /* nc1020.cpp */; };
 		2A67544AB2E136E520A81F91 /* SceneDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = E3C1832D0E3A3A62D76746EB /* SceneDelegate.mm */; };
 		2AE0FBB5511789AC37985635 /* disassembler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 30129333276A5FFB58580C5D /* disassembler.cpp */; };
@@ -39,6 +41,7 @@
 		73FD058763E020FE3625C4A4 /* cpu_loop_new.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A22A772A372900EDCA2160DF /* cpu_loop_new.cpp */; };
 		77A24B9BBB63588B96617D4D /* LWTableView.m in Sources */ = {isa = PBXBuildFile; fileRef = B0CA26ED387FF554417B433D /* LWTableView.m */; };
 		7918F8A79142AB567EB71088 /* LWAddWQXArchiveViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = E047D08CC71276373E66DFF9 /* LWAddWQXArchiveViewController.mm */; };
+		79260D3D4A662D60CDD40265 /* LWSpecialKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = 4C96475AA9B9D12A32AE3741 /* LWSpecialKeyboardView.m */; };
 		799E64C7D5D2EAD6148DB5E5 /* console.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 62376AA485D98D3B3D0D4E8D /* console.cpp */; };
 		79FC1FD4E81FD718732A1D3A /* nc2000.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E39CA93A32A41AD3EA2807B4 /* nc2000.cpp */; };
 		7BD747D68B2F52BE0DFEABC2 /* LWGridKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = B9B128F7360FBAC2B3653F59 /* LWGridKeyboardView.m */; };
@@ -50,11 +53,13 @@
 		94C69EDBE14D85EA586E2358 /* LWWQXDefaultScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 269DD6AA9CEE4A8B7600F876 /* LWWQXDefaultScreenView.mm */; };
 		94ED97BF45DAF0A85B992AFA /* ram.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D7488C4098505CAE0CDBC288 /* ram.cpp */; };
 		99267C3C18860F4EE5EA5479 /* UIImage+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = A755C080CF37B6A3BB287738 /* UIImage+LW.m */; };
+		9B34128B17AEE0A94A82FB28 /* LWPracticalKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = AD2B49F7EAA76C586F98BA22 /* LWPracticalKeyboardView.m */; };
 		9DA7CB45538B86BA926C340C /* cmd.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7DDF2B4AC276108EF9F2EF1F /* cmd.cpp */; };
 		9F81F0BCC57112DFC4F1FF76 /* nc3000_dsp.c in Sources */ = {isa = PBXBuildFile; fileRef = 819C6407DE649A5D7CD7DBB3 /* nc3000_dsp.c */; };
 		A1544B0775DEE78C82527954 /* LWEXTScope.m in Sources */ = {isa = PBXBuildFile; fileRef = C1F3A95E3E6C5852575CEC52 /* LWEXTScope.m */; };
 		A183DD84BCA0A0C6764AF201 /* LWWQXRootViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = B2E2683F37280B2409FB7CE0 /* LWWQXRootViewController.mm */; };
 		B00976A32EBB5C3229146540 /* unsp.c in Sources */ = {isa = PBXBuildFile; fileRef = E7084325E96287969EA9F1C7 /* unsp.c */; };
+		B5A0990E93FC89611C4B5BB2 /* LWFunctionKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = 478A9000778646E0A38014ED /* LWFunctionKeyboardView.m */; };
 		B8D9061931146194688C20B7 /* cpu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 979BD1619E44675501DA26A8 /* cpu.cpp */; };
 		BB184DBE5AAEE36330B332B2 /* c6502.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 362275B3D9DF962F0842E7B0 /* c6502.cpp */; };
 		BBCA40E0ADA951F92C52561A /* firmware_stub.c in Sources */ = {isa = PBXBuildFile; fileRef = 00B91D883ED2D92C4C07B2EF /* firmware_stub.c */; };
@@ -116,6 +121,7 @@
 		279CDA61C15322DAF496D813 /* mem.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = mem.cpp; sourceTree = "<group>"; };
 		291C446F246FE84F4BEB8B0F /* LWAddWQXArchiveViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWAddWQXArchiveViewController.h; sourceTree = "<group>"; };
 		2A21E52A761FCE024072FC30 /* spce061_bridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = spce061_bridge.h; sourceTree = "<group>"; };
+		2D155885FE33CE575CFAAF58 /* LWSpecialKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWSpecialKeyboardView.h; sourceTree = "<group>"; };
 		2DFF1A91279D31CC8A6FE787 /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
 		30129333276A5FFB58580C5D /* disassembler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = disassembler.cpp; sourceTree = "<group>"; };
 		32EECB0380E8CD8CA47EBB32 /* display.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = display.h; sourceTree = "<group>"; };
@@ -135,8 +141,11 @@
 		442CC856624D8244F4568C71 /* LWKeyItem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWKeyItem.h; sourceTree = "<group>"; };
 		45313ED2F3B4FC4480A8F085 /* sound.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = sound.cpp; sourceTree = "<group>"; };
 		45D00EEA986AF973B7B2F889 /* LWKeyItem.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWKeyItem.m; sourceTree = "<group>"; };
+		478A9000778646E0A38014ED /* LWFunctionKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWFunctionKeyboardView.m; sourceTree = "<group>"; };
 		486754955B659024343F5D70 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		4A30D24152091644729FDBC0 /* NekoDriverIO.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = NekoDriverIO.cpp; sourceTree = "<group>"; };
+		4C5E6DF9C24CD39C8C9036A6 /* LWGMUDNC3000KeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWGMUDNC3000KeyboardView.m; sourceTree = "<group>"; };
+		4C96475AA9B9D12A32AE3741 /* LWSpecialKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWSpecialKeyboardView.m; sourceTree = "<group>"; };
 		4F18350223C2D616C713B0FF /* LWEXTScope.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWEXTScope.h; sourceTree = "<group>"; };
 		4FEECE68B77AF4DC7A7BC55B /* rom.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = rom.cpp; sourceTree = "<group>"; };
 		515E9455E74252E586D268A6 /* LWFileTools.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWFileTools.m; sourceTree = "<group>"; };
@@ -153,6 +162,7 @@
 		68B96585668D2880717ED36D /* pc1000bus.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = pc1000bus.cpp; sourceTree = "<group>"; };
 		693CB5026B3951B6D9700A5C /* nc1020.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nc1020.cpp; sourceTree = "<group>"; };
 		6A2F08B8BCDE477B529C85FA /* disassembler_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = disassembler_new.cpp; sourceTree = "<group>"; };
+		6E12B4A4A24EF8C5394F9A84 /* LWFunctionKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWFunctionKeyboardView.h; sourceTree = "<group>"; };
 		6F564FA22666377261889039 /* irda_link.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = irda_link.cpp; sourceTree = "<group>"; };
 		717ECBA50770932C85CA476B /* UIImage+LW.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIImage+LW.h"; sourceTree = "<group>"; };
 		71CE2E9389D8FDECC4423407 /* LWAudioOutput.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWAudioOutput.mm; sourceTree = "<group>"; };
@@ -160,6 +170,7 @@
 		793EAE135720F735C845BF5A /* unsp_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = unsp_jit.h; sourceTree = "<group>"; };
 		7A55DA4B868EF2516E1F0A0B /* keytab.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = keytab.h; sourceTree = "<group>"; };
 		7DDF2B4AC276108EF9F2EF1F /* cmd.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cmd.cpp; sourceTree = "<group>"; };
+		7FC78248026DF5E816E70A08 /* LWPracticalKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWPracticalKeyboardView.h; sourceTree = "<group>"; };
 		80C3446CCB27C1DA8C68D86D /* nor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nor.cpp; sourceTree = "<group>"; };
 		819C6407DE649A5D7CD7DBB3 /* nc3000_dsp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = nc3000_dsp.c; sourceTree = "<group>"; };
 		81EE736803AF225007E00B82 /* bin_dec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = bin_dec.cpp; sourceTree = "<group>"; };
@@ -183,12 +194,14 @@
 		9B9908A654E8F2DB7837FB02 /* LWAboutViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWAboutViewController.m; sourceTree = "<group>"; };
 		9C480587F712229C3A2F9E45 /* LWM9Dev.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWM9Dev.m; sourceTree = "<group>"; };
 		A22A772A372900EDCA2160DF /* cpu_loop_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cpu_loop_new.cpp; sourceTree = "<group>"; };
+		A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWGMUDNC1020KeyboardView.m; sourceTree = "<group>"; };
 		A5244B5CF33FBB6D3A791DCF /* LWWQXScreenView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXScreenView.mm; sourceTree = "<group>"; };
 		A5369882DC7FB839DD90C535 /* irda_link.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = irda_link.h; sourceTree = "<group>"; };
 		A69F625E8322D9B023F0FD40 /* LWTableView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWTableView.h; sourceTree = "<group>"; };
 		A755C080CF37B6A3BB287738 /* UIImage+LW.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIImage+LW.m"; sourceTree = "<group>"; };
 		A7B77DED70332ED74E65E5D3 /* bin_dec.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bin_dec.h; sourceTree = "<group>"; };
 		AA4E4D0C0CB4CEE1DF4062DA /* LWKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWKeyboardView.m; sourceTree = "<group>"; };
+		AD2B49F7EAA76C586F98BA22 /* LWPracticalKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWPracticalKeyboardView.m; sourceTree = "<group>"; };
 		AF52A8D6776E5D88FE02AC44 /* LWWQXRootViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXRootViewController.h; sourceTree = "<group>"; };
 		B0CA26ED387FF554417B433D /* LWTableView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWTableView.m; sourceTree = "<group>"; };
 		B1B2288E5B872165C25BDC37 /* LWWQXArchive.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXArchive.h; sourceTree = "<group>"; };
@@ -204,6 +217,7 @@
 		C1F3A95E3E6C5852575CEC52 /* LWEXTScope.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWEXTScope.m; sourceTree = "<group>"; };
 		C2BEA749C1DDD97990862FA7 /* LWMetamacros.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWMetamacros.h; sourceTree = "<group>"; };
 		C52B9A9C194A47089AFA5EBE /* .git */ = {isa = PBXFileReference; path = .git; sourceTree = "<group>"; };
+		C5441AA4A239A5E1C2E55936 /* LWGMUDNC3000KeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGMUDNC3000KeyboardView.h; sourceTree = "<group>"; };
 		C5B453F035B56BEAF3C5C38E /* spce061a.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = spce061a.c; sourceTree = "<group>"; };
 		C952CA53AF569A9822AD8F5D /* comm.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = comm.h; sourceTree = "<group>"; };
 		C982AED293248732ADF4E2B0 /* mem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = mem.h; sourceTree = "<group>"; };
@@ -228,6 +242,7 @@
 		F29A8850DEB839B52CE02356 /* state.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = state.h; sourceTree = "<group>"; };
 		F3FB59AF9B7E62E8E9F2AFBE /* key.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = key.h; sourceTree = "<group>"; };
 		F43C6297E9BED992ADBB1267 /* rom.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = rom.h; sourceTree = "<group>"; };
+		F76A6362A55C8FA1961D502C /* LWGMUDNC1020KeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGMUDNC1020KeyboardView.h; sourceTree = "<group>"; };
 		F9619F5185EBF798CB79518A /* iv_uart.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = iv_uart.h; sourceTree = "<group>"; };
 		FBDB2B11FBB09A20BBCC8240 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
@@ -572,14 +587,24 @@
 		C45E908BD25FA8E0EDB7B2FC /* Keyboard */ = {
 			isa = PBXGroup;
 			children = (
+				6E12B4A4A24EF8C5394F9A84 /* LWFunctionKeyboardView.h */,
+				478A9000778646E0A38014ED /* LWFunctionKeyboardView.m */,
 				5E1647143EF5FDAB4005AAD5 /* LWGMUDKeyboardView.h */,
 				B31B71EBEDA77E4B60CD3EAC /* LWGMUDKeyboardView.m */,
+				F76A6362A55C8FA1961D502C /* LWGMUDNC1020KeyboardView.h */,
+				A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */,
+				C5441AA4A239A5E1C2E55936 /* LWGMUDNC3000KeyboardView.h */,
+				4C5E6DF9C24CD39C8C9036A6 /* LWGMUDNC3000KeyboardView.m */,
 				007536D4E68D91083A8C4C0C /* LWGridKeyboardView.h */,
 				B9B128F7360FBAC2B3653F59 /* LWGridKeyboardView.m */,
 				431F3AD985F378636D32F2D4 /* LWKeyboardView.h */,
 				AA4E4D0C0CB4CEE1DF4062DA /* LWKeyboardView.m */,
 				442CC856624D8244F4568C71 /* LWKeyItem.h */,
 				45D00EEA986AF973B7B2F889 /* LWKeyItem.m */,
+				7FC78248026DF5E816E70A08 /* LWPracticalKeyboardView.h */,
+				AD2B49F7EAA76C586F98BA22 /* LWPracticalKeyboardView.m */,
+				2D155885FE33CE575CFAAF58 /* LWSpecialKeyboardView.h */,
+				4C96475AA9B9D12A32AE3741 /* LWSpecialKeyboardView.m */,
 			);
 			path = Keyboard;
 			sourceTree = "<group>";
@@ -703,11 +728,16 @@
 				42BCF720BA63D2271ABCB680 /* LWAutolayout.m in Sources */,
 				A1544B0775DEE78C82527954 /* LWEXTScope.m in Sources */,
 				4B8AE02F3886A265DC77049E /* LWFileTools.m in Sources */,
+				B5A0990E93FC89611C4B5BB2 /* LWFunctionKeyboardView.m in Sources */,
 				903CFE7BA5BCACDCD9E2EDAE /* LWGMUDKeyboardView.m in Sources */,
+				26B183EAF6AB139F8C34E3C8 /* LWGMUDNC1020KeyboardView.m in Sources */,
+				02CA742B2498F061C9F5F638 /* LWGMUDNC3000KeyboardView.m in Sources */,
 				7BD747D68B2F52BE0DFEABC2 /* LWGridKeyboardView.m in Sources */,
 				3478C8CB6CD38DDA879E3BB2 /* LWKeyItem.m in Sources */,
 				6A78498E04154007F487C71B /* LWKeyboardView.m in Sources */,
 				D6FA868BC838322EEFBAEABE /* LWM9Dev.m in Sources */,
+				9B34128B17AEE0A94A82FB28 /* LWPracticalKeyboardView.m in Sources */,
+				79260D3D4A662D60CDD40265 /* LWSpecialKeyboardView.m in Sources */,
 				77A24B9BBB63588B96617D4D /* LWTableView.m in Sources */,
 				F8E74B4D8B6BBB4A11997CF3 /* LWWQXArchive.m in Sources */,
 				FD7E52467CD03615BC3D4922 /* LWWQXArchiveManager.mm in Sources */,

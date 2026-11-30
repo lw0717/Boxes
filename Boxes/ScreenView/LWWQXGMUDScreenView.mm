@@ -31,7 +31,7 @@
     self.lcdView = [[LWWQXLCDView alloc] initWithFrame:CGRectZero];
     [self addSubview:self.lcdView];
 
-    self.keyboardView = [[LWGMUDKeyboardView alloc] initWithFrame:CGRectZero];
+    self.keyboardView = [LWGMUDKeyboardView keyboardWithMachine:self.machine frame:CGRectZero];
     self.keyboardView.delegate = self;
     [self addSubview:self.keyboardView];
 
@@ -49,20 +49,20 @@
     _style = style;
 }
 
-// Makes speed up for direction buttons.
+// NC1020 games speed up while a direction key is held; on NC3000 0x30 is a
+// real 'Z' key, so sending it here would produce spurious input.
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {
     if (self.delegate != nil && [self.delegate respondsToSelector:@selector(keyboardView:didKeydown:)]) {
-        if (isDirectionKeyCode(keyCode)) {
+        if (self.machine == 0 && isDirectionKeyCode(keyCode)) {
             [self.delegate keyboardView:view didKeydown:0x30];
         }
         [self.delegate keyboardView:view didKeydown:keyCode];
     }
 }
 
-// Resets speed for direction buttons.
 - (void)keyboardView:(LWKeyboardView *)view didKeyup:(NSInteger)keyCode {
     if (self.delegate != nil && [self.delegate respondsToSelector:@selector(keyboardView:didKeyup:)]) {
-        if (isDirectionKeyCode(keyCode)) {
+        if (self.machine == 0 && isDirectionKeyCode(keyCode)) {
             [self.delegate keyboardView:view didKeyup:0x30];
         }
         [self.delegate keyboardView:view didKeyup:keyCode];

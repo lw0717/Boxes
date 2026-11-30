@@ -10,4 +10,7 @@
 
 @interface LWGridKeyboardView : LWKeyboardView
 - (instancetype)initWithFrame:(CGRect)frame andRows:(NSMutableArray *)rows;
+
+/// Number of key rows, used by the screen view to size stacked areas.
+@property (nonatomic, readonly) NSUInteger rowCount;
 @end

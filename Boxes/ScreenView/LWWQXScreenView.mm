@@ -14,12 +14,17 @@
 @implementation LWWQXScreenView
 
 - (instancetype)initWithFrame:(CGRect)frame delegate:(id<LWKeyboardViewDelegate>)delegate {
-    return [self initWithFrame:frame style:LWScreenStyleLandscape delegate:delegate];
+    return [self initWithFrame:frame style:LWScreenStyleLandscape machine:0 delegate:delegate];
 }
 
 - (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style delegate:(id<LWKeyboardViewDelegate>)delegate {
+    return [self initWithFrame:frame style:style machine:0 delegate:delegate];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(NSInteger)machine delegate:(id<LWKeyboardViewDelegate>)delegate {
     if (self = [super initWithFrame:frame]) {
         self.delegate = delegate;
+        _machine = machine;
         [self setupViewWithStyle:style];
         self.style = style;
     }

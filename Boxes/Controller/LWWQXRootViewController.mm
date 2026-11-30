@@ -35,6 +35,9 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     BOOL _stoppedForPowerOff;
     // Main-thread-only guard making start/stop idempotent.
     BOOL _emulationStarted;
+    // Last style applied to screenView.  Bounds are correct only after layout,
+    // so the initial style from viewDidLoad may need correcting later.
+    LWScreenStyle _appliedScreenStyle;
 }
 
 @property (nonatomic, strong) LWWQXArchive *archive;
@@ -78,7 +81,8 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     }];
 
     self.defaultScreenView = YES;
-    self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self];
+    _appliedScreenStyle = [self getScreenStyle];
+    self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:_appliedScreenStyle machine:self.archive.machine delegate:self];
 
     // Select the machine backend once; all core calls below go through it.
     // The core must NOT be re-initialized on resume — its state lives in
@@ -111,8 +115,8 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     // Rebuild the screen if it was torn down by a previous disappear.
     if (!self.screenView) {
         self.screenView = self.defaultScreenView
-            ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self]
-            : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self];
+            ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self]
+            : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
     [[self.screenView lcdView] setBackend:self.backend];
 
@@ -171,6 +175,19 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     [super viewDidAppear:animated];
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    // The app launches in landscape, but viewDidLoad can run before the
+    // window has a final bounds/orientation.  Correct the screen style once
+    // real bounds are available, otherwise the landscape window gets the
+    // portrait layout (full-width LCD + collapsed keyboard).
+    LWScreenStyle style = [self getScreenStyle];
+    if (self.screenView && style != _appliedScreenStyle) {
+        _appliedScreenStyle = style;
+        [self.screenView setStyle:style];
+    }
+}
+
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     // Stop on disappearance, but keep the screenView so reappearing can reuse
@@ -186,10 +203,15 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
 
+    // Use the incoming size, not the current bounds/orientation, which still
+    // describe the old layout during the transition.
+    LWScreenStyle style = (size.width > size.height)
+        ? LWScreenStyleLandscape : LWScreenStylePortrait;
+    _appliedScreenStyle = style;
+
     // 旋转动画过程中同步更新UI
     [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-        // 处理方向旋转
-        [self.screenView setStyle:[self getScreenStyle]];
+        [self.screenView setStyle:style];
         [self.view layoutIfNeeded];
     } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         // 旋转完成后收尾逻辑
@@ -214,9 +236,9 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 - (void)switchScreenLayout {
     self.defaultScreenView = !self.defaultScreenView;
     if (self.defaultScreenView) {
-        self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self];
+        self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     } else {
-        self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] delegate:self];
+        self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
 }
 
@@ -242,13 +264,18 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 
 #pragma mark - Private
 - (LWScreenStyle)getScreenStyle {
-    UIUserInterfaceIdiom deviceIdiom = [UIDevice currentDevice].userInterfaceIdiom;
-    if (deviceIdiom == UIUserInterfaceIdiomPhone) {
-        UIInterfaceOrientation orientation = self.view.window.windowScene.interfaceOrientation;
-        if (orientation == UIInterfaceOrientationLandscapeLeft ||
-            orientation == UIInterfaceOrientationLandscapeRight) {
-            return LWScreenStyleLandscape;
-        }
+    // Prefer the actual view aspect ratio.  `windowScene.interfaceOrientation`
+    // can still be portrait/unknown at launch even though the only supported
+    // orientation is landscape, which used to select the portrait layout.
+    CGSize size = self.view.bounds.size;
+    if (size.width > 0.0 && size.height > 0.0) {
+        return (size.width > size.height)
+            ? LWScreenStyleLandscape : LWScreenStylePortrait;
+    }
+    UIInterfaceOrientation orientation = self.view.window.windowScene.interfaceOrientation;
+    if (orientation == UIInterfaceOrientationLandscapeLeft ||
+        orientation == UIInterfaceOrientationLandscapeRight) {
+        return LWScreenStyleLandscape;
     }
     return LWScreenStylePortrait;
 }
@@ -270,7 +297,9 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     NSLog(@"lw0717: Did keyup with keycode: %zd\n", keyCode);
     if (keyCode < kWQXCustomKeyCodeBegin) {
         [self.backend setKey:(uint8_t)keyCode down:NO];
-        if (keyCode == 0x0F) {
+        // NC1020's 0x0F is power; on NC3000 0x0F means 发音暂停 and the
+        // dedicated ON/OFF button uses its own virtual keycode instead.
+        if (keyCode == 0x0F || keyCode == kWQXNC3000KeyPower) {
             NSLog(@"lw0717: 电源");
             _stoppedForPowerOff = YES;   // prevent viewWillAppear from restarting
             [self stopEmulation];

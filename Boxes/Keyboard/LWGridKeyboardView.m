@@ -46,6 +46,10 @@
     return hit;
 }
 
+- (NSUInteger)rowCount {
+    return self.vStackView.arrangedSubviews.count;
+}
+
 - (instancetype)initWithFrame:(CGRect)frame andRows:(NSMutableArray *)rows {
     if (self = [super initWithFrame:frame]) {
         self.vStackView = [[UIStackView alloc] initWithFrame:CGRectZero];

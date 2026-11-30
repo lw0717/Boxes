@@ -7,16 +7,23 @@
 //
 
 #import "LWGMUDKeyboardView.h"
+#import "LWGMUDNC1020KeyboardView.h"
+#import "LWGMUDNC3000KeyboardView.h"
 #import "UIButton+LW.h"
-#import "LWKeyItem.h"
 #import <QuartzCore/QuartzCore.h>
 #import "LWAutolayout.h"
 
 @implementation LWGMUDKeyboardView
 
-- (instancetype)initWithFrame:(CGRect)frame {
-    if ([super initWithFrame:frame]) {
++ (instancetype)keyboardWithMachine:(NSInteger)machine frame:(CGRect)frame {
+    Class keyboardClass = (machine == 1)
+        ? [LWGMUDNC3000KeyboardView class]
+        : [LWGMUDNC1020KeyboardView class];
+    return [[keyboardClass alloc] initWithFrame:frame];
+}
 
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (self = [super initWithFrame:frame]) {
         ////////////////////////////////////////////////////////////////////////////////////
         // Creates left buttons.
         ////////////////////////////////////////////////////////////////////////////////////
@@ -88,19 +95,16 @@
         [saveButton setupOrigin:CGPointMake(rightPanelItemFullWidth * 2, rightPanelItemFullWidth)
                       andRadius:rightPanelItemWidth / 2];
 
-        [enterButton setTitle:@"确定" forState:UIControlStateNormal];
-        [backButton setTitle:@"返回" forState:UIControlStateNormal];
-        [menuButton setTitle:@"菜单" forState:UIControlStateNormal];
-        [saveButton setTitle:@"保存" forState:UIControlStateNormal];
-        [flyButton setTitle:@"飞行" forState:UIControlStateNormal];
-        [switchButton setTitle:@"切换" forState:UIControlStateNormal];
-
-        enterButton.tag = 0x1D;
-        backButton.tag = 0x3B;
-        menuButton.tag = 0x13;
-        saveButton.tag = kWQXCustomKeyCodeSave;
-        flyButton.tag = 0x10;
-        switchButton.tag = kWQXCustomKeyCodeSwitch;
+        NSArray<LWKeyItem *> *items = [self rightPanelKeyItems];
+        NSArray<UIButton *> *rightButtons = @[enterButton, backButton, menuButton,
+                                              saveButton, flyButton, switchButton];
+        NSAssert(items.count == rightButtons.count, @"GMUD right panel needs six key items");
+        for (NSUInteger i = 0; i < rightButtons.count && i < items.count; ++i) {
+            LWKeyItem *item = items[i];
+            UIButton *button = rightButtons[i];
+            [button setTitle:item.title forState:UIControlStateNormal];
+            button.tag = item.keyCode;
+        }
 
         [rightPanel addSubview:enterButton];
         [rightPanel addSubview:backButton];
@@ -150,6 +154,17 @@
     } else {
         return Nil;
     }
+}
+
+- (NSArray<LWKeyItem *> *)rightPanelKeyItems {
+    return @[
+        [[LWKeyItem alloc] initWithTitle:@"确定" andKeyCode:0x1D andButtonStyle:kWQXKeyButtonNormal],
+        [[LWKeyItem alloc] initWithTitle:@"返回" andKeyCode:0x3B andButtonStyle:kWQXKeyButtonNormal],
+        [[LWKeyItem alloc] initWithTitle:@"菜单" andKeyCode:0x13 andButtonStyle:kWQXKeyButtonNormal],
+        [[LWKeyItem alloc] initWithTitle:@"保存" andKeyCode:kWQXCustomKeyCodeSave andButtonStyle:kWQXKeyButtonNormal],
+        [[LWKeyItem alloc] initWithTitle:@"飞行" andKeyCode:0x10 andButtonStyle:kWQXKeyButtonNormal],
+        [[LWKeyItem alloc] initWithTitle:@"切换" andKeyCode:kWQXCustomKeyCodeSwitch andButtonStyle:kWQXKeyButtonNormal]
+    ];
 }
 
 @end

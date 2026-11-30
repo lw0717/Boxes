@@ -31,6 +31,19 @@ static const NC3000KeyMapEntry kNC3000KeyOverrides[] = {
     {0x1C, 4, 1, "P"},        {0x1D, 5, 1, "Enter"},
     {0x1E, 6, 1, "PgDn"},     {0x1F, 7, 1, "right"},
     {0x0F, 2, 3, "pause"},
+
+    // NC3000-only UI codes (0x40..0x4C) for keys that share keycode 0x00 in
+    // the reference core's items3000_special table.  Values mirror
+    // `WQXNC3000KeyCode` in LWKeyItem.h.  Coordinates follow the documented
+    // NC3000 front-panel layout (key_new.cpp) — notably ON/OFF is row 4, NOT
+    // row 0; swapping them makes the firmware see ONOFF when 网络 is pressed.
+    {0x40, 0, 0, "network"},      {0x41, 1, 0, "PDA"},
+    {0x42, 2, 0, "calculator"},   {0x43, 3, 0, "time"},
+    {0x44, 4, 0, "ON/OFF"},       {0x45, 5, 0, "EN/CN"},
+    {0x46, 6, 0, "AHD"},          {0x47, 7, 0, "Cambridge"},
+    {0x48, 0, 3, "record"},       {0x49, 1, 3, "repeat"},
+    {0x4A, 2, 3, "pause"},        {0x4B, 3, 3, "infrared"},
+    {0x4C, 4, 2, "follow-read"},
 };
 
 // Contiguous blocks: code range [first,last] maps to a fixed column, with
