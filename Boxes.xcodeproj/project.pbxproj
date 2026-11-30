@@ -178,6 +178,7 @@
 		80C3446CCB27C1DA8C68D86D /* nor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nor.cpp; sourceTree = "<group>"; };
 		819C6407DE649A5D7CD7DBB3 /* nc3000_dsp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = nc3000_dsp.c; sourceTree = "<group>"; };
 		81EE736803AF225007E00B82 /* bin_dec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = bin_dec.cpp; sourceTree = "<group>"; };
+		87B3C2E2EE14D39D95FE889F /* LWRealMachineKeyPositions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWRealMachineKeyPositions.h; sourceTree = "<group>"; };
 		8951FC51183B6EE545889F66 /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppDelegate.mm; sourceTree = "<group>"; };
 		8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXArchiveManagerViewController.mm; sourceTree = "<group>"; };
 		8C499F9CEC52B87653927833 /* nand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nand.cpp; sourceTree = "<group>"; };
@@ -558,6 +559,7 @@
 				E047D08CC71276373E66DFF9 /* LWAddWQXArchiveViewController.mm */,
 				BC28A15157C64431ED5F1B37 /* LWRealMachineDisplayViewController.h */,
 				07B6CB9832BE39A1EFCE6431 /* LWRealMachineDisplayViewController.mm */,
+				87B3C2E2EE14D39D95FE889F /* LWRealMachineKeyPositions.h */,
 				368A343644FBA5B549CE2BE0 /* LWWQXArchiveManagerViewController.h */,
 				8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */,
 				AF52A8D6776E5D88FE02AC44 /* LWWQXRootViewController.h */,
@@ -945,7 +947,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMPRESS_PNG_FILES = NO;
@@ -991,7 +992,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMPRESS_PNG_FILES = NO;
