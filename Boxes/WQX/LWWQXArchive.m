@@ -70,6 +70,10 @@
         if (dsp) {
             self.dspFirmwareName = dsp;
         }
+        NSNumber *realDisplay = dict[@"real_machine_display"];
+        if (realDisplay) {
+            self.realMachineDisplay = realDisplay.boolValue;
+        }
     }
     return self;
 }
@@ -139,6 +143,7 @@
     [dict setValue:self.nandName ?: @"" forKey:@"nand"];
     [dict setValue:self.nand0Name ?: @"" forKey:@"nand0"];
     [dict setValue:self.dspFirmwareName ?: @"" forKey:@"dsp"];
+    [dict setValue:@(self.realMachineDisplay) forKey:@"real_machine_display"];
     return [dict copy];
 }
 

@@ -1,0 +1,217 @@
+//
+//  LWRealMachineDisplayViewController.mm
+//  NC1020
+//
+
+#import "LWRealMachineDisplayViewController.h"
+#import "LWWQXArchive.h"
+#import "LWWQXMachineBackend.h"
+#import "LWWQXLCDView.h"
+#import "LWRealMachineKeyPositions.h"
+#import <atomic>
+
+// Pixel coordinates below refer to pics/NC1020.png and pics/NC3000.png
+// (both 1086 x 1448).  The whole photo is scaled to fit the screen and every
+// overlay is placed by the same scale, so the layout works on any device.
+static const CGFloat kRealMachineImageWidth = 1086.0;
+static const CGFloat kRealMachineImageHeight = 1448.0;
+
+@interface LWRealMachineDisplayViewController ()
+{
+    std::atomic<bool> _runLoop;
+    NSThread *_loopThread;
+    BOOL _started;
+    BOOL _stoppedForPowerOff;
+    CGRect _lcdPixelRect;
+}
+@property (nonatomic, strong) LWWQXArchive *archive;
+@property (nonatomic, strong) LWWQXMachineBackend *backend;
+@property (nonatomic, strong) UIView *machineView;
+@property (nonatomic, strong) UIImageView *imageView;
+@property (nonatomic, strong) LWWQXLCDView *lcdView;
+@property (nonatomic, strong) NSMutableArray<NSValue *> *keySpecs;
+@property (nonatomic, strong) NSMutableArray<UIButton *> *keyButtons;
+@end
+
+@implementation LWRealMachineDisplayViewController
+
+- (instancetype)initWithArchive:(LWWQXArchive *)archive {
+    if (self = [super init]) {
+        self.archive = archive;
+        self.keySpecs = [NSMutableArray array];
+        self.keyButtons = [NSMutableArray array];
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
+
+    self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
+    [self.backend initializeCore];
+
+    [self setupMachineUI];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleResume:)
+                                                 name:@"LWEmulatorResumeNotification"
+                                               object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleSuspend:)
+                                                 name:@"LWEmulatorSuspendNotification"
+                                               object:nil];
+
+    [self startEmulation];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    _runLoop.store(false);
+}
+
+#pragma mark - Photo + touch overlay
+
+- (void)setupMachineUI {
+    BOOL nc3000 = (self.archive.machine == 1);
+    NSString *imageName = nc3000 ? @"NC3000" : @"NC1020";
+    UIImage *image = [UIImage imageNamed:imageName];
+
+    self.machineView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.machineView.backgroundColor = [UIColor clearColor];
+    [self.view addSubview:self.machineView];
+
+    self.imageView = [[UIImageView alloc] initWithImage:image];
+    self.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    self.imageView.userInteractionEnabled = NO;
+    [self.machineView addSubview:self.imageView];
+
+    // LCD and every touch target come from contour detection on the photo.
+    _lcdPixelRect = nc3000 ? kLWRealLCDRectNC3000 : kLWRealLCDRectNC1020;
+    self.lcdView = [[LWWQXLCDView alloc] initWithFrame:CGRectZero];
+    self.lcdView.userInteractionEnabled = NO;
+    [self.machineView addSubview:self.lcdView];
+
+    const LWRealKeySpec *specs = nc3000 ? kLWRealKeysNC3000 : kLWRealKeysNC1020;
+    NSInteger count = nc3000 ? kLWRealKeyCountNC3000 : kLWRealKeyCountNC1020;
+    for (NSInteger i = 0; i < count; ++i) {
+        [self addKey:specs[i].x y:specs[i].y w:specs[i].w h:specs[i].h code:specs[i].keyCode];
+    }
+}
+
+- (void)addKey:(CGFloat)x y:(CGFloat)y w:(CGFloat)w h:(CGFloat)h code:(NSInteger)code {
+    LWRealKeySpec spec = {x, y, w, h, code};
+    [self.keySpecs addObject:[NSValue valueWithBytes:&spec objCType:@encode(LWRealKeySpec)]];
+
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+    button.backgroundColor = [UIColor clearColor];
+    button.tag = code;
+    [button addTarget:self action:@selector(keyDown:) forControlEvents:UIControlEventTouchDown];
+    [button addTarget:self action:@selector(keyUp:) forControlEvents:UIControlEventTouchUpInside];
+    [button addTarget:self action:@selector(keyUp:) forControlEvents:UIControlEventTouchUpOutside];
+    [self.machineView addSubview:button];
+    [self.keyButtons addObject:button];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (!self.machineView) return;
+
+    CGFloat maxWidth = self.view.bounds.size.width - 16.0;
+    CGFloat maxHeight = self.view.bounds.size.height - 16.0;
+    CGFloat scale = MIN(maxWidth / kRealMachineImageWidth,
+                        maxHeight / kRealMachineImageHeight);
+    CGFloat width = kRealMachineImageWidth * scale;
+    CGFloat height = kRealMachineImageHeight * scale;
+    self.machineView.frame = CGRectMake((self.view.bounds.size.width - width) / 2.0,
+                                        (self.view.bounds.size.height - height) / 2.0,
+                                        width, height);
+    self.imageView.frame = self.machineView.bounds;
+
+    CGFloat sx = scale;
+    CGFloat sy = scale;
+    self.lcdView.frame = CGRectMake(_lcdPixelRect.origin.x * sx,
+                                    _lcdPixelRect.origin.y * sy,
+                                    _lcdPixelRect.size.width * sx,
+                                    _lcdPixelRect.size.height * sy);
+
+    for (NSUInteger i = 0; i < self.keyButtons.count && i < self.keySpecs.count; ++i) {
+        LWRealKeySpec spec;
+        [self.keySpecs[i] getValue:&spec];
+        self.keyButtons[i].frame = CGRectMake(spec.x * sx, spec.y * sy,
+                                              spec.w * sx, spec.h * sy);
+    }
+}
+
+#pragma mark - Emulation lifecycle
+
+- (void)startEmulation {
+    if (_started) return;
+    _started = YES;
+    _stoppedForPowerOff = NO;
+    [self.lcdView setBackend:self.backend];
+    [self.lcdView beginUpdate];
+    _runLoop.store(true);
+    _loopThread = [[NSThread alloc] initWithTarget:self selector:@selector(loopCallback) object:nil];
+    [_loopThread start];
+}
+
+- (void)stopEmulation {
+    if (!_started) return;
+    _started = NO;
+    _runLoop.store(false);
+    _loopThread = nil;
+    [self.backend saveState];
+}
+
+- (void)loopCallback {
+    while (_runLoop.load()) {
+        [self.backend runTimeSlice:20];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_started) {
+                [self.lcdView setNeedsDisplay];
+            }
+        });
+        [NSThread sleepForTimeInterval:0.02];
+    }
+}
+
+- (void)handleSuspend:(NSNotification *)notification {
+    if (_started) [self stopEmulation];
+}
+
+- (void)handleResume:(NSNotification *)notification {
+    if (!_stoppedForPowerOff && self.view.window) [self startEmulation];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if (!_stoppedForPowerOff) [self startEmulation];
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    [self stopEmulation];
+}
+
+#pragma mark - Keys
+
+- (void)keyDown:(UIButton *)sender {
+    if (sender.tag < kWQXCustomKeyCodeBegin) {
+        [self.backend setKey:(uint8_t)sender.tag down:YES];
+    }
+}
+
+- (void)keyUp:(UIButton *)sender {
+    NSInteger code = sender.tag;
+    if (code < kWQXCustomKeyCodeBegin) {
+        [self.backend setKey:(uint8_t)code down:NO];
+    }
+    if (code == 0x0F || code == kWQXNC3000KeyPower) {
+        _stoppedForPowerOff = YES;
+        [self stopEmulation];
+        [self.navigationController popViewControllerAnimated:YES];
+    }
+}
+
+@end

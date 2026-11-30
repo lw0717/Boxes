@@ -109,6 +109,11 @@ targets:
         buildPhase: resources
       - path: Boxes/SupportingFiles/Images.xcassets
         buildPhase: resources
+      # Real-machine display photos (loaded with [UIImage imageNamed:]).
+      - path: pics/NC1020.png
+        buildPhase: resources
+      - path: pics/NC3000.png
+        buildPhase: resources
     settings:
       groups: [common]
     dependencies:

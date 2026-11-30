@@ -106,6 +106,17 @@ static dispatch_once_t _wqx_once_token;
     [self save];
 }
 
+- (void)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName {
+    if (!archive.name.length) {
+        return;
+    }
+    if (oldName.length && ![oldName isEqualToString:archive.name]) {
+        [_archives removeObjectForKey:oldName];
+    }
+    [_archives setObject:archive forKey:archive.name];
+    [self save];
+}
+
 - (BOOL)save {
     NSMutableDictionary *dict = [[NSMutableDictionary alloc] init];
     for (NSString *name in self.archives.allKeys) {

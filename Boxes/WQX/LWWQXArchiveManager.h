@@ -23,6 +23,8 @@
 - (LWWQXArchive *)archiveCopyFrom:(LWWQXArchive *)archive withNewName:(NSString *)name;
 
 - (void)addArchive:(LWWQXArchive *)archive;
+/// 保存编辑结果；名字变更时同时迁移 config.json 的 key。
+- (void)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName;
 - (void)removeAllArchives;
 
 - (BOOL)save;

@@ -21,6 +21,10 @@
 @property (nonatomic, strong) UITableView *tableview;
 @property (nonatomic, strong) UITextField *textField;
 @property (nonatomic, strong) LWWQXArchive *archive;
+/// 编辑模式下的原始名字（config.json 的 key）；为空表示新增模式。
+@property (nonatomic, copy) NSString *originalName;
+/// 切换机型时暂存各机型的文件名配置，切回来不会丢失用户自定义文件名。
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSDictionary *> *machineConfigs;
 
 @property (nonatomic, assign) BOOL addRom;
 @property (nonatomic, assign) BOOL addSecond;
@@ -28,26 +32,60 @@
 @property (nonatomic, assign) BOOL addDsp;
 @property (nonatomic, assign) NSInteger selectedFileSlot;
 @property (nonatomic, strong) UISegmentedControl *machineControl;
+@property (nonatomic, strong) UISwitch *realMachineSwitch;
 
 @end
 
 @implementation LWAddWQXArchiveViewController
 
+- (instancetype)initWithArchive:(LWWQXArchive *)archive {
+    if (self = [super init]) {
+        // Work on a copy so cancelling the edit leaves the stored archive untouched.
+        self.archive = [[LWWQXArchive alloc] initWithDictionary:archive.toDictionary];
+        self.originalName = archive.name;
+        self.machineConfigs = [NSMutableDictionary dictionary];
+    }
+    return self;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"添加 Rom";
+    self.title = self.originalName.length ? @"编辑模拟器" : @"添加 Rom";
     self.view.backgroundColor = [UIColor whiteColor];
     self.navigationController.navigationBar.tintColor = [UIColor blackColor];
-    self.archive = [[LWWQXArchive alloc] init];
-    self.archive.directory = [NSUUID UUID].UUIDString;
-    self.selectedFileSlot = 0;
-    BOOL isDirectory = NO;
-    NSString *documentPath = [LWFileTools documentDirectoryPath];
-    NSString *directoryPath = [documentPath stringByAppendingPathComponent:self.archive.directory];
-    if (![LWFileTools fileExistsAtPath:directoryPath isDirectory:&isDirectory]) {
-        [LWFileTools createDirectoryAtPath:directoryPath error:nil];
+    if (!self.archive) {
+        self.archive = [[LWWQXArchive alloc] init];
+        self.archive.directory = [NSUUID UUID].UUIDString;
+        self.machineConfigs = [NSMutableDictionary dictionary];
+        BOOL isDirectory = NO;
+        NSString *documentPath = [LWFileTools documentDirectoryPath];
+        NSString *directoryPath = [documentPath stringByAppendingPathComponent:self.archive.directory];
+        if (![LWFileTools fileExistsAtPath:directoryPath isDirectory:&isDirectory]) {
+            [LWFileTools createDirectoryAtPath:directoryPath error:nil];
+        }
     }
+    self.selectedFileSlot = 0;
+    self.textField = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 300, 44)];
+    self.textField.placeholder = @"请输入名字";
+    self.textField.textAlignment = NSTextAlignmentRight;
+    self.textField.text = self.archive.name;
+
     [self setupUI];
+    if (self.originalName.length) {
+        [self syncFileSelectionFlags];
+    }
+}
+
+/// 编辑模式下从已有文件反推各槽位的“已选择”状态。
+- (void)syncFileSelectionFlags {
+    NSString *basePath = [LWFileTools documentDirectoryPath];
+    BOOL isDirectory = NO;
+    NSString *romPath = self.archive.romPath;
+    NSString *secondPath = self.archive.machine == 1 ? self.archive.nandPath : self.archive.flsPath;
+    self.addRom = romPath.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:romPath] isDirectory:&isDirectory];
+    self.addSecond = secondPath.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:secondPath] isDirectory:&isDirectory];
+    self.addNand0 = self.archive.nand0Name.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:self.archive.nand0Path] isDirectory:&isDirectory];
+    self.addDsp = self.archive.dspFirmwareName.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:self.archive.dspFirmwarePath] isDirectory:&isDirectory];
 }
 
 - (void)setupUI {
@@ -72,11 +110,17 @@
 }
 
 - (void)finishItemOnClick:(UIBarButtonItem *)item {
-    if (self.textField.text.length == 0) {
+    NSString *name = self.textField.text;
+    if (name.length == 0) {
         [MBProgressHUD lw_showMessageThenHide:@"请先输入名字" toView:self.view];
         return;
     }
-    self.archive.name = self.textField.text;
+    if (![name isEqualToString:self.originalName] &&
+        [[LWWQXArchiveManager sharedInstance] archiveWithName:name]) {
+        [MBProgressHUD lw_showMessageThenHide:@"该名字已存在" toView:self.view];
+        return;
+    }
+    self.archive.name = name;
     BOOL isDirectory = NO;
     NSString *documentPath = [LWFileTools documentDirectoryPath];
     NSString *romPath = [documentPath stringByAppendingPathComponent:self.archive.romPath];
@@ -91,14 +135,21 @@
         [MBProgressHUD lw_showMessageThenHide:self.archive.machine == 1 ? @"请先选择 NAND 文件" : @"请先选择 fls 文件" toView:self.view];
         return;
     }
-    [[LWWQXArchiveManager sharedInstance] addArchive:self.archive];
+    if (self.originalName.length) {
+        [[LWWQXArchiveManager sharedInstance] updateArchive:self.archive oldName:self.originalName];
+    } else {
+        [[LWWQXArchiveManager sharedInstance] addArchive:self.archive];
+    }
     [self.navigationController popViewControllerAnimated:YES];
 }
 
 - (void)cancelItemOnClick:(UIBarButtonItem *)item {
-    NSString *documentPath = [LWFileTools documentDirectoryPath];
-    NSString *directoryPath = [documentPath stringByAppendingPathComponent:self.archive.directory];
-    [LWFileTools removeItemAtPath:directoryPath error:nil];
+    // 编辑模式复用已有目录，取消时绝不能删除用户文件。
+    if (!self.originalName.length) {
+        NSString *documentPath = [LWFileTools documentDirectoryPath];
+        NSString *directoryPath = [documentPath stringByAppendingPathComponent:self.archive.directory];
+        [LWFileTools removeItemAtPath:directoryPath error:nil];
+    }
     [self.navigationController popViewControllerAnimated:YES];
 }
 
@@ -119,7 +170,7 @@
 }
 
 - (NSInteger)tableView:(nonnull UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 2;
+    if (section == 0) return 3;
     if (section == 1) return self.archive.machine == 1 ? 4 : 2;
     return 0;
 }
@@ -133,20 +184,25 @@
     if (indexPath.section == 0) {
         if (indexPath.row == 0) {
             cell.textLabel.text = @"名字";
-            if (self.textField == nil) {
-                self.textField = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 300, 44)];
-                self.textField.placeholder = @"请输入名字";
-                self.textField.textAlignment = NSTextAlignmentRight;
-            }
             cell.accessoryView = self.textField;
-        } else {
+        } else if (indexPath.row == 1) {
             cell.textLabel.text = @"机型";
             if (self.machineControl == nil) {
                 self.machineControl = [[UISegmentedControl alloc] initWithItems:@[@"NC1020", @"NC3000"]];
                 [self.machineControl addTarget:self action:@selector(machineChanged:) forControlEvents:UIControlEventValueChanged];
             }
             self.machineControl.selectedSegmentIndex = self.archive.machine;
+            // 已有模拟器的机型绑定其 ROM 文件，编辑时不允许修改。
+            self.machineControl.enabled = (self.originalName.length == 0);
             cell.accessoryView = self.machineControl;
+        } else {
+            cell.textLabel.text = @"真机显示";
+            if (self.realMachineSwitch == nil) {
+                self.realMachineSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+                [self.realMachineSwitch addTarget:self action:@selector(realMachineDisplayChanged:) forControlEvents:UIControlEventValueChanged];
+            }
+            self.realMachineSwitch.on = self.archive.realMachineDisplay;
+            cell.accessoryView = self.realMachineSwitch;
         }
     } else if (indexPath.section == 1) {
         if (indexPath.row == 0) {
@@ -169,7 +225,13 @@
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.section == 0) {
-        if (indexPath.row == 0) [self.textField becomeFirstResponder];
+        if (indexPath.row == 0) {
+            [self.textField becomeFirstResponder];
+        } else if (indexPath.row == 2) {
+            [self.textField resignFirstResponder];
+            [self.realMachineSwitch setOn:!self.realMachineSwitch.isOn animated:YES];
+            [self realMachineDisplayChanged:self.realMachineSwitch];
+        }
     } else if (indexPath.section == 1) {
         [self.textField resignFirstResponder];
         if (self.textField.text.length > 0) {
@@ -181,13 +243,29 @@
     }
 }
 
+- (void)realMachineDisplayChanged:(UISwitch *)sender {
+    self.archive.realMachineDisplay = sender.isOn;
+}
+
 - (void)machineChanged:(UISegmentedControl *)sender {
+    NSInteger oldMachine = self.archive.machine;
+    if (!self.machineConfigs[@(oldMachine)]) {
+        self.machineConfigs[@(oldMachine)] = [self.archive.toDictionary copy];
+    }
     self.archive.machine = sender.selectedSegmentIndex;
-    self.addRom = NO;
-    self.addSecond = NO;
-    self.addNand0 = NO;
-    self.addDsp = NO;
-    if (self.archive.machine == 1) {
+
+    NSDictionary *savedConfig = self.machineConfigs[@(self.archive.machine)];
+    if (savedConfig) {
+        // 编辑时切回原机型：恢复用户原本的文件名，避免指向不存在的文件。
+        LWWQXArchive *restored = [[LWWQXArchive alloc] initWithDictionary:savedConfig];
+        self.archive.romName = restored.romName;
+        self.archive.flsName = restored.flsName;
+        self.archive.norFlashName = restored.norFlashName;
+        self.archive.statesName = restored.statesName;
+        self.archive.nandName = restored.nandName;
+        self.archive.nand0Name = restored.nand0Name;
+        self.archive.dspFirmwareName = restored.dspFirmwareName;
+    } else if (self.archive.machine == 1) {
         self.archive.romName = @"nc3000.nor";
         self.archive.nandName = @"nc3000.nand";
         self.archive.nand0Name = @"nc3000.nand0";
@@ -199,6 +277,7 @@
         self.archive.norFlashName = @"archive_nc1020.fls";
         self.archive.statesName = @"archive_nc1020.sts";
     }
+    [self syncFileSelectionFlags];
     [self.tableview reloadData];
 }
 

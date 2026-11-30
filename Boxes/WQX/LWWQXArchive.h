@@ -27,6 +27,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 0 = NC1020, 1 = NC3000. Stored as number in config.json.
 @property (nonatomic, assign) NSInteger machine;
 
+/// YES = open the real-machine photo view instead of the virtual keyboard.
+@property (nonatomic, assign) BOOL realMachineDisplay;
+
 /// NC3000 only: NAND dumps and optional speech DSP firmware.
 @property (nonatomic, copy) NSString *nandName;
 @property (nonatomic, copy) NSString *nand0Name;

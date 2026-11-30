@@ -15,6 +15,7 @@
 #import "LWFileTools.h"
 #import "LWWQXArchiveManager.h"
 #import "LWWQXRootViewController.h"
+#import "LWRealMachineDisplayViewController.h"
 
 @interface LWWQXArchiveManagerViewController () <UITableViewDelegate, UITableViewDataSource>
 
@@ -90,10 +91,25 @@
 }
 
 - (nonnull UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(nonnull NSIndexPath *)indexPath {
-    UITableViewCell *cell = [[UITableViewCell alloc] init];
+    static NSString * const cellReuseIdentifier = @"ArchiveCell";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellReuseIdentifier];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cellReuseIdentifier];
+    }
     NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
     cell.textLabel.text = name;
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.accessoryType = UITableViewCellAccessoryNone;
+
+    // Per-emulator edit button. Tapping it does not trigger didSelectRowAtIndexPath,
+    // so the cell body still launches the emulator as before.
+    UIButton *editButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [editButton setTitle:@"编辑" forState:UIControlStateNormal];
+    editButton.titleLabel.font = [UIFont systemFontOfSize:14.0];
+    editButton.tintColor = [UIColor blackColor];
+    editButton.tag = indexPath.row;
+    [editButton addTarget:self action:@selector(editButtonOnClick:) forControlEvents:UIControlEventTouchUpInside];
+    [editButton sizeToFit];
+    cell.accessoryView = editButton;
     return cell;
 }
 
@@ -101,8 +117,27 @@
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
     LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:name];
-    LWWQXRootViewController * vc = [[LWWQXRootViewController alloc] initWithArchive:archive];
+    UIViewController *vc;
+    if (archive.realMachineDisplay) {
+        vc = [[LWRealMachineDisplayViewController alloc] initWithArchive:archive];
+    } else {
+        vc = [[LWWQXRootViewController alloc] initWithArchive:archive];
+    }
     [self.navigationController pushViewController:vc animated:YES];
+}
+
+#pragma mark - Action
+- (void)editButtonOnClick:(UIButton *)button {
+    NSArray *names = [LWWQXArchiveManager sharedInstance].archives.allKeys;
+    if (button.tag < 0 || (NSUInteger)button.tag >= names.count) {
+        return;
+    }
+    LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:names[button.tag]];
+    if (!archive) {
+        return;
+    }
+    LWAddWQXArchiveViewController *editVC = [[LWAddWQXArchiveViewController alloc] initWithArchive:archive];
+    [self.navigationController pushViewController:editVC animated:YES];
 }
 
 @end
