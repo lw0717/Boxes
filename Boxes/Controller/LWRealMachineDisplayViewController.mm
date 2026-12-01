@@ -7,6 +7,7 @@
 #import "LWWQXArchive.h"
 #import "LWWQXMachineBackend.h"
 #import "LWWQXLCDView.h"
+#import "LWAudioOutput.h"
 #import "LWRealMachineKeyPositions.h"
 #import <atomic>
 
@@ -18,14 +19,19 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
 
 @interface LWRealMachineDisplayViewController ()
 {
-    std::atomic<bool> _runLoop;
     NSThread *_loopThread;
+    // Monotonic generation, bumped on every start/stop.  Each simulation thread
+    // captures the generation it was launched with and exits as soon as a newer
+    // generation appears, so a quick stop->start can't leave two threads alive
+    // (a shared bool flag would be seen as true again by the old sleeping thread).
+    std::atomic<unsigned long long> _loopGeneration;
     BOOL _started;
     BOOL _stoppedForPowerOff;
     CGRect _lcdPixelRect;
 }
 @property (nonatomic, strong) LWWQXArchive *archive;
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
+@property (nonatomic, strong) LWAudioOutput *audioOutput;
 @property (nonatomic, strong) UIView *machineView;
 @property (nonatomic, strong) UIImageView *imageView;
 @property (nonatomic, strong) LWWQXLCDView *lcdView;
@@ -40,6 +46,7 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
         self.archive = archive;
         self.keySpecs = [NSMutableArray array];
         self.keyButtons = [NSMutableArray array];
+        _loopGeneration.store(0);
     }
     return self;
 }
@@ -67,7 +74,8 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    _runLoop.store(false);
+    // Invalidate every launched thread by advancing the generation.
+    _loopGeneration.fetch_add(1);
 }
 
 #pragma mark - Photo + touch overlay
@@ -151,24 +159,46 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
     _stoppedForPowerOff = NO;
     [self.lcdView setBackend:self.backend];
     [self.lcdView beginUpdate];
-    _runLoop.store(true);
-    _loopThread = [[NSThread alloc] initWithTarget:self selector:@selector(loopCallback) object:nil];
+
+    // NC3000 with a loaded DSP firmware produces audio; drive it just like the
+    // main simulator does.
+    if (self.backend.hasAudio && !self.audioOutput) {
+        self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
+        [self.audioOutput start];
+    }
+
+    // Each run gets its own generation.  A stale thread whose generation no
+    // longer matches will exit at its next loop check instead of running in
+    // parallel with the fresh thread after a rapid stop->start.
+    unsigned long long generation = _loopGeneration.load();
+    _loopThread = [[NSThread alloc] initWithTarget:self
+                                          selector:@selector(loopCallback:)
+                                            object:@(generation)];
     [_loopThread start];
 }
 
 - (void)stopEmulation {
     if (!_started) return;
     _started = NO;
-    _runLoop.store(false);
+    // Invalidate the current thread by advancing the generation.
+    _loopGeneration.fetch_add(1);
     _loopThread = nil;
+
+    [self.audioOutput stop];
+    self.audioOutput = nil;
+
     [self.backend saveState];
 }
 
-- (void)loopCallback {
-    while (_runLoop.load()) {
+- (void)loopCallback:(NSNumber *)generationArg {
+    unsigned long long generation = [generationArg unsignedLongLongValue];
+    // Only the atomic generation is read here; reading the non-atomic _started
+    // from the simulation thread would be a data race.  Every stop advances the
+    // generation, so a stale thread always sees a mismatch and exits.
+    while (_loopGeneration.load() == generation) {
         [self.backend runTimeSlice:20];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_started) {
+            if (self->_loopGeneration.load() == generation) {
                 [self.lcdView setNeedsDisplay];
             }
         });

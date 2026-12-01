@@ -27,9 +27,12 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 @interface LWWQXRootViewController () <LWKeyboardViewDelegate>
 {
     NSThread *_wqxLoopThread;
-    // Written on the main thread, read by the simulation thread: use an atomic
-    // so the loop observes stop/start without a data race.
-    std::atomic<bool> _runLoop;
+    // Monotonic generation, bumped on every stop.  Each simulation thread
+    // captures the generation it was launched with and exits when a newer one
+    // appears, so a rapid stop->start can't leave a stale sleeping thread alive
+    // (a shared bool flag would be seen as true again by the old thread).
+    // Atomic: written on the main thread, read by the simulation thread.
+    std::atomic<unsigned long long> _loopGeneration;
     // YES only when the user explicitly powered off / popped away; in that case
     // viewWillAppear must NOT restart the emulator.
     BOOL _stoppedForPowerOff;
@@ -59,6 +62,7 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {
     if (self = [super init]) {
         self.archive = archive;
+        _loopGeneration.store(0);
     }
     return self;
 }
@@ -126,20 +130,23 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     }
 
     [[self.screenView lcdView] beginUpdate];
-    _runLoop.store(true);
 
-    _wqxLoopThread = [[NSThread alloc] initWithTarget:self selector:@selector(wqxloopThreadCallback) object:nil];
+    // Launch the thread with the current generation so a stale thread from a
+    // previous run can detect that it is no longer current and exit.
+    unsigned long long generation = _loopGeneration.load();
+    _wqxLoopThread = [[NSThread alloc] initWithTarget:self
+                                             selector:@selector(wqxloopThreadCallback:)
+                                               object:@(generation)];
     [_wqxLoopThread start];
 }
 
 - (void)stopEmulation {
     if (!_emulationStarted) return;
     _emulationStarted = NO;
-    _runLoop.store(false);
-
-    // Drop the thread reference; the running loop observes _runLoop == false
-    // and exits on its own (no run loop is involved, so performSelector is not
+    // Invalidate the running thread by advancing the generation; it will exit
+    // at its next loop check (no run loop is involved, so performSelector is not
     // used here).
+    _loopGeneration.fetch_add(1);
     _wqxLoopThread = nil;
 
     [self.audioOutput stop];
@@ -197,7 +204,8 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    _runLoop.store(false);
+    // Invalidate every launched thread by advancing the generation.
+    _loopGeneration.fetch_add(1);
 }
 
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
@@ -242,15 +250,19 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     }
 }
 
-- (void)wqxloopThreadCallback {
-    while (_runLoop.load()) {
+- (void)wqxloopThreadCallback:(NSNumber *)generationArg {
+    unsigned long long generation = [generationArg unsignedLongLongValue];
+    // Only the atomic generation is read here; reading the non-atomic
+    // _emulationStarted from the simulation thread would be a data race.
+    // Every stop advances the generation, so a stale thread always exits.
+    while (_loopGeneration.load() == generation) {
         [self.backend runTimeSlice:20];
         // Guard against a torn-down screenView during stop: dispatch_async to
         // avoid blocking the simulation thread on the main thread (the old
         // dispatch_sync could deadlock if the main thread was waiting on the
         // backend lock held here).
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_emulationStarted) {
+            if (self->_loopGeneration.load() == generation) {
                 [[self.screenView lcdView] setNeedsDisplay];
             }
         });
