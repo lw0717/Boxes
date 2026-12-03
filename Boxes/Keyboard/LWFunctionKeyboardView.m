@@ -73,16 +73,16 @@
 
 #pragma mark - NC3000
 
-// All real NC3000 machine keys live in the function area for now.  The
-// reference core gives the top-panel/joystick keys keycode 0x00, so they use
-// WQXNC3000KeyCode (0x40..0x4C) mapped by nc3000_keymap.h.
+// Real NC3000 machine keys live in the function area, except ON/OFF which
+// sits in the special area like NC1020.  The reference core gives the
+// top-panel/joystick keys keycode 0x00, so they use WQXNC3000KeyCode
+// (0x40..0x4C) mapped by nc3000_keymap.h.
 - (NSArray *)nc3000Items {
     return @[
         [[LWKeyItem alloc] initWithTitle:@"网络" andKeyCode:kWQXNC3000KeyNetwork andButtonStyle:kWQXKeyButtonFunction],
         [[LWKeyItem alloc] initWithTitle:@"PDA" andKeyCode:kWQXNC3000KeyPda andButtonStyle:kWQXKeyButtonFunction],
         [[LWKeyItem alloc] initWithTitle:@"计算" andKeyCode:kWQXNC3000KeyCalculator andButtonStyle:kWQXKeyButtonFunction],
         [[LWKeyItem alloc] initWithTitle:@"时间" andKeyCode:kWQXNC3000KeyTime andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"开/关" andKeyCode:kWQXNC3000KeyPower andButtonStyle:kWQXKeyButtonSystem],
         [[LWKeyItem alloc] initWithTitle:@"英汉" andKeyCode:kWQXNC3000KeyEnglishChinese andButtonStyle:kWQXKeyButtonFunction],
         [[LWKeyItem alloc] initWithTitle:@"AHD" andKeyCode:kWQXNC3000KeyAhd andButtonStyle:kWQXKeyButtonFunction],
         [[LWKeyItem alloc] initWithTitle:@"剑桥" andKeyCode:kWQXNC3000KeyCambridge andButtonStyle:kWQXKeyButtonFunction],

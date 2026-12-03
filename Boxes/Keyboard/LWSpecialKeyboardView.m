@@ -58,8 +58,8 @@
 
 #pragma mark - NC3000
 
-// Emulator buttons for NC3000.  All real machine keys, including ON/OFF,
-// are back in the function area.
+// NC3000 system buttons: emulator actions plus ON/OFF, matching NC1020's
+// special area.  All other real machine keys stay in the function area.
 - (NSMutableArray *)nc3000Rows {
     NSMutableArray *rows = [[NSMutableArray alloc] init];
     NSMutableArray *row;
@@ -72,6 +72,10 @@
     row = [[NSMutableArray alloc] init];
     ADD_ITEM_TO_ROW(row, kWQXCustomKeyCodeSeppdup, @"加速", kWQXKeyButtonSystem);
     ADD_ITEM_TO_ROW(row, kWQXCustomKeyCodeSpeedReset, @"还原", kWQXKeyButtonSystem);
+    [rows addObject:row];
+
+    row = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(row, kWQXNC3000KeyPower, @"开/关", kWQXKeyButtonSystem);
     [rows addObject:row];
     return rows;
 }
