@@ -51,8 +51,8 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = self.originalName.length ? @"编辑模拟器" : @"添加 Rom";
-    self.view.backgroundColor = [UIColor whiteColor];
-    self.navigationController.navigationBar.tintColor = [UIColor blackColor];
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
+    self.navigationController.navigationBar.tintColor = [UIColor labelColor];
     if (!self.archive) {
         self.archive = [[LWWQXArchive alloc] init];
         self.archive.directory = [NSUUID UUID].UUIDString;
@@ -100,12 +100,12 @@
         make.bottom.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
     }];
 
-    UIBarButtonItem *finishItem = [[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStyleDone target:self action:@selector(finishItemOnClick:)];
-    finishItem.tintColor = [UIColor blackColor];
+    UIBarButtonItem *finishItem = [[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStylePlain target:self action:@selector(finishItemOnClick:)];
+    finishItem.tintColor = [UIColor labelColor];
     self.navigationItem.rightBarButtonItem = finishItem;
 
-    UIBarButtonItem *cancelItem = [[UIBarButtonItem alloc] initWithTitle:@"取消" style:UIBarButtonItemStyleDone target:self action:@selector(cancelItemOnClick:)];
-    cancelItem.tintColor = [UIColor blackColor];
+    UIBarButtonItem *cancelItem = [[UIBarButtonItem alloc] initWithTitle:@"取消" style:UIBarButtonItemStylePlain target:self action:@selector(cancelItemOnClick:)];
+    cancelItem.tintColor = [UIColor labelColor];
     self.navigationItem.leftBarButtonItem = cancelItem;
 }
 

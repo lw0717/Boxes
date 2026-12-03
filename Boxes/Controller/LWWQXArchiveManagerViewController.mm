@@ -29,8 +29,8 @@
     [super viewDidLoad];
     [self.navigationController.navigationBar setHidden:NO];
     self.title = @"Roms";
-    self.view.backgroundColor = [UIColor whiteColor];
-    self.navigationController.navigationBar.tintColor = [UIColor blackColor];
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
+    self.navigationController.navigationBar.tintColor = [UIColor labelColor];
 
     [self setupUI];
 }
@@ -59,14 +59,15 @@
         make.bottom.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
     }];
 
-    UIImage *addImage = [UIImage imageNamed:@"add"];
-    UIBarButtonItem *addItem = [[UIBarButtonItem alloc] initWithImage:addImage style:UIBarButtonItemStyleDone target:self action:@selector(addItemOnClick:)];
-    addItem.tintColor = [UIColor blackColor];
+    // Template rendering lets the adaptive tint color follow light/dark mode.
+    UIImage *addImage = [[UIImage imageNamed:@"add"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    UIBarButtonItem *addItem = [[UIBarButtonItem alloc] initWithImage:addImage style:UIBarButtonItemStylePlain target:self action:@selector(addItemOnClick:)];
+    addItem.tintColor = [UIColor labelColor];
     self.navigationItem.rightBarButtonItem = addItem;
 
-    UIImage *settingImage = [UIImage imageNamed:@"setting"];
-    UIBarButtonItem *settingItem = [[UIBarButtonItem alloc] initWithImage:settingImage style:UIBarButtonItemStyleDone target:self action:@selector(settingItemOnClick:)];
-    settingItem.tintColor = [UIColor blackColor];
+    UIImage *settingImage = [[UIImage imageNamed:@"setting"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    UIBarButtonItem *settingItem = [[UIBarButtonItem alloc] initWithImage:settingImage style:UIBarButtonItemStylePlain target:self action:@selector(settingItemOnClick:)];
+    settingItem.tintColor = [UIColor labelColor];
     self.navigationItem.leftBarButtonItem = settingItem;
 }
 
@@ -105,7 +106,7 @@
     UIButton *editButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [editButton setTitle:@"编辑" forState:UIControlStateNormal];
     editButton.titleLabel.font = [UIFont systemFontOfSize:14.0];
-    editButton.tintColor = [UIColor blackColor];
+    editButton.tintColor = [UIColor labelColor];
     editButton.tag = indexPath.row;
     [editButton addTarget:self action:@selector(editButtonOnClick:) forControlEvents:UIControlEventTouchUpInside];
     [editButton sizeToFit];

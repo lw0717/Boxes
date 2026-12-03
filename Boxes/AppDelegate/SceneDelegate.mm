@@ -8,6 +8,7 @@
 
 #import "SceneDelegate.h"
 #import "LWWQXArchiveManagerViewController.h"
+#import "LWThemeManager.h"
 
 @implementation SceneDelegate
 
@@ -21,12 +22,14 @@
         // 创建窗口并绑定到当前场景
         self.window = [[UIWindow alloc] initWithWindowScene:windowScene];
         self.window.frame = windowScene.coordinateSpace.bounds;
+        // 用户在设置里选择的主题（跟随系统 / 浅色 / 深色）作用于整个窗口。
+        [[LWThemeManager sharedManager] applyToWindow:self.window];
         // 设置根视图控制器
         LWWQXArchiveManagerViewController *vc = [[LWWQXArchiveManagerViewController alloc] init];
         UINavigationController *rootViewController = [[UINavigationController alloc] initWithRootViewController:vc];
-        rootViewController.navigationBar.tintColor = [UIColor blackColor];
+        rootViewController.navigationBar.tintColor = [UIColor labelColor];
         // 设置根视图控制器
-        [self.window setBackgroundColor:[UIColor whiteColor]];
+        [self.window setBackgroundColor:[UIColor systemBackgroundColor]];
         [self.window setRootViewController:rootViewController];
         // 显示窗口
         [self.window makeKeyAndVisible];
@@ -35,6 +38,8 @@
 
 // 场景即将进入前台：通知当前可见的模拟器恢复运行
 - (void)sceneWillEnterForeground:(UIScene *)scene {
+    // 后台期间系统外观可能变化，重新应用一次用户选择的主题。
+    [[LWThemeManager sharedManager] applyToAllWindows];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"LWEmulatorResumeNotification" object:nil];
 }
 

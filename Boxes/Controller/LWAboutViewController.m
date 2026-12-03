@@ -8,6 +8,7 @@
 
 #import "LWAboutViewController.h"
 #import "LWAutolayout.h"
+#import "LWThemeManager.h"
 
 #define SettingCellReuseIdentifier @"SettingCellReuseIdentifier"
 
@@ -16,6 +17,7 @@
 @property (nonatomic, strong) UITableView *tableview;
 
 @property (nonatomic, strong) NSArray <NSArray *>*titles;
+@property (nonatomic, strong) NSArray <NSString *>*headerTitles;
 @property (nonatomic, strong) NSDictionary *values;
 
 @end
@@ -24,11 +26,25 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor whiteColor];
-    self.title = @"关于";
-    self.navigationController.navigationBar.tintColor = [UIColor blackColor];
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
+    self.title = @"设置";
+    self.navigationController.navigationBar.tintColor = [UIColor labelColor];
     [self setupUI];
     [self setupData];
+
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(themeDidChange:)
+                                               name:LWThemeDidChangeNotification
+                                             object:nil];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableview reloadData];
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
 - (void)setupUI {
@@ -45,8 +61,13 @@
 }
 
 - (void)setupData {
+    self.headerTitles = @[@"外观", @"关于", @"", @"", @""];
     self.titles = @[
         @[
+            [LWThemeManager titleForMode:LWThemeModeSystem],
+            [LWThemeManager titleForMode:LWThemeModeLight],
+            [LWThemeManager titleForMode:LWThemeModeDark],
+        ], @[
             @"项目简介",
             @"隐私策略",
             @"演示视频",
@@ -77,10 +98,30 @@
     return self.titles[section].count;
 }
 
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section >= self.headerTitles.count) {
+        return nil;
+    }
+    NSString *title = self.headerTitles[section];
+    return title.length ? title : nil;
+}
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:SettingCellReuseIdentifier];
     NSString *title = self.titles[indexPath.section][indexPath.row];
+    UITableViewCellStyle style = indexPath.section == 0
+        ? UITableViewCellStyleDefault
+        : UITableViewCellStyleValue1;
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:style reuseIdentifier:SettingCellReuseIdentifier];
     cell.textLabel.text = title;
+
+    if (indexPath.section == 0) {
+        LWThemeMode selected = [LWThemeManager sharedManager].mode;
+        cell.accessoryType = [self themeModeForRow:indexPath.row] == selected
+            ? UITableViewCellAccessoryCheckmark
+            : UITableViewCellAccessoryNone;
+        return cell;
+    }
+
     NSString *value = self.values[title];
     if (value) {
         cell.detailTextLabel.text = value;
@@ -90,7 +131,15 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section < 2) {
+
+    if (indexPath.section == 0) {
+        [[LWThemeManager sharedManager] setMode:[self themeModeForRow:indexPath.row]];
+        [tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationAutomatic];
+        return;
+    }
+
+    // 保留原有行为：只有前两个“关于”分组里的条目是可点击打开的链接。
+    if (indexPath.section == 1 || indexPath.section == 2) {
         NSString *title = self.titles[indexPath.section][indexPath.row];
         NSString *value = self.values[title];
         if (value) {
@@ -99,6 +148,20 @@
                                    completionHandler:nil];
         }
     }
+}
+
+#pragma mark - Private
+- (LWThemeMode)themeModeForRow:(NSInteger)row {
+    switch (row) {
+        case 1: return LWThemeModeLight;
+        case 2: return LWThemeModeDark;
+        case 0:
+        default: return LWThemeModeSystem;
+    }
+}
+
+- (void)themeDidChange:(NSNotification *)notification {
+    [self.tableview reloadData];
 }
 
 @end
