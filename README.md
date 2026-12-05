@@ -34,11 +34,6 @@ xcodebuild -project Boxes.xcodeproj -scheme Boxes \
 
 修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。`project.yml` 中 `DEVELOPMENT_TEAM` 留空，重新 generate 后如需真机签名，请在 Xcode 中重新选择团队。
 
-## 文档
-
-- [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)：NC3000 为何放弃自研核心、统一到参考核心移植方案，以及当前架构与已知限制。
-- [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)：步步高 4980 模拟器可行性调研（仅调研，尚未实现）。
-
 ## App Store
 
 App 已上架: <https://apps.apple.com/cn/app/id1402955344>
