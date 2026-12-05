@@ -1,9 +1,20 @@
+# Boxes（电子盒子）
 
-# ReadMe
+文曲星 NC1020 / NC3000 模拟器（iOS / iPadOS，当前版本 3.5(12)）。支持双机型、存档 / 还原、加速、深浅色外观；NC3000 按实物布局区分键盘，发音需自备 `061.dat` 固件。
 
-Boxes（电子盒子）— NC1020 / NC3000 Simulator for iOS, forked from: <https://github.com/rainyx/NC1020>
+## 代码来源
 
-## 项目生成
+| 部分 | 上游 | 说明 |
+|---|---|---|
+| App 与 NC1020 模拟器核心 | [rainyx/NC1020](https://github.com/rainyx/NC1020) | 本项目的 NC1020 逻辑 fork 自该仓库 |
+| NC3000 模拟器核心 | [yao90s/WQX-NC3000-Emulator](https://github.com/yao90s/WQX-NC3000-Emulator) | `Boxes/NC3000/src_nc3000/`，vendored 于 commit `3865a5f`；上游内核基于 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) |
+| SPCE061A（凌阳 µ'nSP）语音 DSP | [yao90s/WQX-SPCE061-Emulator](https://github.com/yao90s/WQX-SPCE061-Emulator) | `Boxes/NC3000/spce061a/`，vendored 于 commit `0298359` |
+
+NC3000 相关代码整条链为 GPL（核心 GPL-3.0、DSP GPL-2.0-or-later），本项目按 GPL-3.0 衍生作品处理；许可证与上游补丁说明见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
+
+ROM 与固件均不包含在本仓库，请自行从真机 dump：NC1020 需要 `obj_lu.bin` / `obj_nc1020.fls`，NC3000 需要 `nc3000.nor` / `nc3000.nand`（`nand0` 可选）与 `061.dat`。NC3000 无 `061.dat` 时静音，显示与按键不受影响。
+
+## 项目生成与构建
 
 Xcode 工程由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 的 `project.yml` 管理，
 已不再使用 CocoaPods（MBProgressHUD 已作为本地源码放在 `Boxes/Utils/MBProgressHUD/`）。
@@ -13,15 +24,20 @@ brew install xcodegen          # 若尚未安装
 xcodegen generate              # 重新生成 Boxes.xcodeproj
 ```
 
-构建：
+构建（工程为 `Boxes.xcodeproj`，没有独立的 `Boxes.xcworkspace`）：
 
 ```bash
-xcodebuild -workspace Boxes.xcworkspace -scheme Boxes \
+xcodebuild -project Boxes.xcodeproj -scheme Boxes \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。
+修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。`project.yml` 中 `DEVELOPMENT_TEAM` 留空，重新 generate 后如需真机签名，请在 Xcode 中重新选择团队。
+
+## 文档
+
+- [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)：NC3000 为何放弃自研核心、统一到参考核心移植方案，以及当前架构与已知限制。
+- [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)：步步高 4980 模拟器可行性调研（仅调研，尚未实现）。
 
 ## App Store
 
