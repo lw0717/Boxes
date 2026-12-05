@@ -99,7 +99,7 @@
 		07B6CB9832BE39A1EFCE6431 /* LWRealMachineDisplayViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWRealMachineDisplayViewController.mm; sourceTree = "<group>"; };
 		09FC4F585BAA4F98C41303E6 /* CC800IOName.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CC800IOName.h; sourceTree = "<group>"; };
 		0A43DCE4906A2E2F60B5DD79 /* font.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = font.h; sourceTree = "<group>"; };
-		0CA257BF26E2879B23213C1E /* .gitignore */ = {isa = PBXFileReference; path = .gitignore; sourceTree = "<group>"; };
+		0CA257BF26E2879B23213C1E /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 		0CE00AF7826FAE41CDF24C66 /* w65c02cpu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = w65c02cpu.cpp; sourceTree = "<group>"; };
 		0D1665AB806039DE6E5C0C5E /* LWAboutViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWAboutViewController.h; sourceTree = "<group>"; };
 		0F737948C11A1A3330783DAE /* nand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = nand.h; sourceTree = "<group>"; };
@@ -192,7 +192,7 @@
 		92F827F39FB6CA4A3193084D /* MBProgressHUD.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MBProgressHUD.h; sourceTree = "<group>"; };
 		93B2D88AA5BFF865461EA749 /* cmd.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cmd.h; sourceTree = "<group>"; };
 		953BDB751F5C4740FE324F90 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
-		96008CCDCF5BE01D43837518 /* Boxes.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Boxes.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		96008CCDCF5BE01D43837518 /* 电子盒子.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "电子盒子.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		96693BF14112D3E673E10A89 /* console.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = console.h; sourceTree = "<group>"; };
 		9691E95E15927BB062FC2605 /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
 		96FDFDD3E7B63EA39A00DFF4 /* NC1020.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = NC1020.png; sourceTree = "<group>"; };
@@ -227,7 +227,7 @@
 		C1A34EF0E209B8FED49F68E9 /* comm.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = comm.cpp; sourceTree = "<group>"; };
 		C1F3A95E3E6C5852575CEC52 /* LWEXTScope.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWEXTScope.m; sourceTree = "<group>"; };
 		C2BEA749C1DDD97990862FA7 /* LWMetamacros.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWMetamacros.h; sourceTree = "<group>"; };
-		C52B9A9C194A47089AFA5EBE /* .git */ = {isa = PBXFileReference; path = .git; sourceTree = "<group>"; };
+		C52B9A9C194A47089AFA5EBE /* .git */ = {isa = PBXFileReference; lastKnownFileType = text; path = .git; sourceTree = "<group>"; };
 		C5441AA4A239A5E1C2E55936 /* LWGMUDNC3000KeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGMUDNC3000KeyboardView.h; sourceTree = "<group>"; };
 		C5B453F035B56BEAF3C5C38E /* spce061a.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = spce061a.c; sourceTree = "<group>"; };
 		C952CA53AF569A9822AD8F5D /* comm.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = comm.h; sourceTree = "<group>"; };
@@ -529,7 +529,7 @@
 		9AC0B7DEAC17D585A13DDA09 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				96008CCDCF5BE01D43837518 /* Boxes.app */,
+				96008CCDCF5BE01D43837518 /* 电子盒子.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -701,7 +701,7 @@
 			packageProductDependencies = (
 			);
 			productName = Boxes;
-			productReference = 96008CCDCF5BE01D43837518 /* Boxes.app */;
+			productReference = 96008CCDCF5BE01D43837518 /* 电子盒子.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -714,7 +714,6 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					69E66183D56D2134371E6CFE = {
-						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 				};
