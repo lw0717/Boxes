@@ -32,8 +32,14 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     }
     config.nor_path = norAbs.UTF8String;
     config.nand_path = [base stringByAppendingPathComponent:archive.nandPath].UTF8String;
-    if (archive.nand0Path.length) {
-        config.nand0_path = [base stringByAppendingPathComponent:archive.nand0Path].UTF8String;
+    // nand0 是可选的模拟器合成区：只有文件真正存在时才交给核心读取。
+    // archive.nand0Path 默认总是指向 "nc3000.nand0"，即使用户没有导入该文件，
+    // 之前会把一个悬空路径传给核心并触发 exit(-1)（App 表现为闪退）。
+    NSString *nand0Abs = archive.nand0Path.length
+        ? [base stringByAppendingPathComponent:archive.nand0Path] : nil;
+    if (nand0Abs.length &&
+        [[NSFileManager defaultManager] fileExistsAtPath:nand0Abs]) {
+        config.nand0_path = nand0Abs.UTF8String;
     }
     config.state_path = [base stringByAppendingPathComponent:archive.statesPath].UTF8String;
     return config;

@@ -62,8 +62,11 @@ void LoadNor(){
 	uint8_t* temp_buff = (uint8_t*)malloc(NOR_SIZE);
 	FILE* file = fopen(nc2k_rom.norFlashPath.c_str(), "rb");
 	if(file==0){
-		printf("nor file [%s] not exist!\n",nc2k_rom.norFlashPath.c_str());
-		exit(-1);
+		/* init_nor() 已把 nor_buff 填成全 FF；缺 NOR 时保持该状态继续初始化，
+		 * 避免上游 CLI 的 exit(-1) 在 App 里变成闪退。 */
+		printf("nor file [%s] not found; keep all-FF NOR!\n",nc2k_rom.norFlashPath.c_str());
+		free(temp_buff);
+		return;
 	}
     if(0){
         int sz=fread(temp_buff, 1, NOR_SIZE, file);

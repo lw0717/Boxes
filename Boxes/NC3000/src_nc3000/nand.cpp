@@ -27,16 +27,27 @@ void read_nand0_file(){
     char *p0= &nand[0][0];
     FILE *f = fopen(nc2k_rom.nand0Path.c_str(), "rb");
     if(f==0) {
-        printf("file %s not exist!\n",nc2k_rom.nand0Path.c_str());
-        exit(-1);
+        /* nand0 是模拟器合成区，不是用户 dump 的必需部分（Boxes 中可选导入）。
+         * 缺失时保留上面已 memset 的全 FF 64 页，行为等同于提供一份全 FF 的
+         * nand0；read_nand_file() 随后会补写 "ggv nc3000" 签名。
+         * 上游 CLI 在这里 exit(-1)，嵌入 App 会变成直接闪退，故改为正常返回。 */
+        printf("nand0 %s not found; synthesize 64 all-FF pages\n",
+               nc2k_rom.nand0Path.c_str());
+    } else {
+        fseek(f, 0, SEEK_END);
+        long long fsize = ftell(f);
+        fseek(f, 0, SEEK_SET);  /* same as rewind(f); */
+        printf("<nand0_file_size=%llu>\n",fsize);
+        if (fsize > 64*528) {
+            /* 用户可能把 .nand 误选进可选的 nand0 槽；直接 fread 会覆盖
+             * 后面的 NAND 数据区，Release 下 assert 被禁用时更危险。 */
+            printf("%s expected_size=%d, actual_size=%lld; ignore tailing bytes\n",
+                   nc2k_rom.nand0Path.c_str(), 64*528, fsize);
+            fsize = 64*528;
+        }
+        fread(p0, fsize, 1, f);
+        fclose(f);
     }
-    fseek(f, 0, SEEK_END);
-    long long fsize = ftell(f);
-    fseek(f, 0, SEEK_SET);  /* same as rewind(f); */
-    printf("<nand0_file_size=%llu>\n",fsize);
-    assert(fsize<= 64*528);
-    fread(p0, fsize, 1, f);
-    fclose(f);
     for(int i=0;i<sizeof(nand_magic)-1;i++){
         nand_magic[i]=p0[0x200+0x10+i];
     }
@@ -49,24 +60,28 @@ void read_nand_file(){
     memset(p0,0xff,sizeof(nand)-64*528);
     FILE *f = fopen(nc2k_rom.nandFlashPath.c_str(), "rb");
     if(f==0) {
-        printf("file %s not exist!\n",nc2k_rom.nandFlashPath.c_str());
-        exit(-1);
+        /* 缺 NAND 时上面已把整块 nand 填成全 FF；跳过读取继续走下面的
+         * "ggv nc3000" 签名写入，行为等同于导入一份空 NAND。上游 CLI 在
+         * 这里 exit(-1)，嵌入 App 会闪退。 */
+        printf("nand %s not found; keep all-FF pages\n",
+               nc2k_rom.nandFlashPath.c_str());
+    } else {
+        fseek(f, 0, SEEK_END);
+        long long fsize = ftell(f);
+        fseek(f, 0, SEEK_SET);  /* same as rewind(f); */
+        printf("<nand_file_size=%llu>\n",fsize);
+        long long expected_size=num_nand_pages*528-64*528;
+        if(fsize<expected_size){
+            printf("%s expected_size=%lld, actual_size=%lld; pad with 0xFF\n",nc2k_rom.nandFlashPath.c_str(),expected_size,fsize);
+        }
+        if(fsize>expected_size){
+            printf("%s expected_size=%lld, actual_size=%lld; ignore tailing bytes\n",nc2k_rom.nandFlashPath.c_str(),expected_size,fsize);
+            fsize=expected_size;
+        }
+        assert(fsize + 64*528 <= (int)sizeof(nand));
+        fread(p0, fsize, 1, f);
+        fclose(f);
     }
-    fseek(f, 0, SEEK_END);
-    long long fsize = ftell(f);
-    fseek(f, 0, SEEK_SET);  /* same as rewind(f); */
-    printf("<nand_file_size=%llu>\n",fsize);
-    long long expected_size=num_nand_pages*528-64*528;
-    if(fsize<expected_size){
-        printf("%s expected_size=%lld, actual_size=%lld; pad with 0xFF\n",nc2k_rom.nandFlashPath.c_str(),expected_size,fsize);
-    }
-    if(fsize>expected_size){
-        printf("%s expected_size=%lld, actual_size=%lld; ignore tailing bytes\n",nc2k_rom.nandFlashPath.c_str(),expected_size,fsize);
-        fsize=expected_size;
-    }
-    assert(fsize + 64*528 <= (int)sizeof(nand));
-    fread(p0, fsize, 1, f);
-    fclose(f);
 
 #if 0
     if(nc2000mode){
