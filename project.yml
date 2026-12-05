@@ -64,6 +64,7 @@ settingGroups:
 
 targets:
   Boxes:
+    productName: 电子盒子
     type: application
     platform: iOS
     sources:
