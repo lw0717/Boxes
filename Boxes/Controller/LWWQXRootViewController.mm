@@ -158,6 +158,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
             : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
     [[self.screenView lcdView] setBackend:self.backend];
+    [self applyCustomKeyStateTitles];
 
     if (self.backend.hasAudio && !self.audioOutput) {
         self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
@@ -285,6 +286,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     } else {
         self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
+    [self applyCustomKeyStateTitles];
 }
 
 - (void)wqxloopThreadCallback:(NSNumber *)generationArg {
@@ -341,7 +343,39 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [self.screenView setStyle:[self getScreenStyle]];
 }
 
+#pragma mark - Custom key state feedback
+
+- (void)setButtonTitle:(NSString *)title forCustomKey:(NSInteger)keyCode {
+    UIView *view = [self.screenView viewWithTag:keyCode];
+    if ([view isKindOfClass:[UIButton class]]) {
+        [(UIButton *)view setTitle:title forState:UIControlStateNormal];
+    }
+}
+
+- (void)applyCustomKeyStateTitles {
+    [self setButtonTitle:([LWAudioOutput isMuted] ? @"取消静音" : @"静音")
+            forCustomKey:kWQXCustomKeyCodeMute];
+    [self setButtonTitle:([LWWQXMachineBackend isSpeedUp] ? @"加速中" : @"加速")
+            forCustomKey:kWQXCustomKeyCodeSeppdup];
+}
+
 #pragma mark - LWKeyboardViewDelegate
+
+- (void)requestLoadState {
+    if (![self.backend hasSavedState]) {
+        [MBProgressHUD lw_showMessageThenHide:@"没有存档" toView:self.safeView];
+        return;
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复存档？"
+                                                                   message:@"当前未保存的进度将会丢失。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [self.backend loadState];
+        [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.safeView];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
 
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {
     NSLog(@"lw0717: Did keydown with keycode: %zd\n", keyCode);
@@ -370,8 +404,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
                 [self switchScreenLayout];
                 break;
             case kWQXCustomKeyCodeLoad:
-                [self.backend loadState];
-                [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.safeView];
+                [self requestLoadState];
                 break;
             case kWQXCustomKeyCodeSave:
                 [self.backend saveState];
@@ -379,16 +412,19 @@ static const unsigned long long kNoThreadExited = ~0ULL;
                 break;
             case kWQXCustomKeyCodeSeppdup:
                 [self.backend setSpeedUp:YES];
+                [self applyCustomKeyStateTitles];
                 [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.safeView];
                 break;
             case kWQXCustomKeyCodeSpeedReset:
                 [self.backend setSpeedUp:NO];
+                [self applyCustomKeyStateTitles];
                 [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.safeView];
                 break;
             case kWQXCustomKeyCodeMute: {
                 BOOL muted = ![LWAudioOutput isMuted];
                 [LWAudioOutput setMuted:muted];
                 [self.audioOutput setMuted:muted];
+                [self applyCustomKeyStateTitles];
                 [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
                                                toView:self.safeView];
                 break;

@@ -106,6 +106,12 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     wqx::nc3000::SaveState();
 }
 
+- (BOOL)hasSavedStateImpl {
+    std::string path = MakeNC3000Config(self.archive).state_path;
+    return path.length() > 0 &&
+           [[NSFileManager defaultManager] fileExistsAtPath:@(path.c_str())];
+}
+
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {
     return wqx::nc3000::ReadAudio(out, frames);
 }

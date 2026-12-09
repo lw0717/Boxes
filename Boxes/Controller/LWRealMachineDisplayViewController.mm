@@ -60,6 +60,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 // Translucent strip above the photo for emulator-only actions (the photo
 // itself only contains real machine keys).
 @property (nonatomic, strong) UIView *toolbar;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIButton *> *toolbarButtons;
 @end
 
 @implementation LWRealMachineDisplayViewController
@@ -69,6 +70,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
         self.archive = archive;
         self.keySpecs = [NSMutableArray array];
         self.keyButtons = [NSMutableArray array];
+        self.toolbarButtons = [NSMutableDictionary dictionary];
         _loopGeneration.store(0);
         _loopExitCondition = [[NSCondition alloc] init];
         _threadGeneration = 0;
@@ -163,6 +165,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
         [button setupStyle:item.buttonStyle];
         [button setTitle:item.title forState:UIControlStateNormal];
         button.tag = item.keyCode;
+        self.toolbarButtons[@(item.keyCode)] = button;
         [button addTarget:self action:@selector(toolButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:button];
     }
@@ -179,6 +182,30 @@ static const unsigned long long kNoThreadExited = ~0ULL;
         make.width.equalTo(@92.0);
         make.height.equalTo(@220.0);
     }];
+    [self applyToolbarStateTitles];
+}
+
+- (void)applyToolbarStateTitles {
+    [self.toolbarButtons[@(kWQXCustomKeyCodeMute)] setTitle:([LWAudioOutput isMuted] ? @"取消静音" : @"静音")
+                                                   forState:UIControlStateNormal];
+    [self.toolbarButtons[@(kWQXCustomKeyCodeSeppdup)] setTitle:([LWWQXMachineBackend isSpeedUp] ? @"加速中" : @"加速")
+                                                      forState:UIControlStateNormal];
+}
+
+- (void)requestLoadState {
+    if (![self.backend hasSavedState]) {
+        [MBProgressHUD lw_showMessageThenHide:@"没有存档" toView:self.view];
+        return;
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复存档？"
+                                                                   message:@"当前未保存的进度将会丢失。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [self.backend loadState];
+        [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.view];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)toolButtonTapped:(UIButton *)sender {
@@ -188,21 +215,23 @@ static const unsigned long long kNoThreadExited = ~0ULL;
             [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.view];
             break;
         case kWQXCustomKeyCodeLoad:
-            [self.backend loadState];
-            [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.view];
+            [self requestLoadState];
             break;
         case kWQXCustomKeyCodeSeppdup:
             [self.backend setSpeedUp:YES];
+            [self applyToolbarStateTitles];
             [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.view];
             break;
         case kWQXCustomKeyCodeSpeedReset:
             [self.backend setSpeedUp:NO];
+            [self applyToolbarStateTitles];
             [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.view];
             break;
         case kWQXCustomKeyCodeMute: {
             BOOL muted = ![LWAudioOutput isMuted];
             [LWAudioOutput setMuted:muted];
             [self.audioOutput setMuted:muted];
+            [self applyToolbarStateTitles];
             [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
                                            toView:self.view];
             break;
@@ -278,6 +307,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     _started = YES;
     _stoppedForPowerOff = NO;
     [self.lcdView setBackend:self.backend];
+    [self applyToolbarStateTitles];
 
     // NC3000 with a loaded DSP firmware produces audio; drive it just like the
     // main simulator does.

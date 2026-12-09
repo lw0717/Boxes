@@ -52,6 +52,8 @@
 - (BOOL)copyLcdBuffer:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode;
 - (void)loadState;
 - (void)saveState;
+/// YES when a state file exists for this archive yet.
+- (BOOL)hasSavedState;
 
 // Audio (NC3000).  Returned sample rate is the mixer's fixed output rate.
 // Called from the realtime audio thread and intentionally NOT wrapped in the

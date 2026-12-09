@@ -63,6 +63,12 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     wqx::LoadNC1020();
 }
 
+- (BOOL)hasSavedStateImpl {
+    std::string path = MakeNC1020Config(self.archive).statesPath;
+    return path.length() > 0 &&
+           [[NSFileManager defaultManager] fileExistsAtPath:@(path.c_str())];
+}
+
 - (void)saveStateImpl {
     wqx::SaveNC1020();
 }

@@ -190,6 +190,10 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
     }
 }
 
+- (BOOL)hasSavedState {
+    return [self hasSavedStateImpl];
+}
+
 - (size_t)readAudio:(int16_t *)out frames:(size_t)frames {
     return [self readAudioImpl:out frames:frames];
 }
@@ -219,6 +223,10 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 }
 - (void)loadStateImpl { LWWQXMissingOverride(self, _cmd); }
 - (void)saveStateImpl { LWWQXMissingOverride(self, _cmd); }
+- (BOOL)hasSavedStateImpl {
+    LWWQXMissingOverride(self, _cmd);
+    return NO;
+}
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {
     LWWQXMissingOverride(self, _cmd);
     return 0;
