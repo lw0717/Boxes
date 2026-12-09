@@ -10,13 +10,21 @@
 #import "UIColor+LW.h"
 #import "UIImage+LW.h"
 
+static UIColor *LWDynamicColor(NSUInteger lightRGB, NSUInteger darkRGB) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traitCollection) {
+        NSUInteger rgb = (traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark) ? darkRGB : lightRGB;
+        return [UIColor colorWithRGB:rgb];
+    }];
+}
+
 @implementation UIButton (LW)
 
 - (void)setupStyle:(LWKeyButtonStyle)style {
-    UIImage *bgImgNormal = [UIImage imageWithColor:[UIColor colorWithRGBA:0x404040FF]];
-    UIImage *bgImgHighlighted = [UIImage imageWithColor:[UIColor colorWithRGBA:0xFFA800FF]];
-    UIColor *labelColorNormal = [UIColor colorWithRGBA:0xC5C5C5FF];
-    UIColor *labelColorHighlighted = [UIColor blackColor];
+    [self setupStyle:style highlighted:NO];
+}
+
+- (void)setupStyle:(LWKeyButtonStyle)style highlighted:(BOOL)highlighted {
+    UIColor *normalColor = LWDynamicColor(0x404040, 0x3A3A3C);
     UIFont *labelFont = [UIFont systemFontOfSize:12.0f];
 
     switch (style) {
@@ -24,25 +32,25 @@
             break;
         case kWQXKeyButtonFunction:
         case kWQXKeyButtonPrimary:
-            bgImgNormal = [UIImage imageWithColor:[UIColor colorWithRGBA:0x5D5D5DFF]];
+            normalColor = LWDynamicColor(0x5D5D5D, 0x505050);
             labelFont = [UIFont fontWithName:@"Arial-BoldMT" size:12.0f];
             break;
         case kWQXKeyButtonNumber:
-            bgImgNormal = [UIImage imageWithColor:[UIColor colorWithRGBA:0x737E92FF]];
+            normalColor = LWDynamicColor(0x737E92, 0x4A5568);
             break;
         case kWQXKeyButtonSystem:
-            bgImgNormal = [UIImage imageWithColor:[UIColor colorWithRGBA:0x574B3AFF]];
-            break;
-        default:
+            normalColor = LWDynamicColor(0x574B3A, 0x4A4032);
             break;
     }
 
-    [self setBackgroundImage:bgImgNormal forState:UIControlStateNormal];
-    [self setBackgroundImage:bgImgHighlighted forState:UIControlStateHighlighted];
+    // UIView updates dynamic backgroundColor automatically on trait changes,
+    // so the keyboard follows light/dark mode without recreating buttons.
+    self.backgroundColor = highlighted
+        ? LWDynamicColor(0xFFA800, 0xFFC233)
+        : normalColor;
 
-    [self setTitleColor:labelColorNormal forState:UIControlStateNormal];
-    [self setTitleColor:labelColorHighlighted forState:UIControlStateHighlighted];
-
+    [self setTitleColor:LWDynamicColor(0xC5C5C5, 0xF2F2F7) forState:UIControlStateNormal];
+    [self setTitleColor:[UIColor blackColor] forState:UIControlStateHighlighted];
     self.titleLabel.font = labelFont;
 }
 

@@ -12,69 +12,96 @@
 #import "LWSpecialKeyboardView.h"
 #import "LWAutolayout.h"
 
+@interface LWKeyboardSet : NSObject
+@property (nonatomic, strong) LWFunctionKeyboardView *function;
+@property (nonatomic, strong) LWSpecialKeyboardView *special;
+@property (nonatomic, strong) LWPracticalKeyboardView *practical;
+@end
+
+@implementation LWKeyboardSet
+@end
+
 @interface LWWQXDefaultScreenView ()
 
 @property (nonatomic, assign) LWScreenStyle style;
-
 @property (nonatomic, strong) LWWQXLCDView *lcdView;
-// Three keyboard categories, each with its own view class:
-//   function  = per-machine keys, landscape left / portrait above
-//   special   = emulator-provided keys, landscape right / portrait above
-//   practical = the bottom four rows, always below the LCD
-@property (nonatomic, strong) LWFunctionKeyboardView *functionKeyboardView;
-@property (nonatomic, strong) LWSpecialKeyboardView *specialKeyboardView;
-@property (nonatomic, strong) LWPracticalKeyboardView *practicalKeyboardView;
+
+// Both layouts are built once and cached.  Rotation only swaps constraints
+// and hides the old set, so held keys and button instances survive.
+@property (nonatomic, strong) LWKeyboardSet *landscapeKeys;
+@property (nonatomic, strong) LWKeyboardSet *portraitKeys;
+
+@property (nonatomic, strong, readonly) LWFunctionKeyboardView *functionKeyboardView;
+@property (nonatomic, strong, readonly) LWSpecialKeyboardView *specialKeyboardView;
+@property (nonatomic, strong, readonly) LWPracticalKeyboardView *practicalKeyboardView;
 
 @end
 
 @implementation LWWQXDefaultScreenView
 
+- (LWFunctionKeyboardView *)functionKeyboardView {
+    return (self.style == LWScreenStylePortrait ? self.portraitKeys : self.landscapeKeys).function;
+}
+
+- (LWSpecialKeyboardView *)specialKeyboardView {
+    return (self.style == LWScreenStylePortrait ? self.portraitKeys : self.landscapeKeys).special;
+}
+
+- (LWPracticalKeyboardView *)practicalKeyboardView {
+    return (self.style == LWScreenStylePortrait ? self.portraitKeys : self.landscapeKeys).practical;
+}
+
+// Row layouts differ between portrait and landscape, so build both sets once
+// and switch between them instead of destroying/recreating buttons on rotate.
+- (LWKeyboardSet *)buildKeyboardSetForStyle:(LWScreenStyle)style {
+    LWKeyboardSet *set = [[LWKeyboardSet alloc] init];
+    BOOL landscape = (style == LWScreenStyleLandscape);
+
+    set.function = [[LWFunctionKeyboardView alloc] initWithFrame:CGRectZero
+                                                        machine:self.machine
+                                                     landscape:landscape];
+    set.function.delegate = self;
+    set.special = [[LWSpecialKeyboardView alloc] initWithFrame:CGRectZero
+                                                     machine:self.machine
+                                                  landscape:landscape];
+    set.special.delegate = self;
+    set.practical = [[LWPracticalKeyboardView alloc] initWithFrame:CGRectZero
+                                                         machine:self.machine];
+    set.practical.delegate = self;
+    return set;
+}
+
 - (void)setupViewWithStyle:(LWScreenStyle)style {
     self.lcdView = [[LWWQXLCDView alloc] initWithFrame:CGRectZero];
-    [self rebuildKeyboardViewsForStyle:style];
+    self.landscapeKeys = [self buildKeyboardSetForStyle:LWScreenStyleLandscape];
+    self.portraitKeys = [self buildKeyboardSetForStyle:LWScreenStylePortrait];
     [self applyLayoutForStyle:style];
 }
 
-// Row layouts differ between portrait and landscape, so rebuild the three
-// views when the screen style changes instead of only moving constraints.
-- (void)rebuildKeyboardViewsForStyle:(LWScreenStyle)style {
-    [self.functionKeyboardView removeFromSuperview];
-    [self.specialKeyboardView removeFromSuperview];
-    [self.practicalKeyboardView removeFromSuperview];
-
-    BOOL landscape = (style == LWScreenStyleLandscape);
-    self.functionKeyboardView = [[LWFunctionKeyboardView alloc] initWithFrame:CGRectZero
-                                                                     machine:self.machine
-                                                                  landscape:landscape];
-    self.functionKeyboardView.delegate = self;
-
-    self.specialKeyboardView = [[LWSpecialKeyboardView alloc] initWithFrame:CGRectZero
-                                                                   machine:self.machine
-                                                                landscape:landscape];
-    self.specialKeyboardView.delegate = self;
-
-    self.practicalKeyboardView = [[LWPracticalKeyboardView alloc] initWithFrame:CGRectZero
-                                                                      machine:self.machine];
-    self.practicalKeyboardView.delegate = self;
-}
-
 - (void)applyLayoutForStyle:(LWScreenStyle)style {
-    [self.functionKeyboardView removeFromSuperview];
-    [self.specialKeyboardView removeFromSuperview];
-    [self.practicalKeyboardView removeFromSuperview];
+    for (LWKeyboardSet *cached in @[self.landscapeKeys, self.portraitKeys]) {
+        [cached.function removeFromSuperview];
+        [cached.special removeFromSuperview];
+        [cached.practical removeFromSuperview];
+    }
     [self.lcdView removeFromSuperview];
+
+    LWKeyboardSet *set = (style == LWScreenStylePortrait) ? self.portraitKeys : self.landscapeKeys;
+    LWFunctionKeyboardView *function = set.function;
+    LWSpecialKeyboardView *special = set.special;
+    LWPracticalKeyboardView *practical = set.practical;
 
     if (style == LWScreenStylePortrait) {
         [self addSubview:self.lcdView];
-        [self addSubview:self.specialKeyboardView];
-        [self addSubview:self.functionKeyboardView];
-        [self addSubview:self.practicalKeyboardView];
+        [self addSubview:special];
+        [self addSubview:function];
+        [self addSubview:practical];
 
         // The function + special areas together used to be one view with half
         // the practical keyboard's height.  Keep that budget, split by row
         // count so a view with more rows does not squash the other one.
-        CGFloat functionRows = self.functionKeyboardView.rowCount;
-        CGFloat specialRows = self.specialKeyboardView.rowCount;
+        CGFloat functionRows = function.rowCount;
+        CGFloat specialRows = special.rowCount;
         CGFloat auxRows = MAX(functionRows + specialRows, 1.0);
         CGFloat functionRatio = 0.5 * functionRows / auxRows;
         CGFloat specialRatio = 0.5 * specialRows / auxRows;
@@ -85,46 +112,46 @@
             make.left.equalTo(self);
             make.top.equalTo(self);
         }];
-        [self.functionKeyboardView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+        [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self);
-            make.height.equalTo(self.practicalKeyboardView.lw_height).multipliedBy(functionRatio);
+            make.height.equalTo(practical.lw_height).multipliedBy(functionRatio);
             make.left.equalTo(self);
-            make.top.equalTo(self.specialKeyboardView.lw_bottom).offset(5.0);
+            make.top.equalTo(special.lw_bottom).offset(5.0);
         }];
-        [self.specialKeyboardView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+        [special lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self);
-            make.height.equalTo(self.practicalKeyboardView.lw_height).multipliedBy(specialRatio);
+            make.height.equalTo(practical.lw_height).multipliedBy(specialRatio);
             make.left.equalTo(self);
             make.top.equalTo(self.lcdView.lw_bottom).offset(5.0);
         }];
-        [self.practicalKeyboardView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.top.equalTo(self.functionKeyboardView.lw_bottom).offset(5.0);
+        [practical lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+            make.top.equalTo(function.lw_bottom).offset(5.0);
             make.left.right.bottom.equalTo(self);
         }];
     } else {
-        [self addSubview:self.specialKeyboardView];
+        [self addSubview:special];
         [self addSubview:self.lcdView];
-        [self addSubview:self.functionKeyboardView];
-        [self addSubview:self.practicalKeyboardView];
+        [self addSubview:function];
+        [self addSubview:practical];
 
         // Top row: special | LCD | function (left to right).
-        [self.specialKeyboardView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+        [special lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.left.top.equalTo(self);
-            make.width.equalTo(self.functionKeyboardView);
+            make.width.equalTo(function);
             make.height.equalTo(self.lcdView);
         }];
         [self.lcdView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self).multipliedBy(0.5);
             make.height.equalTo(self.lcdView.lw_width).multipliedBy(0.5);
-            make.left.equalTo(self.specialKeyboardView.lw_right).offset(5.0);
+            make.left.equalTo(special.lw_right).offset(5.0);
             make.top.equalTo(self);
         }];
-        [self.functionKeyboardView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+        [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.left.equalTo(self.lcdView.lw_right).offset(5.0);
             make.top.right.equalTo(self);
             make.height.equalTo(self.lcdView);
         }];
-        [self.practicalKeyboardView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+        [practical lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.top.equalTo(self.lcdView.lw_bottom).offset(5.0);
             make.left.right.bottom.equalTo(self);
         }];
@@ -136,7 +163,8 @@
         return;
     }
     _style = style;
-    [self rebuildKeyboardViewsForStyle:style];
+    // Both keyboard sets were built once in setupViewWithStyle:; only the
+    // constraint layout changes here.
     [self applyLayoutForStyle:style];
 }
 

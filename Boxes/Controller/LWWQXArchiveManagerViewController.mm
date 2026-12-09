@@ -28,7 +28,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     [self.navigationController.navigationBar setHidden:NO];
-    self.title = @"Roms";
+    self.title = @"模拟器";
     self.view.backgroundColor = [UIColor systemBackgroundColor];
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
 
@@ -49,7 +49,10 @@
     self.tableview.placeholderView = ({
         UILabel *label = [[UILabel alloc] init];
         label.textAlignment = NSTextAlignmentCenter;
-        label.text = @"没有找到 Rom 文件，请添加 Rom 文件";
+        label.numberOfLines = 0;
+        label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        label.textColor = [UIColor secondaryLabelColor];
+        label.text = @"还没有模拟器\n点击右上角 + 添加 ROM";
         label;
     });
     [self.view addSubview:self.tableview];

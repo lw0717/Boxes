@@ -25,6 +25,11 @@
 {
     uint8_t *_wqcLcdBuffer;
     uint8_t *_iosLcdBuffer;
+    // Built once from _iosLcdBuffer; drawing a new CGImage every frame at
+    // 50fps is unnecessary.  The data provider reads the buffer directly, so
+    // pixel updates are visible without recreating the image.
+    CGImageRef _lcdImage;
+    UIImage *_lcdUIImage;
     UIColor *_backgroundColor;
     UIColor *_foregroundColor;
 }
@@ -32,6 +37,15 @@
 - (void)initVars {
     _wqcLcdBuffer = (uint8_t *)malloc(WQX_LCD_CAPACITY);
     _iosLcdBuffer = (uint8_t *)malloc(IOS_LCD_BUFF_SIZE);
+
+    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, _iosLcdBuffer,
+                                                              IOS_LCD_BUFF_SIZE, NULL);
+    // Alpha-only images must be created as masks; CGImageCreate returns NULL
+    // for the kCGImageAlphaOnly / NULL-colorspace combination.
+    _lcdImage = CGImageMaskCreate(LCD_WIDTH, LCD_HEIGHT, 8, 8, LCD_WIDTH,
+                                  provider, NULL, false);
+    CGDataProviderRelease(provider);
+    _lcdUIImage = [UIImage imageWithCGImage:_lcdImage];
 
     _backgroundColor = [UIColor lcdBackgroundColor];
     _foregroundColor = [UIColor blackColor];
@@ -58,6 +72,8 @@
 }
 
 - (void) dealloc {
+    CGImageRelease(_lcdImage);
+    _lcdImage = NULL;
     free(_wqcLcdBuffer);
     free(_iosLcdBuffer);
     _wqcLcdBuffer = NULL;
@@ -121,17 +137,13 @@
     CGContextFillRect(ctx, rect);
     CGContextRestoreGState(ctx);
 
-    CGContextRef lcdCtx = CGBitmapContextCreate(_iosLcdBuffer, LCD_WIDTH, LCD_HEIGHT, 8, LCD_WIDTH, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
-    CGImageRef lcdImg = CGBitmapContextCreateImage(lcdCtx);
-
     // Keep pixels style.
     CGContextSetAllowsAntialiasing(ctx, false);
     CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
 
-    UIImage *lcdUIImg = [UIImage imageWithCGImage:lcdImg];
-    [lcdUIImg drawInRect:CGRectMake(0, 0, rect.size.width-1, rect.size.height-1) blendMode:kCGBlendModeSourceOut alpha:1.0f];
-    CGImageRelease(lcdImg);
-    CGContextRelease(lcdCtx);
+    [_lcdUIImage drawInRect:CGRectMake(0, 0, rect.size.width-1, rect.size.height-1)
+                  blendMode:kCGBlendModeSourceOut
+                      alpha:1.0f];
 
 }
 @end

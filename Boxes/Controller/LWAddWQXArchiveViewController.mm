@@ -180,7 +180,15 @@
 }
 
 - (nonnull UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(nonnull NSIndexPath *)indexPath {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:AddCellReuseIdentifier];
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:AddCellReuseIdentifier];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:AddCellReuseIdentifier];
+    }
+    // Accessory views are owned by this VC and reattached below; clear them
+    // so a reused cell never shows another row's control.
+    cell.accessoryView = nil;
+    cell.textLabel.text = nil;
+    cell.detailTextLabel.text = nil;
     if (indexPath.section == 0) {
         if (indexPath.row == 0) {
             cell.textLabel.text = @"名字";
@@ -332,9 +340,12 @@
     [sourceURL stopAccessingSecurityScopedResource];
 
     if (coordinationError) NSLog(@"lw0717: ROM import coordination failed: %@", coordinationError);
+    NSString *message = imported ? @"导入文件成功" : @"获取文件失败";
+    if (imported && urls.count > 1) {
+        message = [message stringByAppendingString:@"（一次仅支持一个文件）"];
+    }
     // Reuses the loading HUD and always hides it, including on early failures.
-    [MBProgressHUD lw_showMessageThenHide:imported ? @"导入文件成功" : @"获取文件失败"
-                                   toView:self.view];
+    [MBProgressHUD lw_showMessageThenHide:message toView:self.view];
     [self dismissViewControllerAnimated:YES completion:NULL];
 }
 

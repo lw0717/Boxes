@@ -21,6 +21,7 @@ typedef NS_ENUM(NSInteger, LWKeyButtonStyle) {
 @interface UIButton (LW)
 
 - (void)setupStyle:(LWKeyButtonStyle)style;
+- (void)setupStyle:(LWKeyButtonStyle)style highlighted:(BOOL)highlighted;
 
 - (void)setupOrigin:(CGPoint)origin andRadius:(CGFloat)radius;
 

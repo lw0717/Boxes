@@ -10,8 +10,6 @@
 #import "LWAutolayout.h"
 #import "LWThemeManager.h"
 
-#define SettingCellReuseIdentifier @"SettingCellReuseIdentifier"
-
 @interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource>
 
 @property (nonatomic, strong) UITableView *tableview;
@@ -109,11 +107,16 @@
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *title = self.titles[indexPath.section][indexPath.row];
-    UITableViewCellStyle style = indexPath.section == 0
-        ? UITableViewCellStyleDefault
-        : UITableViewCellStyleValue1;
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:style reuseIdentifier:SettingCellReuseIdentifier];
+    BOOL isThemeRow = (indexPath.section == 0);
+    NSString *identifier = isThemeRow ? @"SettingCellDefault" : @"SettingCellValue1";
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:identifier];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:(isThemeRow ? UITableViewCellStyleDefault : UITableViewCellStyleValue1)
+                                   reuseIdentifier:identifier];
+    }
     cell.textLabel.text = title;
+    cell.detailTextLabel.text = nil;
+    cell.accessoryType = UITableViewCellAccessoryNone;
 
     if (indexPath.section == 0) {
         LWThemeMode selected = [LWThemeManager sharedManager].mode;
@@ -139,10 +142,19 @@
         return;
     }
 
+    NSString *title = self.titles[indexPath.section][indexPath.row];
+    NSString *value = self.values[title];
+    if (indexPath.section == 3) {
+        // 联系我们：邮箱走 mailto，而不是当成普通文本。
+        NSURL *mailURL = [NSURL URLWithString:[@"mailto:" stringByAppendingString:value ?: @""]];
+        if (mailURL) {
+            [UIApplication.sharedApplication openURL:mailURL options:@{} completionHandler:nil];
+        }
+        return;
+    }
+
     // 保留原有行为：只有前两个“关于”分组里的条目是可点击打开的链接。
     if (indexPath.section == 1 || indexPath.section == 2) {
-        NSString *title = self.titles[indexPath.section][indexPath.row];
-        NSString *value = self.values[title];
         if (value) {
             [UIApplication.sharedApplication openURL:[NSURL URLWithString:value]
                                              options:@{}
