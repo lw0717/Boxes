@@ -19,6 +19,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)start;
 - (void)stop;
 
+/// Mute is checked on the audio render thread and can be toggled from the UI.
+- (void)setMuted:(BOOL)muted;
+
+/// Shared mute state so it survives switching display modes / relaunching.
++ (BOOL)isMuted;
++ (void)setMuted:(BOOL)muted;
+
 @end
 
 NS_ASSUME_NONNULL_END

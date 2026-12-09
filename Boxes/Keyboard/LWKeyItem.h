@@ -15,7 +15,8 @@ typedef NS_ENUM(NSInteger, WQXCustomKeyCode) {
     kWQXCustomKeyCodeLoad,
     kWQXCustomKeyCodeSeppdup,
     kWQXCustomKeyCodeSpeedReset,
-    kWQXCustomKeyCodeSwitch
+    kWQXCustomKeyCodeSwitch,
+    kWQXCustomKeyCodeMute
 };
 
 /// NC3000-only keys that have no distinct NC1020 keycode.  They are UI-level

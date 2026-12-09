@@ -44,7 +44,9 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
-    wqx::RunTimeSlice(milliseconds, false);
+    // NC1020 core's speed_up flag switches timer1 to CYCLES_TIMER1_SPEED_UP
+    // (1/20 of the normal interval), i.e. the built-in ~20x mode.
+    wqx::RunTimeSlice(milliseconds, self.speedUp ? TRUE : FALSE);
 }
 
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {

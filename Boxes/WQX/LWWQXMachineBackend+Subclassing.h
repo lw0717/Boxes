@@ -19,6 +19,9 @@
 /// The archive this backend was created for (readonly for subclasses).
 @property (nonatomic, strong, readonly) LWWQXArchive *archive;
 
+/// Current speed state, read by subclasses from the simulation thread.
+@property (nonatomic, readonly) BOOL speedUp;
+
 /// Subclasses must override every method below.  The base implementations
 /// raise an exception so a missing override fails loudly in development.
 - (BOOL)hasAudioImpl;

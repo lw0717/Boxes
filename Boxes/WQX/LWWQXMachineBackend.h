@@ -35,6 +35,12 @@
 - (void)runTimeSlice:(size_t)milliseconds;
 - (void)setKey:(uint8_t)keyCode down:(BOOL)down;
 
+/// Speed control shared by both cores.  When enabled NC1020 uses its built-in
+/// 20x timer speed-up and NC3000 runs at 4x via the bridge.  Thread-safe: the
+/// UI sets it on the main thread while the simulation thread reads it.
+- (void)setSpeedUp:(BOOL)speedUp;
+- (BOOL)isSpeedUp;
+
 // Copies the LCD into `buffer` (capacity >= 3200 bytes) and reports, via
 // `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp (NO).  Both are
 // captured under one lock so the mode cannot change between copy and decode.

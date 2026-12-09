@@ -12,6 +12,7 @@
 // Preallocated render scratch capacity.  The audio render block runs on a
 // realtime thread and must never allocate, so we size it once in -start.
 static const size_t kRenderScratchCapacity = 4096;
+static NSString * const LWAudioMutedDefaultsKey = @"LWAudioMuted";
 
 @interface LWAudioOutput () {
     AVAudioEngine *_engine;
@@ -19,15 +20,25 @@ static const size_t kRenderScratchCapacity = 4096;
     LWWQXMachineBackend *_backend;
     std::vector<int16_t> _scratch;
     std::atomic<bool> _running;
+    std::atomic<bool> _muted;
 }
 @end
 
 @implementation LWAudioOutput
 
++ (BOOL)isMuted {
+    return [NSUserDefaults.standardUserDefaults boolForKey:LWAudioMutedDefaultsKey];
+}
+
++ (void)setMuted:(BOOL)muted {
+    [NSUserDefaults.standardUserDefaults setBool:muted forKey:LWAudioMutedDefaultsKey];
+}
+
 - (instancetype)initWithBackend:(LWWQXMachineBackend *)backend {
     if (self = [super init]) {
         _backend = backend;
         _running.store(false);
+        _muted.store([[self class] isMuted]);
     }
     return self;
 }
@@ -52,7 +63,8 @@ static const size_t kRenderScratchCapacity = 4096;
                                                                                           AVAudioFrameCount frameCount,
                                                                                           AudioBufferList *outputData) {
         LWAudioOutput *strongSelf = weakSelf;
-        if (!strongSelf || !strongSelf->_running.load() || outputData->mNumberBuffers == 0) {
+        if (!strongSelf || !strongSelf->_running.load() || strongSelf->_muted.load() ||
+            outputData->mNumberBuffers == 0) {
             *isSilence = YES;
             return noErr;
         }
@@ -111,6 +123,11 @@ static const size_t kRenderScratchCapacity = 4096;
         _sourceNode = nil;
         [session setActive:NO error:nil];
     }
+}
+
+- (void)setMuted:(BOOL)muted {
+    _muted.store(muted ? true : false);
+    [[self class] setMuted:muted];
 }
 
 - (void)stop {

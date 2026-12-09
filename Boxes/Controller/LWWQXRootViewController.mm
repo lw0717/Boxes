@@ -161,6 +161,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
     if (self.backend.hasAudio && !self.audioOutput) {
         self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
+        [self.audioOutput setMuted:[LWAudioOutput isMuted]];
         [self.audioOutput start];
     }
 
@@ -370,15 +371,28 @@ static const unsigned long long kNoThreadExited = ~0ULL;
                 break;
             case kWQXCustomKeyCodeLoad:
                 [self.backend loadState];
+                [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.safeView];
                 break;
             case kWQXCustomKeyCodeSave:
                 [self.backend saveState];
                 [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.safeView];
                 break;
             case kWQXCustomKeyCodeSeppdup:
+                [self.backend setSpeedUp:YES];
+                [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.safeView];
                 break;
             case kWQXCustomKeyCodeSpeedReset:
+                [self.backend setSpeedUp:NO];
+                [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.safeView];
                 break;
+            case kWQXCustomKeyCodeMute: {
+                BOOL muted = ![LWAudioOutput isMuted];
+                [LWAudioOutput setMuted:muted];
+                [self.audioOutput setMuted:muted];
+                [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
+                                               toView:self.safeView];
+                break;
+            }
             default:
                 break;
         }

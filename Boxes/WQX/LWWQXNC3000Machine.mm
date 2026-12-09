@@ -77,6 +77,10 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
+    // The vendored NC3000 core ignores RunTimeSlice's speed_up argument; it
+    // uses its own speed_multiplier global instead.  4x is a conservative
+    // value that keeps the 061 audio approximately in sync.
+    wqx::nc3000::SetSpeedMultiplier(self.speedUp ? 4.0 : 1.0);
     wqx::nc3000::RunTimeSlice(milliseconds, false);
 }
 

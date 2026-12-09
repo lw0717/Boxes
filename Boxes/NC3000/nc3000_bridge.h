@@ -31,6 +31,10 @@ void Initialize(const NC3000Config& config);
 // parity with nc1020; the reference core controls speed via its own globals.
 void RunTimeSlice(size_t milliseconds, bool speed_up);
 
+/// Set the core's cycle multiplier.  1.0 is normal speed; values > 1 run the
+/// CPU and its timers faster.  The app uses 4.0 for its speed-up button.
+void SetSpeedMultiplier(double multiplier);
+
 // Inject a key by matrix coordinate (row 0..7, col 0..15).
 void SetKeyMatrix(int row, int col, bool down);
 

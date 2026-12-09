@@ -88,6 +88,12 @@ void RunTimeSlice(size_t milliseconds, bool speed_up) {
     ::RunTimeSlice(static_cast<uint32_t>(milliseconds));
 }
 
+void SetSpeedMultiplier(double multiplier) {
+    // speed_multiplier is consumed by nc2000.cpp::RunTimeSlice on the same
+    // simulation thread that calls this from the backend.
+    speed_multiplier = (multiplier > 0.0) ? multiplier : 1.0;
+}
+
 void SetKeyMatrix(int row, int col, bool down) {
     SetKeyWayback(row, col, down);
 }

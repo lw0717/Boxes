@@ -13,6 +13,7 @@
 #import "LWWQXNC3000Machine.h"
 #import "LWWQXArchive.h"
 #include <string.h>
+#include <atomic>
 
 @interface LWWQXMachineBackend () {
     // The cores keep their state in process-global C++ objects, while the
@@ -20,6 +21,9 @@
     // state.  Serialize every core access here.  Audio is intentionally NOT
     // locked (the core's audio queue has its own mutex).
     NSRecursiveLock *_lock;
+    // Written on the main thread by the speed button, read by the simulation
+    // thread in runTimeSlice:.
+    std::atomic<bool> _speedUp;
 
     // A key press must be held for at least one COMPLETE CPU slice.  The
     // simulation thread holds _lock for the whole runTimeSlice:, so a tap
@@ -50,6 +54,7 @@
         self.archive = archive;
         _lock = [[NSRecursiveLock alloc] init];
         _lock.name = @"LWWQXMachineBackend.coreLock";
+        _speedUp.store(false);
     }
     return self;
 }
@@ -58,6 +63,18 @@
 
 - (BOOL)hasAudio {
     return [self hasAudioImpl];
+}
+
+- (BOOL)speedUp {
+    return _speedUp.load();
+}
+
+- (void)setSpeedUp:(BOOL)speedUp {
+    _speedUp.store(speedUp ? true : false);
+}
+
+- (BOOL)isSpeedUp {
+    return self.speedUp;
 }
 
 - (BOOL)isPowerKeyCode:(uint8_t)code {
