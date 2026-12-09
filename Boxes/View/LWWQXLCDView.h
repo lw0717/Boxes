@@ -13,10 +13,8 @@
 
 @interface LWWQXLCDView : UIView
 
-/// The machine backend that supplies the LCD buffer.  When nil, falls back to
-/// the NC1020 core (e.g. before a backend is assigned).
+/// The machine backend that supplies the LCD buffer.  Drawing is skipped
+/// while it is nil (e.g. before a backend is assigned).
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
-
-- (void)beginUpdate;
 
 @end

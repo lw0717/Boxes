@@ -13,13 +13,19 @@
 
 // --- the NC1020 C++ boundary ----------------------------------------------
 #import "nc1020.h"
+#include <string>
+
+// A missing relative name must never reach the C++ core as a null path.
+static std::string LWAbsolutePath(NSString *base, NSString *relative) {
+    return relative.length ? [base stringByAppendingPathComponent:relative].UTF8String : std::string();
+}
 
 static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     wqx::WqxRom rom;
     NSString *base = [LWFileTools documentDirectoryPath];
-    rom.romPath = [base stringByAppendingPathComponent:archive.romPath].UTF8String;
-    rom.norFlashPath = [base stringByAppendingPathComponent:archive.norFlashPath].UTF8String;
-    rom.statesPath = [base stringByAppendingPathComponent:archive.statesPath].UTF8String;
+    rom.romPath = LWAbsolutePath(base, archive.romPath);
+    rom.norFlashPath = LWAbsolutePath(base, archive.norFlashPath);
+    rom.statesPath = LWAbsolutePath(base, archive.statesPath);
     return rom;
 }
 

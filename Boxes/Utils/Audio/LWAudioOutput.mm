@@ -40,8 +40,7 @@ static const size_t kRenderScratchCapacity = 4096;
     if (_engine) return;
 
     // Allocate the render scratch off the realtime thread, once.
-    _scratch.resize(kRenderScratchCapacity);
-    _running.store(true);
+    _scratch.assign(kRenderScratchCapacity, 0);
 
     double coreRate = static_cast<double>([_backend audioSampleRate]);
     if (coreRate < 7000.0 || coreRate > 48000.0) coreRate = 44100.0;
@@ -64,12 +63,18 @@ static const size_t kRenderScratchCapacity = 4096;
             *isSilence = YES;
             return noErr;
         }
-        [strongSelf->_backend readAudio:strongSelf->_scratch.data() frames:frameCount];
+        size_t produced = [strongSelf->_backend readAudio:strongSelf->_scratch.data() frames:frameCount];
+        if (produced > frameCount) produced = frameCount;
         float *out = static_cast<float *>(outputData->mBuffers[0].mData);
-        for (AVAudioFrameCount i = 0; i < frameCount; ++i) {
+        for (size_t i = 0; i < produced; ++i) {
             out[i] = static_cast<float>(strongSelf->_scratch[i]) / 32768.0f;
         }
-        *isSilence = NO;
+        // Never let samples from a previous, longer callback leak into a
+        // short read (NC1020's beeper path can return fewer frames).
+        for (size_t i = produced; i < frameCount; ++i) {
+            out[i] = 0.0f;
+        }
+        *isSilence = (produced == 0);
         return noErr;
     }];
 
@@ -79,12 +84,32 @@ static const size_t kRenderScratchCapacity = 4096;
 
     NSError *error = nil;
     AVAudioSession *session = [AVAudioSession sharedInstance];
-    [session setCategory:AVAudioSessionCategoryPlayback error:&error];
-    [session setActive:YES error:&error];
+    if (![session setCategory:AVAudioSessionCategoryPlayback error:&error]) {
+        NSLog(@"lw0717: audio session category failed: %@", error);
+        _engine = nil;
+        _sourceNode = nil;
+        return;
+    }
+    error = nil;
+    if (![session setActive:YES error:&error]) {
+        NSLog(@"lw0717: audio session activation failed: %@", error);
+        _engine = nil;
+        _sourceNode = nil;
+        return;
+    }
+
     [_engine prepare];
-    [_engine startAndReturnError:&error];
-    if (error) {
+    // Enable the render block only once the session is ready; the block must
+    // never observe a half-started engine.
+    _running.store(true);
+    error = nil;
+    if (![_engine startAndReturnError:&error]) {
         NSLog(@"lw0717: audio engine start failed: %@", error);
+        _running.store(false);
+        [_engine stop];
+        _engine = nil;
+        _sourceNode = nil;
+        [session setActive:NO error:nil];
     }
 }
 

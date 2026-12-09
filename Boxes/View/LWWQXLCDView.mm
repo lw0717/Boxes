@@ -27,8 +27,6 @@
     uint8_t *_iosLcdBuffer;
     UIColor *_backgroundColor;
     UIColor *_foregroundColor;
-
-    BOOL _needUpdate;
 }
 
 - (void)initVars {
@@ -66,17 +64,13 @@
     _iosLcdBuffer = NULL;
 }
 
-- (void)beginUpdate {
-    _needUpdate = YES;
-}
-
 // Only override drawRect: if you perform custom drawing.
 // An empty implementation adversely affects performance during animation.
 - (void)drawRect:(CGRect)rect {
 
     BOOL greyMode = NO;
     BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer greyMode:&greyMode] : NO;
-    if (!_needUpdate || !copied) return;
+    if (!copied) return;
 
     if (greyMode) {
         // NC3000 4-grey mode: 3200 bytes, 2 bits per pixel (4 pixels/byte).

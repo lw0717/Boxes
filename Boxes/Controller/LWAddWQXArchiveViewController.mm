@@ -283,49 +283,59 @@
 
 #pragma mark - UIDocumentPickerDelegate
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    BOOL authorized = [urls.firstObject startAccessingSecurityScopedResource];
+    NSURL *sourceURL = urls.firstObject;
+    BOOL authorized = [sourceURL startAccessingSecurityScopedResource];
     if (!authorized) {
         [MBProgressHUD lw_showMessageThenHide:@"授权失败" toView:self.view];
         return;
     }
-    NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] init];
-    NSError *error = nil;
+
     [MBProgressHUD lw_showLoading:@"正在导入文件" toView:self.view];
-    [coordinator coordinateReadingItemAtURL:urls.firstObject options:0 error:&error byAccessor:^(NSURL *newURL) {
+    NSError *coordinationError = nil;
+    __block BOOL imported = NO;
+    NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] init];
+    [coordinator coordinateReadingItemAtURL:sourceURL options:0 error:&coordinationError byAccessor:^(NSURL *newURL) {
         NSError *readError = nil;
         NSData *fileData = [NSData dataWithContentsOfURL:newURL options:NSDataReadingMappedIfSafe error:&readError];
-        if (readError) {
-            [MBProgressHUD lw_showMessageThenHide:@"获取文件失败" toView:self.view];
-        } else {
-            NSString *basePath = [LWFileTools documentDirectoryPath];
-            NSString *filePath = nil;
-            switch (self.selectedFileSlot) {
-                case 0: filePath = [basePath stringByAppendingPathComponent:self.archive.romPath]; break;
-                case 1: filePath = self.archive.machine == 1
-                    ? [basePath stringByAppendingPathComponent:self.archive.nandPath]
-                    : [basePath stringByAppendingPathComponent:self.archive.flsPath]; break;
-                case 2: filePath = [basePath stringByAppendingPathComponent:self.archive.nand0Path]; break;
-                case 3: filePath = [basePath stringByAppendingPathComponent:self.archive.dspFirmwarePath]; break;
-            }
-            BOOL ok = filePath.length > 0 && [fileData writeToFile:filePath atomically:YES];
-            if (self.selectedFileSlot == 1 && self.archive.machine == 0) {
-                NSString *norFlashPath = [basePath stringByAppendingPathComponent:self.archive.norFlashPath];
-                [fileData writeToFile:norFlashPath atomically:YES];
-            }
-            if (ok) {
-                if (self.selectedFileSlot == 0) self.addRom = YES;
-                else if (self.selectedFileSlot == 1) self.addSecond = YES;
-                else if (self.selectedFileSlot == 2) self.addNand0 = YES;
-                else if (self.selectedFileSlot == 3) self.addDsp = YES;
-                [self.tableview reloadData];
-                [MBProgressHUD lw_showMessageThenHide:@"导入文件成功" toView:self.view];
-            } else {
-                [MBProgressHUD lw_showMessageThenHide:@"获取文件失败" toView:self.view];
-            }
+        if (!fileData || readError) {
+            NSLog(@"lw0717: ROM import read failed: %@", readError);
+            return;
         }
-        [self dismissViewControllerAnimated:YES completion:NULL];
+
+        NSString *basePath = [LWFileTools documentDirectoryPath];
+        NSString *filePath = nil;
+        switch (self.selectedFileSlot) {
+            case 0: filePath = [basePath stringByAppendingPathComponent:self.archive.romPath]; break;
+            case 1: filePath = self.archive.machine == 1
+                ? [basePath stringByAppendingPathComponent:self.archive.nandPath]
+                : [basePath stringByAppendingPathComponent:self.archive.flsPath]; break;
+            case 2: filePath = [basePath stringByAppendingPathComponent:self.archive.nand0Path]; break;
+            case 3: filePath = [basePath stringByAppendingPathComponent:self.archive.dspFirmwarePath]; break;
+        }
+        BOOL ok = filePath.length > 0 && [fileData writeToFile:filePath atomically:YES];
+        // NC1020 shares the imported fls with the writable NOR slot.  A
+        // failure here must not be reported as a successful import.
+        if (ok && self.selectedFileSlot == 1 && self.archive.machine == 0) {
+            NSString *norFlashPath = [basePath stringByAppendingPathComponent:self.archive.norFlashPath];
+            ok = [fileData writeToFile:norFlashPath atomically:YES];
+            if (!ok) NSLog(@"lw0717: ROM import NOR copy failed: %@", norFlashPath);
+        }
+        if (!ok) return;
+
+        if (self.selectedFileSlot == 0) self.addRom = YES;
+        else if (self.selectedFileSlot == 1) self.addSecond = YES;
+        else if (self.selectedFileSlot == 2) self.addNand0 = YES;
+        else if (self.selectedFileSlot == 3) self.addDsp = YES;
+        [self.tableview reloadData];
+        imported = YES;
     }];
-    [urls.firstObject stopAccessingSecurityScopedResource];
+    [sourceURL stopAccessingSecurityScopedResource];
+
+    if (coordinationError) NSLog(@"lw0717: ROM import coordination failed: %@", coordinationError);
+    // Reuses the loading HUD and always hides it, including on early failures.
+    [MBProgressHUD lw_showMessageThenHide:imported ? @"导入文件成功" : @"获取文件失败"
+                                   toView:self.view];
+    [self dismissViewControllerAnimated:YES completion:NULL];
 }
 
 @end

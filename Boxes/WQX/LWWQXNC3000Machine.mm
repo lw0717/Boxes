@@ -13,6 +13,13 @@
 
 // --- the NC3000 C++ boundary ----------------------------------------------
 #import "nc3000_bridge.h"
+#include <string>
+
+// Keep nil/empty archive fields out of the C++ config: passing them to
+// stringByAppendingPathComponent: or .UTF8String would throw/crash.
+static std::string LWAbsolutePath(NSString *base, NSString *relative) {
+    return relative.length ? [base stringByAppendingPathComponent:relative].UTF8String : std::string();
+}
 
 @implementation LWWQXNC3000Machine {
     BOOL _hasAudio;
@@ -24,14 +31,16 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
 
     // The NC3000 NOR dump lives in `romPath` (the "NOR 文件" picker slot).
     // `norFlashPath` is the NC1020 backup slot and must NOT be used here.
-    NSString *norAbs = [base stringByAppendingPathComponent:archive.romPath];
-    if (![[NSFileManager defaultManager] fileExistsAtPath:norAbs]) {
-        NSString *fallback = [[base stringByAppendingPathComponent:archive.directory]
-                              stringByAppendingPathComponent:@"nc3000.nor"];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:fallback]) norAbs = fallback;
+    NSString *norAbs = archive.romPath.length
+        ? [base stringByAppendingPathComponent:archive.romPath] : nil;
+    if (!norAbs.length || ![[NSFileManager defaultManager] fileExistsAtPath:norAbs]) {
+        NSString *directory = archive.directory;
+        NSString *fallback = directory.length
+            ? [[base stringByAppendingPathComponent:directory] stringByAppendingPathComponent:@"nc3000.nor"] : nil;
+        if (fallback.length && [[NSFileManager defaultManager] fileExistsAtPath:fallback]) norAbs = fallback;
     }
-    config.nor_path = norAbs.UTF8String;
-    config.nand_path = [base stringByAppendingPathComponent:archive.nandPath].UTF8String;
+    config.nor_path = norAbs.length ? norAbs.UTF8String : "";
+    config.nand_path = LWAbsolutePath(base, archive.nandPath);
     // nand0 是可选的模拟器合成区：只有文件真正存在时才交给核心读取。
     // archive.nand0Path 默认总是指向 "nc3000.nand0"，即使用户没有导入该文件，
     // 之前会把一个悬空路径传给核心并触发 exit(-1)（App 表现为闪退）。
@@ -41,7 +50,7 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         [[NSFileManager defaultManager] fileExistsAtPath:nand0Abs]) {
         config.nand0_path = nand0Abs.UTF8String;
     }
-    config.state_path = [base stringByAppendingPathComponent:archive.statesPath].UTF8String;
+    config.state_path = LWAbsolutePath(base, archive.statesPath);
     return config;
 }
 

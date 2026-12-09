@@ -29,7 +29,12 @@
 }
 
 - (instancetype)initWithDictionary:(NSDictionary *)dict {
-    if (self = [super init]) {
+    if (![dict isKindOfClass:[NSDictionary class]]) {
+        return nil;
+    }
+    // Start from -init so missing keys in an old/partial config keep the
+    // default file names instead of leaving nil paths for the cores.
+    if (self = [self init]) {
         NSString *name = dict[@"name"];
         if (name) {
             self.name = name;

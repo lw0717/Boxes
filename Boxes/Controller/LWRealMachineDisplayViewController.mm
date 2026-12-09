@@ -16,10 +16,26 @@
 // overlay is placed by the same scale, so the layout works on any device.
 static const CGFloat kRealMachineImageWidth = 1086.0;
 static const CGFloat kRealMachineImageHeight = 1448.0;
+// Sentinel meaning "no simulation thread has exited yet".  Generation 0 is a
+// valid thread generation, so 0 cannot be used as the initial value.
+static const unsigned long long kNoThreadExited = ~0ULL;
 
 @interface LWRealMachineDisplayViewController ()
 {
     NSThread *_loopThread;
+    // stopEmulation waits for the old thread to actually finish before a new
+    // one can start, so a rapid stop->start can never run two CPU slices in
+    // parallel.  The thread records its exited generation under this condition.
+    NSCondition *_loopExitCondition;
+    // Generation of the thread we launched (main-thread only) and the last
+    // generation that actually exited (protected by _loopExitCondition).
+    // Tracking generations avoids a stale thread's late exit clearing the
+    // flag for a newer thread after a wait timeout.
+    unsigned long long _threadGeneration;
+    unsigned long long _threadExitedGeneration;
+    // Main-thread-only: NO means there is no launched thread to wait for,
+    // which is also the state on first launch.
+    BOOL _threadLaunched;
     // Monotonic generation, bumped on every start/stop.  Each simulation thread
     // captures the generation it was launched with and exits as soon as a newer
     // generation appears, so a quick stop->start can't leave two threads alive
@@ -47,6 +63,10 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
         self.keySpecs = [NSMutableArray array];
         self.keyButtons = [NSMutableArray array];
         _loopGeneration.store(0);
+        _loopExitCondition = [[NSCondition alloc] init];
+        _threadGeneration = 0;
+        _threadExitedGeneration = kNoThreadExited;
+        _threadLaunched = NO;
     }
     return self;
 }
@@ -153,12 +173,26 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
 
 #pragma mark - Emulation lifecycle
 
+- (void)waitForLoopThreadExit {
+    if (!_threadLaunched) return;
+    unsigned long long expected = _threadGeneration;
+    [_loopExitCondition lock];
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
+    while ((_threadExitedGeneration == kNoThreadExited || _threadExitedGeneration < expected) &&
+           [_loopExitCondition waitUntilDate:deadline]) {}
+    BOOL exited = (_threadExitedGeneration != kNoThreadExited && _threadExitedGeneration >= expected);
+    [_loopExitCondition unlock];
+    if (!exited) NSLog(@"lw0717: simulation thread did not exit before restart");
+    _threadLaunched = NO;
+    _loopThread = nil;
+}
+
 - (void)startEmulation {
     if (_started) return;
+    [self waitForLoopThreadExit];
     _started = YES;
     _stoppedForPowerOff = NO;
     [self.lcdView setBackend:self.backend];
-    [self.lcdView beginUpdate];
 
     // NC3000 with a loaded DSP firmware produces audio; drive it just like the
     // main simulator does.
@@ -171,10 +205,12 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
     // longer matches will exit at its next loop check instead of running in
     // parallel with the fresh thread after a rapid stop->start.
     unsigned long long generation = _loopGeneration.load();
+    _threadGeneration = generation;
     _loopThread = [[NSThread alloc] initWithTarget:self
                                           selector:@selector(loopCallback:)
                                             object:@(generation)];
     [_loopThread start];
+    _threadLaunched = YES;
 }
 
 - (void)stopEmulation {
@@ -182,7 +218,7 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
     _started = NO;
     // Invalidate the current thread by advancing the generation.
     _loopGeneration.fetch_add(1);
-    _loopThread = nil;
+    [self waitForLoopThreadExit];
 
     [self.audioOutput stop];
     self.audioOutput = nil;
@@ -204,6 +240,14 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
         });
         [NSThread sleepForTimeInterval:0.02];
     }
+    [_loopExitCondition lock];
+    // A stale thread may exit after a wait timeout.  Never let it rewind the
+    // recorded exit generation of a newer thread.
+    if (_threadExitedGeneration == kNoThreadExited || generation > _threadExitedGeneration) {
+        _threadExitedGeneration = generation;
+    }
+    [_loopExitCondition signal];
+    [_loopExitCondition unlock];
 }
 
 - (void)handleSuspend:(NSNotification *)notification {

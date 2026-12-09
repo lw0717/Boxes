@@ -160,8 +160,14 @@ static dispatch_once_t _wqx_once_token;
     }
     [_archives removeAllObjects];
     for (NSString *name in dict.allKeys) {
-        LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:dict[name]];
+        NSDictionary *entry = dict[name];
+        if (![entry isKindOfClass:[NSDictionary class]]) {
+            NSLog(@"lw0717: ignore invalid archive entry: %@", name);
+            continue;
+        }
+        LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:entry];
         if (archive) {
+            archive.name = name;
             [_archives setValue:archive forKey:name];
         }
     }

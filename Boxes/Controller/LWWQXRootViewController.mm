@@ -23,10 +23,26 @@
 // lives in the visible RootVC).
 static NSString * const LWEmulatorResumeNotification = @"LWEmulatorResumeNotification";
 static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotification";
+// Sentinel meaning "no simulation thread has exited yet".  Generation 0 is a
+// valid thread generation, so 0 cannot be used as the initial value.
+static const unsigned long long kNoThreadExited = ~0ULL;
 
 @interface LWWQXRootViewController () <LWKeyboardViewDelegate>
 {
     NSThread *_wqxLoopThread;
+    // stopEmulation waits for the old thread to actually finish before a new
+    // one can start, so a rapid stop->start can never run two CPU slices in
+    // parallel.  The thread records its exited generation under this condition.
+    NSCondition *_loopExitCondition;
+    // Generation of the thread we launched (main-thread only) and the last
+    // generation that actually exited (protected by _loopExitCondition).
+    // Tracking generations avoids a stale thread's late exit clearing the
+    // flag for a newer thread after a wait timeout.
+    unsigned long long _threadGeneration;
+    unsigned long long _threadExitedGeneration;
+    // Main-thread-only: NO means there is no launched thread to wait for,
+    // which is also the state on first launch.
+    BOOL _threadLaunched;
     // Monotonic generation, bumped on every stop.  Each simulation thread
     // captures the generation it was launched with and exits when a newer one
     // appears, so a rapid stop->start can't leave a stale sleeping thread alive
@@ -63,6 +79,10 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     if (self = [super init]) {
         self.archive = archive;
         _loopGeneration.store(0);
+        _loopExitCondition = [[NSCondition alloc] init];
+        _threadGeneration = 0;
+        _threadExitedGeneration = kNoThreadExited;
+        _threadLaunched = NO;
     }
     return self;
 }
@@ -111,8 +131,23 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 
 #pragma mark - Emulation lifecycle (idempotent, main-thread only)
 
+- (void)waitForLoopThreadExit {
+    if (!_threadLaunched) return;
+    unsigned long long expected = _threadGeneration;
+    [_loopExitCondition lock];
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
+    while ((_threadExitedGeneration == kNoThreadExited || _threadExitedGeneration < expected) &&
+           [_loopExitCondition waitUntilDate:deadline]) {}
+    BOOL exited = (_threadExitedGeneration != kNoThreadExited && _threadExitedGeneration >= expected);
+    [_loopExitCondition unlock];
+    if (!exited) NSLog(@"lw0717: simulation thread did not exit before restart");
+    _threadLaunched = NO;
+    _wqxLoopThread = nil;
+}
+
 - (void)startEmulation {
     if (_emulationStarted) return;
+    [self waitForLoopThreadExit];
     _emulationStarted = YES;
     _stoppedForPowerOff = NO;
 
@@ -129,15 +164,15 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
         [self.audioOutput start];
     }
 
-    [[self.screenView lcdView] beginUpdate];
-
     // Launch the thread with the current generation so a stale thread from a
     // previous run can detect that it is no longer current and exit.
     unsigned long long generation = _loopGeneration.load();
+    _threadGeneration = generation;
     _wqxLoopThread = [[NSThread alloc] initWithTarget:self
                                              selector:@selector(wqxloopThreadCallback:)
                                                object:@(generation)];
     [_wqxLoopThread start];
+    _threadLaunched = YES;
 }
 
 - (void)stopEmulation {
@@ -147,17 +182,19 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     // at its next loop check (no run loop is involved, so performSelector is not
     // used here).
     _loopGeneration.fetch_add(1);
-    _wqxLoopThread = nil;
+    [self waitForLoopThreadExit];
 
     [self.audioOutput stop];
     self.audioOutput = nil;
+
+    // Both display modes must persist progress on every stop (power-off,
+    // covering the VC, backgrounding), not only on scene backgrounding.
+    [self.backend saveState];
 }
 
 - (void)handleEmulatorSuspend:(NSNotification *)notification {
-    // Backgrounding: save state on the way out, then suspend.  The backend lock
-    // keeps this safe against the simulation thread.
+    // stopEmulation persists the state; don't save twice.
     if (_emulationStarted) {
-        [self.backend saveState];
         [self stopEmulation];
     }
 }
@@ -233,7 +270,6 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     _screenView = screenView;
     if (_screenView) {
         [[_screenView lcdView] setBackend:self.backend];
-        [[_screenView lcdView] beginUpdate];
         [self.safeView addSubview:_screenView];
         [_screenView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.top.bottom.left.right.equalTo(self.safeView);
@@ -268,6 +304,14 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
         });
         [NSThread sleepForTimeInterval:0.02];
     }
+    [_loopExitCondition lock];
+    // A stale thread may exit after a wait timeout.  Never let it rewind the
+    // recorded exit generation of a newer thread.
+    if (_threadExitedGeneration == kNoThreadExited || generation > _threadExitedGeneration) {
+        _threadExitedGeneration = generation;
+    }
+    [_loopExitCondition signal];
+    [_loopExitCondition unlock];
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
