@@ -9,6 +9,10 @@
 #import "LWWQXLCDView.h"
 #import "LWAudioOutput.h"
 #import "LWRealMachineKeyPositions.h"
+#import "LWKeyItem.h"
+#import "LWAutolayout.h"
+#import "UIButton+LW.h"
+#import "MBProgressHUD+LW.h"
 #import <atomic>
 
 // Pixel coordinates below refer to pics/NC1020.png and pics/NC3000.png
@@ -53,6 +57,9 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 @property (nonatomic, strong) LWWQXLCDView *lcdView;
 @property (nonatomic, strong) NSMutableArray<NSValue *> *keySpecs;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *keyButtons;
+// Translucent strip above the photo for emulator-only actions (the photo
+// itself only contains real machine keys).
+@property (nonatomic, strong) UIView *toolbar;
 @end
 
 @implementation LWRealMachineDisplayViewController
@@ -124,6 +131,84 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     NSInteger count = nc3000 ? kLWRealKeyCountNC3000 : kLWRealKeyCountNC1020;
     for (NSInteger i = 0; i < count; ++i) {
         [self addKey:specs[i].x y:specs[i].y w:specs[i].w h:specs[i].h code:specs[i].keyCode];
+    }
+
+    [self setupToolbar];
+}
+
+- (void)setupToolbar {
+    self.toolbar = [[UIView alloc] initWithFrame:CGRectZero];
+    self.toolbar.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.72];
+    self.toolbar.layer.cornerRadius = 10.0;
+    self.toolbar.clipsToBounds = YES;
+    [self.view addSubview:self.toolbar];
+
+    NSArray<LWKeyItem *> *items = @[
+        [[LWKeyItem alloc] initWithTitle:@"保存" andKeyCode:kWQXCustomKeyCodeSave andButtonStyle:kWQXKeyButtonSystem],
+        [[LWKeyItem alloc] initWithTitle:@"读档" andKeyCode:kWQXCustomKeyCodeLoad andButtonStyle:kWQXKeyButtonSystem],
+        [[LWKeyItem alloc] initWithTitle:@"加速" andKeyCode:kWQXCustomKeyCodeSeppdup andButtonStyle:kWQXKeyButtonSystem],
+        [[LWKeyItem alloc] initWithTitle:@"原速" andKeyCode:kWQXCustomKeyCodeSpeedReset andButtonStyle:kWQXKeyButtonSystem],
+        [[LWKeyItem alloc] initWithTitle:@"静音" andKeyCode:kWQXCustomKeyCodeMute andButtonStyle:kWQXKeyButtonSystem]
+    ];
+    UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
+    // Landscape leaves wide empty margins beside the scaled photo.  A
+    // vertical strip there avoids covering the real machine keys, unlike a
+    // top bar which overlaps the photo's F-key row.
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.distribution = UIStackViewDistributionFillEqually;
+    stack.alignment = UIStackViewAlignmentFill;
+    stack.spacing = 4.0;
+    for (LWKeyItem *item in items) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+        [button setupStyle:item.buttonStyle];
+        [button setTitle:item.title forState:UIControlStateNormal];
+        button.tag = item.keyCode;
+        [button addTarget:self action:@selector(toolButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [stack addArrangedSubview:button];
+    }
+    [self.toolbar addSubview:stack];
+    [stack lw_makeConstraints:^(LWConstraintMaker *make) {
+        make.top.equalTo(self.toolbar).offset(4.0);
+        make.left.equalTo(self.toolbar).offset(4.0);
+        make.right.equalTo(self.toolbar).offset(-4.0);
+        make.bottom.equalTo(self.toolbar).offset(-4.0);
+    }];
+    [self.toolbar lw_makeConstraints:^(LWConstraintMaker *make) {
+        make.left.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view).offset(8.0);
+        make.centerY.equalTo(self.view);
+        make.width.equalTo(@92.0);
+        make.height.equalTo(@220.0);
+    }];
+}
+
+- (void)toolButtonTapped:(UIButton *)sender {
+    switch (sender.tag) {
+        case kWQXCustomKeyCodeSave:
+            [self.backend saveState];
+            [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.view];
+            break;
+        case kWQXCustomKeyCodeLoad:
+            [self.backend loadState];
+            [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.view];
+            break;
+        case kWQXCustomKeyCodeSeppdup:
+            [self.backend setSpeedUp:YES];
+            [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.view];
+            break;
+        case kWQXCustomKeyCodeSpeedReset:
+            [self.backend setSpeedUp:NO];
+            [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.view];
+            break;
+        case kWQXCustomKeyCodeMute: {
+            BOOL muted = ![LWAudioOutput isMuted];
+            [LWAudioOutput setMuted:muted];
+            [self.audioOutput setMuted:muted];
+            [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
+                                           toView:self.view];
+            break;
+        }
+        default:
+            break;
     }
 }
 
@@ -198,6 +283,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     // main simulator does.
     if (self.backend.hasAudio && !self.audioOutput) {
         self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
+        [self.audioOutput setMuted:[LWAudioOutput isMuted]];
         [self.audioOutput start];
     }
 

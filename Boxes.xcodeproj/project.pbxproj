@@ -12,6 +12,7 @@
 		02D4A625DAFB7B0A5B836ADE /* MBProgressHUD+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 027B76CEC44CF619D9E8EE14 /* MBProgressHUD+LW.m */; };
 		0C7BA54CBBAA3365BC17A211 /* LWWQXScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = A5244B5CF33FBB6D3A791DCF /* LWWQXScreenView.mm */; };
 		11D10C8CB9C77741367F85CB /* nor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 80C3446CCB27C1DA8C68D86D /* nor.cpp */; };
+		13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */; };
 		1804F2F12E9CC27376DB6F54 /* w65c02cpu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0CE00AF7826FAE41CDF24C66 /* w65c02cpu.cpp */; };
 		1DEFA1EB044EAB4330E7017B /* w65c02op.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 038A6A29EEC6B9F2E2832B2D /* w65c02op.cpp */; };
 		26B183EAF6AB139F8C34E3C8 /* LWGMUDNC1020KeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */; };
@@ -57,6 +58,7 @@
 		94ED97BF45DAF0A85B992AFA /* ram.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D7488C4098505CAE0CDBC288 /* ram.cpp */; };
 		99267C3C18860F4EE5EA5479 /* UIImage+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = A755C080CF37B6A3BB287738 /* UIImage+LW.m */; };
 		9B34128B17AEE0A94A82FB28 /* LWPracticalKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = AD2B49F7EAA76C586F98BA22 /* LWPracticalKeyboardView.m */; };
+		9B6163D68E411596B8CC300C /* LWSettingsPersistenceTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C57486F6BE6417A8B1F83ED7 /* LWSettingsPersistenceTests.m */; };
 		9DA7CB45538B86BA926C340C /* cmd.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 7DDF2B4AC276108EF9F2EF1F /* cmd.cpp */; };
 		9F81F0BCC57112DFC4F1FF76 /* nc3000_dsp.c in Sources */ = {isa = PBXBuildFile; fileRef = 819C6407DE649A5D7CD7DBB3 /* nc3000_dsp.c */; };
 		A1544B0775DEE78C82527954 /* LWEXTScope.m in Sources */ = {isa = PBXBuildFile; fileRef = C1F3A95E3E6C5852575CEC52 /* LWEXTScope.m */; };
@@ -71,6 +73,7 @@
 		C90C1805E8573188054FFC11 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 486754955B659024343F5D70 /* main.m */; };
 		CB7247AD37659C371CF7A6E1 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBDB2B11FBB09A20BBCC8240 /* AVFoundation.framework */; };
 		D25D09662AB596A917559A3D /* key_new.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EC7135C280F3B133CE2E5109 /* key_new.cpp */; };
+		D3ED999690BEA214F37928DB /* LWWQXArchiveTests.m in Sources */ = {isa = PBXBuildFile; fileRef = EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */; };
 		D5D005DD013E353968599D6A /* MBProgressHUD.m in Sources */ = {isa = PBXBuildFile; fileRef = 42E2778ECD685BD29E544942 /* MBProgressHUD.m */; };
 		D6FA868BC838322EEFBAEABE /* LWM9Dev.m in Sources */ = {isa = PBXBuildFile; fileRef = 9C480587F712229C3A2F9E45 /* LWM9Dev.m */; };
 		D8842068FA5749F333EA54C9 /* LWWQXLCDView.mm in Sources */ = {isa = PBXBuildFile; fileRef = B908F374C106A0AC99462EC1 /* LWWQXLCDView.mm */; };
@@ -89,6 +92,16 @@
 		FD7E52467CD03615BC3D4922 /* LWWQXArchiveManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = B2DC188000E11624D9D0F078 /* LWWQXArchiveManager.mm */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		DFE8FD76FC1AEADD64D3C8E0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C35D4D12550C0E81955951EF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 69E66183D56D2134371E6CFE;
+			remoteInfo = Boxes;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		007536D4E68D91083A8C4C0C /* LWGridKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGridKeyboardView.h; sourceTree = "<group>"; };
 		00B91D883ED2D92C4C07B2EF /* firmware_stub.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = firmware_stub.c; sourceTree = "<group>"; };
@@ -99,7 +112,7 @@
 		07B6CB9832BE39A1EFCE6431 /* LWRealMachineDisplayViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWRealMachineDisplayViewController.mm; sourceTree = "<group>"; };
 		09FC4F585BAA4F98C41303E6 /* CC800IOName.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CC800IOName.h; sourceTree = "<group>"; };
 		0A43DCE4906A2E2F60B5DD79 /* font.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = font.h; sourceTree = "<group>"; };
-		0CA257BF26E2879B23213C1E /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		0CA257BF26E2879B23213C1E /* .gitignore */ = {isa = PBXFileReference; path = .gitignore; sourceTree = "<group>"; };
 		0CE00AF7826FAE41CDF24C66 /* w65c02cpu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = w65c02cpu.cpp; sourceTree = "<group>"; };
 		0D1665AB806039DE6E5C0C5E /* LWAboutViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWAboutViewController.h; sourceTree = "<group>"; };
 		0F737948C11A1A3330783DAE /* nand.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = nand.h; sourceTree = "<group>"; };
@@ -128,6 +141,7 @@
 		2A21E52A761FCE024072FC30 /* spce061_bridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = spce061_bridge.h; sourceTree = "<group>"; };
 		2D155885FE33CE575CFAAF58 /* LWSpecialKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWSpecialKeyboardView.h; sourceTree = "<group>"; };
 		2DFF1A91279D31CC8A6FE787 /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
+		2FA201DED91668E67C5BB091 /* 电子盒子.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "电子盒子.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		30129333276A5FFB58580C5D /* disassembler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = disassembler.cpp; sourceTree = "<group>"; };
 		32EECB0380E8CD8CA47EBB32 /* display.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = display.h; sourceTree = "<group>"; };
 		330EF827915EE0EFC71153AB /* LWFileTools.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWFileTools.h; sourceTree = "<group>"; };
@@ -156,6 +170,7 @@
 		4FEECE68B77AF4DC7A7BC55B /* rom.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = rom.cpp; sourceTree = "<group>"; };
 		50EEE56D939C6E9F491AAC5B /* LWThemeManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWThemeManager.m; sourceTree = "<group>"; };
 		515E9455E74252E586D268A6 /* LWFileTools.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWFileTools.m; sourceTree = "<group>"; };
+		5197BFE63CE61DDDB36B3257 /* .gitkeep */ = {isa = PBXFileReference; path = .gitkeep; sourceTree = "<group>"; };
 		52A3C5C269A0AE6F66DF8015 /* disassembler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = disassembler.h; sourceTree = "<group>"; };
 		55F15F8CAF75ABFA23687DA6 /* LWWQXMachineBackend.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXMachineBackend.mm; sourceTree = "<group>"; };
 		5B98F60538AE6C95A14A7921 /* dsp.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = dsp.cpp; sourceTree = "<group>"; };
@@ -181,6 +196,7 @@
 		80C3446CCB27C1DA8C68D86D /* nor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nor.cpp; sourceTree = "<group>"; };
 		819C6407DE649A5D7CD7DBB3 /* nc3000_dsp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = nc3000_dsp.c; sourceTree = "<group>"; };
 		81EE736803AF225007E00B82 /* bin_dec.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = bin_dec.cpp; sourceTree = "<group>"; };
+		820A6F4C8B071EC2EF40E02A /* BoxesTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BoxesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		87B3C2E2EE14D39D95FE889F /* LWRealMachineKeyPositions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWRealMachineKeyPositions.h; sourceTree = "<group>"; };
 		8951FC51183B6EE545889F66 /* AppDelegate.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppDelegate.mm; sourceTree = "<group>"; };
 		8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXArchiveManagerViewController.mm; sourceTree = "<group>"; };
@@ -192,7 +208,6 @@
 		92F827F39FB6CA4A3193084D /* MBProgressHUD.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MBProgressHUD.h; sourceTree = "<group>"; };
 		93B2D88AA5BFF865461EA749 /* cmd.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cmd.h; sourceTree = "<group>"; };
 		953BDB751F5C4740FE324F90 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
-		96008CCDCF5BE01D43837518 /* 电子盒子.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "电子盒子.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		96693BF14112D3E673E10A89 /* console.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = console.h; sourceTree = "<group>"; };
 		9691E95E15927BB062FC2605 /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
 		96FDFDD3E7B63EA39A00DFF4 /* NC1020.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = NC1020.png; sourceTree = "<group>"; };
@@ -222,13 +237,15 @@
 		B41F35D3617E81A380345623 /* nor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = nor.h; sourceTree = "<group>"; };
 		B85A562D95F5B6F77808ECBC /* LWWQXLCDView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXLCDView.h; sourceTree = "<group>"; };
 		B908F374C106A0AC99462EC1 /* LWWQXLCDView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXLCDView.mm; sourceTree = "<group>"; };
+		B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWKeyCodeTests.m; sourceTree = "<group>"; };
 		B9B128F7360FBAC2B3653F59 /* LWGridKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWGridKeyboardView.m; sourceTree = "<group>"; };
 		BC28A15157C64431ED5F1B37 /* LWRealMachineDisplayViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWRealMachineDisplayViewController.h; sourceTree = "<group>"; };
 		C1A34EF0E209B8FED49F68E9 /* comm.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = comm.cpp; sourceTree = "<group>"; };
 		C1F3A95E3E6C5852575CEC52 /* LWEXTScope.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWEXTScope.m; sourceTree = "<group>"; };
 		C2BEA749C1DDD97990862FA7 /* LWMetamacros.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWMetamacros.h; sourceTree = "<group>"; };
-		C52B9A9C194A47089AFA5EBE /* .git */ = {isa = PBXFileReference; lastKnownFileType = text; path = .git; sourceTree = "<group>"; };
+		C52B9A9C194A47089AFA5EBE /* .git */ = {isa = PBXFileReference; path = .git; sourceTree = "<group>"; };
 		C5441AA4A239A5E1C2E55936 /* LWGMUDNC3000KeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGMUDNC3000KeyboardView.h; sourceTree = "<group>"; };
+		C57486F6BE6417A8B1F83ED7 /* LWSettingsPersistenceTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWSettingsPersistenceTests.m; sourceTree = "<group>"; };
 		C5B453F035B56BEAF3C5C38E /* spce061a.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = spce061a.c; sourceTree = "<group>"; };
 		C952CA53AF569A9822AD8F5D /* comm.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = comm.h; sourceTree = "<group>"; };
 		C982AED293248732ADF4E2B0 /* mem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = mem.h; sourceTree = "<group>"; };
@@ -246,6 +263,7 @@
 		E7084325E96287969EA9F1C7 /* unsp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = unsp.c; sourceTree = "<group>"; };
 		E7FC711042159DDC1FE38731 /* io_new.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = io_new.h; sourceTree = "<group>"; };
 		E814F425BC61D769E238A818 /* ibus6502.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ibus6502.h; sourceTree = "<group>"; };
+		EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXArchiveTests.m; sourceTree = "<group>"; };
 		EC7135C280F3B133CE2E5109 /* key_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = key_new.cpp; sourceTree = "<group>"; };
 		EF34017C7D12099DA48E5D1C /* settings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = settings.h; sourceTree = "<group>"; };
 		F18D2ED1C6665265EFFE20C9 /* spce061_bridge.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = spce061_bridge.cpp; sourceTree = "<group>"; };
@@ -349,6 +367,17 @@
 				9070DDF0339FC99AF3D017C9 /* NC3000.png */,
 			);
 			path = pics;
+			sourceTree = "<group>";
+		};
+		662BE0FBEA7C079107F7B257 /* BoxesTests */ = {
+			isa = PBXGroup;
+			children = (
+				5197BFE63CE61DDDB36B3257 /* .gitkeep */,
+				B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */,
+				C57486F6BE6417A8B1F83ED7 /* LWSettingsPersistenceTests.m */,
+				EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */,
+			);
+			path = BoxesTests;
 			sourceTree = "<group>";
 		};
 		685CB92CA1B520795E166570 /* Frameworks */ = {
@@ -529,7 +558,8 @@
 		9AC0B7DEAC17D585A13DDA09 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				96008CCDCF5BE01D43837518 /* 电子盒子.app */,
+				2FA201DED91668E67C5BB091 /* 电子盒子.app */,
+				820A6F4C8B071EC2EF40E02A /* BoxesTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -576,6 +606,7 @@
 			isa = PBXGroup;
 			children = (
 				8DA78423CE3EE4CE1902504B /* Boxes */,
+				662BE0FBEA7C079107F7B257 /* BoxesTests */,
 				656D9E53DDC6ABFE7238C202 /* pics */,
 				685CB92CA1B520795E166570 /* Frameworks */,
 				9AC0B7DEAC17D585A13DDA09 /* Products */,
@@ -685,6 +716,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		19BEF9C32D5BBB1F94412D08 /* BoxesTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 34EEDAB5EFA651B1539A189C /* Build configuration list for PBXNativeTarget "BoxesTests" */;
+			buildPhases = (
+				8490BA3FF6F45BCBABE7D28B /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				01C38FF1A3C1702B6277F2E2 /* PBXTargetDependency */,
+			);
+			name = BoxesTests;
+			packageProductDependencies = (
+			);
+			productName = BoxesTests;
+			productReference = 820A6F4C8B071EC2EF40E02A /* BoxesTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		69E66183D56D2134371E6CFE /* Boxes */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 3909A24742F6C0E0FB6E8C44 /* Build configuration list for PBXNativeTarget "Boxes" */;
@@ -701,7 +750,7 @@
 			packageProductDependencies = (
 			);
 			productName = Boxes;
-			productReference = 96008CCDCF5BE01D43837518 /* 电子盒子.app */;
+			productReference = 2FA201DED91668E67C5BB091 /* 电子盒子.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -713,7 +762,12 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					19BEF9C32D5BBB1F94412D08 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
 					69E66183D56D2134371E6CFE = {
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -733,6 +787,7 @@
 			projectRoot = "";
 			targets = (
 				69E66183D56D2134371E6CFE /* Boxes */,
+				19BEF9C32D5BBB1F94412D08 /* BoxesTests */,
 			);
 		};
 /* End PBXProject section */
@@ -752,6 +807,16 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		8490BA3FF6F45BCBABE7D28B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */,
+				9B6163D68E411596B8CC300C /* LWSettingsPersistenceTests.m in Sources */,
+				D3ED999690BEA214F37928DB /* LWWQXArchiveTests.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C7EECFA67BC176C6605A2B86 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -836,6 +901,14 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		01C38FF1A3C1702B6277F2E2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 69E66183D56D2134371E6CFE /* Boxes */;
+			targetProxy = DFE8FD76FC1AEADD64D3C8E0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
 		0E8D4417D244638487118915 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -890,6 +963,62 @@
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		C30E9A7BCAC7E32401F17D3A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/Boxes",
+					"$(SRCROOT)/Boxes/WQX",
+					"$(SRCROOT)/Boxes/Keyboard",
+					"$(SRCROOT)/Boxes/Utils/Audio",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.lw.BoxesTests;
+				PRODUCT_NAME = BoxesTests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/电子盒子.app/电子盒子";
+			};
+			name = Debug;
+		};
+		C506F4706324740F6707E60D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/Boxes",
+					"$(SRCROOT)/Boxes/WQX",
+					"$(SRCROOT)/Boxes/Keyboard",
+					"$(SRCROOT)/Boxes/Utils/Audio",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.lw.BoxesTests;
+				PRODUCT_NAME = BoxesTests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/电子盒子.app/电子盒子";
 			};
 			name = Release;
 		};
@@ -1049,6 +1178,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		34EEDAB5EFA651B1539A189C /* Build configuration list for PBXNativeTarget "BoxesTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C30E9A7BCAC7E32401F17D3A /* Debug */,
+				C506F4706324740F6707E60D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		3909A24742F6C0E0FB6E8C44 /* Build configuration list for PBXNativeTarget "Boxes" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

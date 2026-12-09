@@ -126,15 +126,43 @@ targets:
     # Use the existing Info.plist as-is (do NOT let xcodegen regenerate it —
     # it would drop UIApplicationSceneManifest / ITSAppUsesNonExemptEncryption).
 
+  BoxesTests:
+    productName: BoxesTests
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: BoxesTests
+    settings:
+      PRODUCT_NAME: BoxesTests
+      PRODUCT_BUNDLE_IDENTIFIER: com.lw.BoxesTests
+      CODE_SIGN_IDENTITY: "Apple Development"
+      CODE_SIGN_STYLE: Automatic
+      DEVELOPMENT_TEAM: ""
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+      TEST_HOST: "$(BUILT_PRODUCTS_DIR)/电子盒子.app/电子盒子"
+      BUNDLE_LOADER: "$(TEST_HOST)"
+      HEADER_SEARCH_PATHS:
+        - "$(SRCROOT)/Boxes"
+        - "$(SRCROOT)/Boxes/WQX"
+        - "$(SRCROOT)/Boxes/Keyboard"
+        - "$(SRCROOT)/Boxes/Utils/Audio"
+    dependencies:
+      - target: Boxes
+
 schemes:
   Boxes:
     build:
       targets:
         Boxes: [build, run, test, profile, analyze, archive]
+        BoxesTests: [test, analyze]
     run:
       config: Debug
     test:
       config: Debug
+      targets:
+        - BoxesTests
     profile:
       config: Release
     analyze:

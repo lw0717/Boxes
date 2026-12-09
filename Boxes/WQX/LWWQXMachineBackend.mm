@@ -15,6 +15,8 @@
 #include <string.h>
 #include <atomic>
 
+static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
+
 @interface LWWQXMachineBackend () {
     // The cores keep their state in process-global C++ objects, while the
     // simulation thread drives them and the main thread reads LCD/keyboard
@@ -41,6 +43,14 @@
 
 @implementation LWWQXMachineBackend
 
++ (BOOL)isSpeedUp {
+    return [NSUserDefaults.standardUserDefaults boolForKey:LWSpeedUpDefaultsKey];
+}
+
++ (void)setSpeedUp:(BOOL)speedUp {
+    [NSUserDefaults.standardUserDefaults setBool:speedUp forKey:LWSpeedUpDefaultsKey];
+}
+
 + (instancetype)machineWithArchive:(LWWQXArchive *)archive {
     // The only `machine` branch in the whole app.
     if (archive.machine == 1) {
@@ -54,7 +64,7 @@
         self.archive = archive;
         _lock = [[NSRecursiveLock alloc] init];
         _lock.name = @"LWWQXMachineBackend.coreLock";
-        _speedUp.store(false);
+        _speedUp.store([[self class] isSpeedUp]);
     }
     return self;
 }
@@ -71,6 +81,7 @@
 
 - (void)setSpeedUp:(BOOL)speedUp {
     _speedUp.store(speedUp ? true : false);
+    [[self class] setSpeedUp:speedUp];
 }
 
 - (BOOL)isSpeedUp {

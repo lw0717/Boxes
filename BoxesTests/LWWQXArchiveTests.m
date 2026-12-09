@@ -1,0 +1,50 @@
+//
+//  LWWQXArchiveTests.m
+//  BoxesTests
+//
+
+#import <XCTest/XCTest.h>
+#import "LWWQXArchive.h"
+
+@interface LWWQXArchiveTests : XCTestCase
+@end
+
+@implementation LWWQXArchiveTests
+
+- (void)testPartialDictionaryKeepsDefaults {
+    LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:@{@"name": @"partial"}];
+    XCTAssertNotNil(archive);
+    XCTAssertEqual(archive.machine, 0);
+    XCTAssertEqualObjects(archive.romName, @"obj_lu.bin");
+    XCTAssertEqualObjects(archive.nandName, @"nc3000.nand");
+    XCTAssertEqualObjects(archive.dspFirmwareName, @"061.dat");
+}
+
+- (void)testNonDictionaryReturnsNil {
+    XCTAssertNil([[LWWQXArchive alloc] initWithDictionary:(id)@"not-a-dictionary"]);
+}
+
+- (void)testMachineAndOptionalFieldsRoundTrip {
+    NSDictionary *dict = @{
+        @"name": @"nc3000",
+        @"directory": @"archive1",
+        @"machine": @1,
+        @"nand": @"custom.nand",
+        @"nand0": @"custom.nand0",
+        @"dsp": @"custom.061.dat",
+        @"real_machine_display": @YES
+    };
+    LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:dict];
+    XCTAssertEqual(archive.machine, 1);
+    XCTAssertEqualObjects(archive.nandName, @"custom.nand");
+    XCTAssertEqualObjects(archive.nand0Name, @"custom.nand0");
+    XCTAssertEqualObjects(archive.dspFirmwareName, @"custom.061.dat");
+    XCTAssertTrue(archive.realMachineDisplay);
+
+    NSDictionary *out = archive.toDictionary;
+    XCTAssertEqualObjects(out[@"machine"], @1);
+    XCTAssertEqualObjects(out[@"nand"], @"custom.nand");
+    XCTAssertEqualObjects(out[@"real_machine_display"], @YES);
+}
+
+@end

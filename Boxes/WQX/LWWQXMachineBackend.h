@@ -41,6 +41,11 @@
 - (void)setSpeedUp:(BOOL)speedUp;
 - (BOOL)isSpeedUp;
 
+/// Shared speed state, persisted so it survives display-mode switches and
+/// relaunches just like the mute setting.
++ (BOOL)isSpeedUp;
++ (void)setSpeedUp:(BOOL)speedUp;
+
 // Copies the LCD into `buffer` (capacity >= 3200 bytes) and reports, via
 // `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp (NO).  Both are
 // captured under one lock so the mode cannot change between copy and decode.
