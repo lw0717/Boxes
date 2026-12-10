@@ -31,6 +31,7 @@
 - (BOOL)copyLcdBufferImpl:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode;
 - (void)loadStateImpl;
 - (void)saveStateImpl;
+- (void)saveStateAutoImpl;
 - (BOOL)hasSavedStateImpl;
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRateImpl;

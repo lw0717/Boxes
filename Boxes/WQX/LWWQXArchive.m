@@ -7,6 +7,7 @@
 //
 
 #import "LWWQXArchive.h"
+#import "LWFileTools.h"
 
 @interface LWWQXArchive ()
 
@@ -58,6 +59,10 @@
         NSString *sts = dict[@"archive_sts"];
         if (sts) {
             self.statesName = sts;
+        }
+        NSString *autoSts = dict[@"archive_sts_auto"];
+        if (autoSts) {
+            self.autoStatesName = autoSts;
         }
         NSNumber *machine = dict[@"machine"];
         if (machine) {
@@ -123,6 +128,34 @@
     return [self.directory stringByAppendingPathComponent:self.statesName];
 }
 
+// Old archives have no explicit auto name; derive one next to the manual
+// file so automatic saves never clobber it.  "archive_nc1020.sts" ->
+// "archive_nc1020_auto.sts".
+- (NSString *)autoStatesName {
+    if (_autoStatesName.length) {
+        return _autoStatesName;
+    }
+    NSString *base = self.statesName.stringByDeletingPathExtension ?: @"archive_nc1020";
+    NSString *ext = self.statesName.pathExtension.length ? self.statesName.pathExtension : @"sts";
+    return [NSString stringWithFormat:@"%@_auto.%@", base, ext];
+}
+
+- (NSString *)autoStatesPath {
+    return [self.directory stringByAppendingPathComponent:self.autoStatesName];
+}
+
+- (BOOL)hasManualState {
+    NSString *base = [LWFileTools documentDirectoryPath];
+    return [[NSFileManager defaultManager] fileExistsAtPath:
+            [base stringByAppendingPathComponent:self.statesPath]];
+}
+
+- (BOOL)hasAutoState {
+    NSString *base = [LWFileTools documentDirectoryPath];
+    return [[NSFileManager defaultManager] fileExistsAtPath:
+            [base stringByAppendingPathComponent:self.autoStatesPath]];
+}
+
 - (NSString *)nandPath {
     if (!self.nandName.length) {
         return nil;
@@ -152,6 +185,9 @@
     [dict setValue:self.flsName ?: @"obj_nc1020.fls" forKey:@"obj_fls"];
     [dict setValue:self.norFlashName ?: @"archive_nc1020.fls" forKey:@"archive_fls"];
     [dict setValue:self.statesName ?: @"archive_nc1020.sts" forKey:@"archive_sts"];
+    // Persist the explicit auto name once derived, so a renamed manual file
+    // keeps pointing at the same auto file across launches.
+    [dict setValue:self.autoStatesName ?: @"" forKey:@"archive_sts_auto"];
     [dict setValue:@(self.machine) forKey:@"machine"];
     [dict setValue:self.nandName ?: @"" forKey:@"nand"];
     [dict setValue:self.nand0Name ?: @"" forKey:@"nand0"];

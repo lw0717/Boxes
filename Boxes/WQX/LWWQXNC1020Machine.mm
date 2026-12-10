@@ -25,7 +25,10 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     NSString *base = [LWFileTools documentDirectoryPath];
     rom.romPath = LWAbsolutePath(base, archive.romPath);
     rom.norFlashPath = LWAbsolutePath(base, archive.norFlashPath);
-    rom.statesPath = LWAbsolutePath(base, archive.statesPath);
+    // Auto-resume reads the auto file; legacy archives that only have the
+    // manual file fall back to it so existing saves are not lost.
+    NSString *resumeName = [archive hasAutoState] ? archive.autoStatesPath : archive.statesPath;
+    rom.statesPath = LWAbsolutePath(base, resumeName);
     return rom;
 }
 
@@ -59,17 +62,34 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     return wqx::CopyLcdBuffer(buffer);
 }
 
+- (NSString *)documentsBase {
+    return [LWFileTools documentDirectoryPath];
+}
+
 - (void)loadStateImpl {
+    // Manual Load always reads the manual snapshot.
+    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
+    wqx::SetStatesPath(manual.c_str());
     wqx::LoadNC1020();
 }
 
 - (BOOL)hasSavedStateImpl {
-    std::string path = MakeNC1020Config(self.archive).statesPath;
+    std::string path = LWAbsolutePath([self documentsBase], self.archive.statesPath);
     return path.length() > 0 &&
            [[NSFileManager defaultManager] fileExistsAtPath:@(path.c_str())];
 }
 
 - (void)saveStateImpl {
+    // Manual Save writes the manual snapshot.
+    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
+    wqx::SetStatesPath(manual.c_str());
+    wqx::SaveNC1020();
+}
+
+- (void)saveStateAutoImpl {
+    // Auto-resume writes a separate file so it never clobbers the manual one.
+    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    wqx::SetStatesPath(autoPath.c_str());
     wqx::SaveNC1020();
 }
 

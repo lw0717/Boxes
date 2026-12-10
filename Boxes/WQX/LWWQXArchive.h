@@ -21,8 +21,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *flsName;
 /// fls: eg. nc1020.fls
 @property (nonatomic, copy) NSString *norFlashName;
-/// sts: eg. nc1020.sts
+/// sts: eg. nc1020.sts — the MANUAL save file (user-tapped Save/Load).
 @property (nonatomic, copy) NSString *statesName;
+/// Auto-resume save file (background/cover). Kept separate so automatic
+/// saves never overwrite the manual snapshot. Defaults to nil (legacy) and
+/// is derived as statesName with an "_auto" suffix when first needed.
+@property (nonatomic, copy, nullable) NSString *autoStatesName;
 
 /// 0 = NC1020, 1 = NC3000. Stored as number in config.json.
 @property (nonatomic, assign) NSInteger machine;
@@ -46,6 +50,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)flsPath;
 - (NSString *)norFlashPath;
 - (NSString *)statesPath;
+/// Path of the auto-resume state file (derived from statesName if unset).
+- (NSString *)autoStatesPath;
+/// YES when an explicit manual save file exists.
+- (BOOL)hasManualState;
+/// YES when an auto-resume state file exists.
+- (BOOL)hasAutoState;
 - (NSString *)nandPath;
 - (NSString *)nand0Path;
 - (NSString *)dspFirmwarePath;

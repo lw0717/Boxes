@@ -191,12 +191,11 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [self.audioOutput stop];
     self.audioOutput = nil;
 
-    // Persist progress when the emulator is suspended/covered.  Explicit power
-    // off must NOT save: the firmware has already blanked the LCD for shutdown,
-    // and saving that would overwrite the last saved working screen with an
-    // empty one (re-entering then shows a cold-boot home screen).
+    // Persist progress to the AUTO file when suspended/covered, so it never
+    // overwrites the manual Save/Load snapshot.  Explicit power off must NOT
+    // save: the firmware has already blanked the LCD for shutdown.
     if (saveState) {
-        [self.backend saveState];
+        [self.backend saveStateAuto];
     }
 }
 
@@ -437,6 +436,12 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {
     NSLog(@"lw0717: Did keydown with keycode: %zd\n", keyCode);
     if (keyCode < kWQXCustomKeyCodeBegin) {
+        // Power key: snapshot the AUTO file BEFORE the firmware starts shutting
+        // down and blanks the LCD, so re-entering resumes the working screen.
+        // The manual snapshot is untouched (auto file is separate).
+        if (keyCode == 0x0F || keyCode == kWQXNC3000KeyPower) {
+            [self.backend saveStateAuto];
+        }
         [self.backend setKey:(uint8_t)keyCode down:YES];
     }
 }

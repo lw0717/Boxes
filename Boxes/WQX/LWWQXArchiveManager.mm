@@ -126,6 +126,18 @@ static dispatch_once_t _wqx_once_token;
         if (error) NSLog(@"lw0717: copy states failed: %@", error), error = nil;
     }
 
+    // Copy the auto-resume snapshot too, so a duplicated archive resumes at
+    // the same point.  Fresh archives have no auto file to copy.
+    if (archive != Nil) {
+        NSString *srcAutoPath = [documentPath stringByAppendingPathComponent:archive.autoStatesPath];
+        NSString *autoPath = [documentPath stringByAppendingPathComponent:newArchive.autoStatesPath];
+        if ([LWFileTools fileExistsAtPath:srcAutoPath isDirectory:&isDir] &&
+            ![LWFileTools fileExistsAtPath:autoPath isDirectory:&isDir]) {
+            [LWFileTools copyItemAtPath:srcAutoPath toPath:autoPath error:&error];
+            if (error) NSLog(@"lw0717: copy auto states failed: %@", error), error = nil;
+        }
+    }
+
     return newArchive;
 }
 

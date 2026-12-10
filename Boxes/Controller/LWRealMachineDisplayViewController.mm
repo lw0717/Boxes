@@ -421,10 +421,11 @@ static UIColor *LWRealKeyHighlightColor(void) {
     [self.audioOutput stop];
     self.audioOutput = nil;
 
-    // Explicit power-off must not save: the firmware has blanked the LCD for
-    // shutdown, and saving that would overwrite the last working screen.
+    // Persist progress to the AUTO file when suspended/covered, so it never
+    // overwrites the manual Save/Load snapshot.  Explicit power-off must not
+    // save: the firmware has already blanked the LCD for shutdown.
     if (saveState) {
-        [self.backend saveState];
+        [self.backend saveStateAuto];
     }
 }
 
@@ -494,6 +495,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 - (void)keyDown:(UIButton *)sender {
     if (sender.tag < kWQXCustomKeyCodeBegin) {
+        // Power key: snapshot the AUTO file before shutdown blanks the LCD.
+        if (sender.tag == 0x0F || sender.tag == kWQXNC3000KeyPower) {
+            [self.backend saveStateAuto];
+        }
         [self.backend setKey:(uint8_t)sender.tag down:YES];
     }
 }

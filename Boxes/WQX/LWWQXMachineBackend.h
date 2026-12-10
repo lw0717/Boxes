@@ -65,10 +65,16 @@
 /// The emulation loop uses this to avoid posting a main-thread redraw for
 /// frames where the emulated screen is unchanged.
 - (BOOL)hasLcdChanges;
+/// Manual snapshot: the file written/read by the toolbar Save/Load buttons.
 - (void)loadState;
 - (void)saveState;
-/// YES when a state file exists for this archive yet.
+/// Auto-resume snapshot: written when the emulator is suspended/covered.
+/// Kept in a separate file so it never overwrites the manual snapshot.
+- (void)saveStateAuto;
+/// YES when a manual state file exists for this archive yet.
 - (BOOL)hasSavedState;
+/// YES when an auto-resume state file exists for this archive.
+- (BOOL)hasAutoState;
 
 // Audio (NC3000).  Returned sample rate is the mixer's fixed output rate.
 // Called from the realtime audio thread and intentionally NOT wrapped in the

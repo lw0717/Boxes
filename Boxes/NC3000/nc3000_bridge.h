@@ -72,6 +72,10 @@ bool IsGreyMode();
 // Load / save the emulator state from/to config.state_path.
 void LoadState();
 void SaveState();
+// Override the state file path used by LoadState/SaveState.  The backend calls
+// this to route auto-resume and manual snapshots to separate files.  An empty
+// path restores the path from the last Configure() call.
+void SetStatePath(const std::string& path);
 
 // Reset the machine (warm reset).
 void Reset();

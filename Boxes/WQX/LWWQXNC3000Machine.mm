@@ -50,7 +50,10 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         [[NSFileManager defaultManager] fileExistsAtPath:nand0Abs]) {
         config.nand0_path = nand0Abs.UTF8String;
     }
-    config.state_path = LWAbsolutePath(base, archive.statesPath);
+    // Auto-resume reads the auto file; legacy archives with only a manual
+    // save fall back to it.
+    NSString *resumeName = [archive hasAutoState] ? archive.autoStatesPath : archive.statesPath;
+    config.state_path = LWAbsolutePath(base, resumeName);
     return config;
 }
 
@@ -98,16 +101,31 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     return ok;
 }
 
+- (NSString *)documentsBase {
+    return [LWFileTools documentDirectoryPath];
+}
+
 - (void)loadStateImpl {
+    // Manual Load reads the manual snapshot.
+    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
+    wqx::nc3000::SetStatePath(manual);
     wqx::nc3000::LoadState();
 }
 
 - (void)saveStateImpl {
+    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
+    wqx::nc3000::SetStatePath(manual);
+    wqx::nc3000::SaveState();
+}
+
+- (void)saveStateAutoImpl {
+    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    wqx::nc3000::SetStatePath(autoPath);
     wqx::nc3000::SaveState();
 }
 
 - (BOOL)hasSavedStateImpl {
-    std::string path = MakeNC3000Config(self.archive).state_path;
+    std::string path = LWAbsolutePath([self documentsBase], self.archive.statesPath);
     return path.length() > 0 &&
            [[NSFileManager defaultManager] fileExistsAtPath:@(path.c_str())];
 }

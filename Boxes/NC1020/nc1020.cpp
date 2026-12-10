@@ -726,6 +726,10 @@ void Reset() {
 	ResetStates();
 }
 
+void SetStatesPath(const char* path){
+	if (path && *path) nc1020_rom.statesPath = path;
+}
+
 void LoadStates(){
 	ResetStates();
 	FILE* file = fopen(nc1020_rom.statesPath.c_str(), "rb");

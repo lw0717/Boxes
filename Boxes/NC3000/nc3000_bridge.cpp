@@ -139,6 +139,13 @@ void SaveState() {
     save_state("");
 }
 
+void SetStatePath(const std::string& path) {
+    // The backend switches this before manual save/load so those operations
+    // target the manual snapshot while auto-resume keeps using g_config's path.
+    nc2k_rom.statesPath = path;
+    g_config.state_path = path;
+}
+
 void Reset() {
     cold_reset();
 }

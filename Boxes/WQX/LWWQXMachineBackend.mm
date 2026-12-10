@@ -244,8 +244,22 @@ static const size_t kWQXLCD1bppBytes = 1600;
     }
 }
 
+- (void)saveStateAuto {
+    [_lock lock];
+    @try {
+        [self flushPendingKeyReleases];
+        [self saveStateAutoImpl];
+    } @finally {
+        [_lock unlock];
+    }
+}
+
 - (BOOL)hasSavedState {
     return [self hasSavedStateImpl];
+}
+
+- (BOOL)hasAutoState {
+    return [self.archive hasAutoState];
 }
 
 - (size_t)readAudio:(int16_t *)out frames:(size_t)frames {
@@ -277,6 +291,7 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 }
 - (void)loadStateImpl { LWWQXMissingOverride(self, _cmd); }
 - (void)saveStateImpl { LWWQXMissingOverride(self, _cmd); }
+- (void)saveStateAutoImpl { LWWQXMissingOverride(self, _cmd); }
 - (BOOL)hasSavedStateImpl {
     LWWQXMissingOverride(self, _cmd);
     return NO;
