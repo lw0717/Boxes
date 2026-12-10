@@ -15,6 +15,7 @@
 		0C7BA54CBBAA3365BC17A211 /* LWWQXScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = A5244B5CF33FBB6D3A791DCF /* LWWQXScreenView.mm */; };
 		11D10C8CB9C77741367F85CB /* nor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 80C3446CCB27C1DA8C68D86D /* nor.cpp */; };
 		13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */; };
+		17D84EE84C6A7EA560FDB27F /* LWWQXArchiveRemovalTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B63E559A34E07C8B39638606 /* LWWQXArchiveRemovalTests.m */; };
 		1804F2F12E9CC27376DB6F54 /* w65c02cpu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 0CE00AF7826FAE41CDF24C66 /* w65c02cpu.cpp */; };
 		1DEFA1EB044EAB4330E7017B /* w65c02op.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 038A6A29EEC6B9F2E2832B2D /* w65c02op.cpp */; };
 		26B183EAF6AB139F8C34E3C8 /* LWGMUDNC1020KeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */; };
@@ -249,6 +250,7 @@
 		B2F19A4500D11CCD8CBD24D6 /* UIButton+LW.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIButton+LW.h"; sourceTree = "<group>"; };
 		B31B71EBEDA77E4B60CD3EAC /* LWGMUDKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWGMUDKeyboardView.m; sourceTree = "<group>"; };
 		B41F35D3617E81A380345623 /* nor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = nor.h; sourceTree = "<group>"; };
+		B63E559A34E07C8B39638606 /* LWWQXArchiveRemovalTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXArchiveRemovalTests.m; sourceTree = "<group>"; };
 		B85A562D95F5B6F77808ECBC /* LWWQXLCDView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXLCDView.h; sourceTree = "<group>"; };
 		B908F374C106A0AC99462EC1 /* LWWQXLCDView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXLCDView.mm; sourceTree = "<group>"; };
 		B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWKeyCodeTests.m; sourceTree = "<group>"; };
@@ -391,6 +393,7 @@
 				B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */,
 				740DA77BD400AA330C958F54 /* LWLegacySettingsMigrationTests.m */,
 				C57486F6BE6417A8B1F83ED7 /* LWSettingsPersistenceTests.m */,
+				B63E559A34E07C8B39638606 /* LWWQXArchiveRemovalTests.m */,
 				EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */,
 				7EBA3FB4FC4661F3D8DFF19A /* LWWQXLCDDirtyTests.m */,
 				A3D8FA66F2C24D7741518E79 /* LWWQXRomPoolTests.m */,
@@ -838,6 +841,7 @@
 				13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */,
 				017D5D1A3A17907AF7D832B3 /* LWLegacySettingsMigrationTests.m in Sources */,
 				9B6163D68E411596B8CC300C /* LWSettingsPersistenceTests.m in Sources */,
+				17D84EE84C6A7EA560FDB27F /* LWWQXArchiveRemovalTests.m in Sources */,
 				D3ED999690BEA214F37928DB /* LWWQXArchiveTests.m in Sources */,
 				097F9AEDFE6214843F5E701D /* LWWQXLCDDirtyTests.m in Sources */,
 				CE425547A97E53D02B751E1A /* LWWQXRomPoolTests.m in Sources */,

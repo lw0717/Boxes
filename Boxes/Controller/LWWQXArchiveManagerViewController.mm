@@ -128,6 +128,38 @@
     return cell;
 }
 
+#pragma mark - Swipe to delete
+- (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    return YES;
+}
+
+- (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
+    return UITableViewCellEditingStyleDelete;
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (editingStyle != UITableViewCellEditingStyleDelete) return;
+    NSArray *names = [LWWQXArchiveManager sharedInstance].archives.allKeys;
+    if (indexPath.row >= (NSInteger)names.count) return;
+    NSString *name = names[indexPath.row];
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"删除模拟器？"
+                                                                   message:[NSString stringWithFormat:@"「%@」的存档和设置会被删除；共享的 ROM 固件会保留在 ROM 池里（可在设置中清理）。此操作不可恢复。", name]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
+        // Restore the row that iOS already visually swiped away.
+        [tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationAutomatic];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"删除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        if (![[LWWQXArchiveManager sharedInstance] removeArchiveNamed:name]) {
+            [MBProgressHUD lw_showMessageThenHide:@"删除失败，配置未能保存" toView:self.view];
+        }
+        // Name-keyed dictionary order can shift after removal; reload all.
+        [self.tableview reloadData];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];

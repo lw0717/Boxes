@@ -161,6 +161,71 @@ static dispatch_once_t _wqx_once_token;
     return newArchive;
 }
 
+- (BOOL)removeArchiveNamed:(NSString *)name {
+    if (!name.length) return YES;
+    LWWQXArchive *archive = _archives[name];
+    if (!archive) return YES;  // nothing to do
+
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *base = [LWFileTools documentDirectoryPath];
+    // Only private, mutable files are deleted here: save snapshots and the
+    // writable NOR backup.  Firmware dumps are NEVER removed — they are either
+    // pooled firmware shared by other archives, or legacy private copies that
+    // may also be shared.  Unused pooled files are cleaned from the ROM pool
+    // screen.  All these path getters resolve to the private directory.
+    NSMutableArray<NSString *> *privateRels = [NSMutableArray array];
+    if (archive.statesPath.length) [privateRels addObject:archive.statesPath];
+    if (archive.autoStatesPath.length) [privateRels addObject:archive.autoStatesPath];
+    if (archive.norFlashPath.length) [privateRels addObject:archive.norFlashPath];
+    if (archive.flsPath.length) [privateRels addObject:archive.flsPath];
+
+    // Legacy archives can share a directory AND the same default file names,
+    // so two archives may resolve to the exact same private file.  Never delete
+    // a file that another surviving archive also points at.
+    NSMutableSet<NSString *> *otherPrivateRels = [NSMutableSet set];
+    for (LWWQXArchive *other in _archives.allValues) {
+        if (other == archive) continue;
+        if (other.statesPath.length) [otherPrivateRels addObject:other.statesPath];
+        if (other.autoStatesPath.length) [otherPrivateRels addObject:other.autoStatesPath];
+        if (other.norFlashPath.length) [otherPrivateRels addObject:other.norFlashPath];
+        if (other.flsPath.length) [otherPrivateRels addObject:other.flsPath];
+    }
+
+    for (NSString *rel in privateRels) {
+        if ([otherPrivateRels containsObject:rel]) continue;  // shared with a survivor
+        NSString *abs = [base stringByAppendingPathComponent:rel];
+        if (![fm fileExistsAtPath:abs]) continue;
+        NSError *removeError = nil;
+        if (![fm removeItemAtPath:abs error:&removeError]) {
+            NSLog(@"lw0717: failed to remove archive file %@: %@", rel, removeError);
+        }
+    }
+
+    // If no other archive still uses this private directory, remove it when
+    // empty; otherwise keep it (legacy archives shared the "nc1020" dir).
+    NSString *dirAbs = [base stringByAppendingPathComponent:archive.directory ?: @""];
+    BOOL dirStillUsed = NO;
+    for (LWWQXArchive *other in _archives.allValues) {
+        if (other == archive) continue;
+        if ([other.directory isEqualToString:archive.directory]) {
+            dirStillUsed = YES;
+            break;
+        }
+    }
+    if (!dirStillUsed && archive.directory.length) {
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:dirAbs isDirectory:&isDir] && isDir) {
+            NSArray *remaining = [fm contentsOfDirectoryAtPath:dirAbs error:nil];
+            if (remaining.count == 0) {
+                [fm removeItemAtPath:dirAbs error:nil];
+            }
+        }
+    }
+
+    [_archives removeObjectForKey:name];
+    return [self save];
+}
+
 - (void)removeAllArchives {
     [_archives removeAllObjects];
 }

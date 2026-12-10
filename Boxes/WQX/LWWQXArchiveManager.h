@@ -25,6 +25,10 @@
 - (void)addArchive:(LWWQXArchive *)archive;
 /// 保存编辑结果；名字变更时同时迁移 config.json 的 key。
 - (void)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName;
+/// Remove an archive from config and delete its private save/flash files.
+/// Shared ROM-pool firmware is never deleted (other archives may use it).
+/// Returns NO only if config.json could not be written.
+- (BOOL)removeArchiveNamed:(NSString *)name;
 - (void)removeAllArchives;
 
 - (BOOL)save;
