@@ -65,10 +65,15 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 
     CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, _iosLcdBuffer,
                                                               IOS_LCD_BUFF_SIZE, NULL);
-    // Alpha-only images must be created as masks; CGImageCreate returns NULL
-    // for the kCGImageAlphaOnly / NULL-colorspace combination.
+    // A CGImageMask maps sample 0 -> transparent and 0xFF -> opaque, which is
+    // the OPPOSITE of the old CGBitmapContextImage(kCGImageAlphaOnly) path this
+    // replaced.  Without the decode table below, sourceOut punches out lit
+    // pixels instead of blank ones and the whole LCD renders inverted (black
+    // background instead of grey).  Decode [1,0] restores the original polarity
+    // for both 1bpp and NC3000 4-grey data.
+    const CGFloat decode[2] = { 1.0, 0.0 };
     _lcdImage = CGImageMaskCreate(LCD_WIDTH, LCD_HEIGHT, 8, 8, LCD_WIDTH,
-                                  provider, NULL, false);
+                                  provider, decode, false);
     CGDataProviderRelease(provider);
     _lcdUIImage = [UIImage imageWithCGImage:_lcdImage];
 
