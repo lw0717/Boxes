@@ -17,6 +17,9 @@
 
 @class LWWQXArchive;
 
+/// Largest LCD snapshot returned by `copyLcdBuffer:` (NC3000 4-grey mode).
+#define LWWQX_LCD_MAX_BYTES 3200
+
 @interface LWWQXMachineBackend : NSObject
 
 /// Create the backend matching `archive.machine`.  This is the ONLY place
@@ -46,10 +49,25 @@
 + (BOOL)isSpeedUp;
 + (void)setSpeedUp:(BOOL)speedUp;
 
-// Copies the LCD into `buffer` (capacity >= 3200 bytes) and reports, via
-// `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp (NO).  Both are
-// captured under one lock so the mode cannot change between copy and decode.
+// Copies the LCD into `buffer` (capacity >= LWWQX_LCD_MAX_BYTES bytes) and
+// reports, via `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp
+// (NO).  Both are captured under one lock so the mode cannot change between
+// copy and decode.  This method is a pure read: it does NOT clear the dirty
+// flag (see `acknowledgeLcdChangesWithBuffer:greyMode:`).
 - (BOOL)copyLcdBuffer:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode;
+
+/// Mark the change flag as consumed after the caller has drawn the buffer it
+/// previously obtained from `copyLcdBuffer:`.  The flag is only cleared when
+/// the backend's current LCD still matches that buffer, so a change made
+/// between the copy and this call is never lost.  Uses tryLock and silently
+/// does nothing if the simulation thread holds the lock.
+- (void)acknowledgeLcdChangesWithBuffer:(const uint8_t *)buffer greyMode:(BOOL)greyMode;
+
+/// YES when the LCD changed since the last acknowledged draw.
+/// Safe to call from the simulation thread; it is an atomic read with no lock.
+/// The emulation loop uses this to avoid posting a main-thread redraw for
+/// frames where the emulated screen is unchanged.
+- (BOOL)hasLcdChanges;
 - (void)loadState;
 - (void)saveState;
 /// YES when a state file exists for this archive yet.

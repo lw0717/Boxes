@@ -10,6 +10,7 @@
 		02C9F346A7D2814DF78C5091 /* spce061a.c in Sources */ = {isa = PBXBuildFile; fileRef = C5B453F035B56BEAF3C5C38E /* spce061a.c */; };
 		02CA742B2498F061C9F5F638 /* LWGMUDNC3000KeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = 4C5E6DF9C24CD39C8C9036A6 /* LWGMUDNC3000KeyboardView.m */; };
 		02D4A625DAFB7B0A5B836ADE /* MBProgressHUD+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 027B76CEC44CF619D9E8EE14 /* MBProgressHUD+LW.m */; };
+		097F9AEDFE6214843F5E701D /* LWWQXLCDDirtyTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 7EBA3FB4FC4661F3D8DFF19A /* LWWQXLCDDirtyTests.m */; };
 		0C7BA54CBBAA3365BC17A211 /* LWWQXScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = A5244B5CF33FBB6D3A791DCF /* LWWQXScreenView.mm */; };
 		11D10C8CB9C77741367F85CB /* nor.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 80C3446CCB27C1DA8C68D86D /* nor.cpp */; };
 		13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */; };
@@ -192,6 +193,7 @@
 		793EAE135720F735C845BF5A /* unsp_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = unsp_jit.h; sourceTree = "<group>"; };
 		7A55DA4B868EF2516E1F0A0B /* keytab.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = keytab.h; sourceTree = "<group>"; };
 		7DDF2B4AC276108EF9F2EF1F /* cmd.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cmd.cpp; sourceTree = "<group>"; };
+		7EBA3FB4FC4661F3D8DFF19A /* LWWQXLCDDirtyTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXLCDDirtyTests.m; sourceTree = "<group>"; };
 		7FC78248026DF5E816E70A08 /* LWPracticalKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWPracticalKeyboardView.h; sourceTree = "<group>"; };
 		80C3446CCB27C1DA8C68D86D /* nor.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nor.cpp; sourceTree = "<group>"; };
 		819C6407DE649A5D7CD7DBB3 /* nc3000_dsp.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = nc3000_dsp.c; sourceTree = "<group>"; };
@@ -376,6 +378,7 @@
 				B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */,
 				C57486F6BE6417A8B1F83ED7 /* LWSettingsPersistenceTests.m */,
 				EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */,
+				7EBA3FB4FC4661F3D8DFF19A /* LWWQXLCDDirtyTests.m */,
 			);
 			path = BoxesTests;
 			sourceTree = "<group>";
@@ -814,6 +817,7 @@
 				13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */,
 				9B6163D68E411596B8CC300C /* LWSettingsPersistenceTests.m in Sources */,
 				D3ED999690BEA214F37928DB /* LWWQXArchiveTests.m in Sources */,
+				097F9AEDFE6214843F5E701D /* LWWQXLCDDirtyTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

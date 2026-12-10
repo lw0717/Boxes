@@ -1,0 +1,128 @@
+//
+//  LWWQXLCDDirtyTests.m
+//  BoxesTests
+//
+//  Verifies that the backend only reports an LCD change when the emulated
+//  screen actually changed, and that an acknowledgement clears the flag only
+//  when the buffer it refers to is still current.
+//
+
+#import <XCTest/XCTest.h>
+#import "LWWQXMachineBackend.h"
+#import "LWWQXMachineBackend+Subclassing.h"
+#import <string.h>
+
+@interface LWWQFakeLCDBackend : LWWQXMachineBackend {
+    uint8_t _lcd[LWWQX_LCD_MAX_BYTES];
+    BOOL _grey;
+}
+- (void)setLCDByte:(uint8_t)value at:(size_t)index;
+- (void)setGreyMode:(BOOL)grey;
+@end
+
+@implementation LWWQFakeLCDBackend
+- (BOOL)hasAudioImpl { return NO; }
+- (void)initializeCoreImpl {}
+- (void)runTimeSliceImpl:(size_t)milliseconds {}
+- (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {}
+- (void)loadStateImpl {}
+- (void)saveStateImpl {}
+- (BOOL)hasSavedStateImpl { return NO; }
+- (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames { return 0; }
+- (uint32_t)audioSampleRateImpl { return 0; }
+
+- (BOOL)copyLcdBufferImpl:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode {
+    size_t bytes = _grey ? LWWQX_LCD_MAX_BYTES : 1600;
+    memcpy(buffer, _lcd, bytes);
+    if (outGreyMode) *outGreyMode = _grey;
+    return YES;
+}
+
+- (void)setLCDByte:(uint8_t)value at:(size_t)index {
+    if (index < LWWQX_LCD_MAX_BYTES) _lcd[index] = value;
+}
+- (void)setGreyMode:(BOOL)grey { _grey = grey; }
+@end
+
+@interface LWWQXLCDDirtyTests : XCTestCase
+@property (nonatomic, strong) LWWQFakeLCDBackend *backend;
+@end
+
+@implementation LWWQXLCDDirtyTests
+
+- (void)setUp {
+    [super setUp];
+    self.backend = [[LWWQFakeLCDBackend alloc] initWithArchive:nil];
+}
+
+- (void)tearDown {
+    self.backend = nil;
+    [super tearDown];
+}
+
+- (void)testIdleSlicesDoNotReportChanges {
+    [self.backend runTimeSlice:20];
+    XCTAssertTrue([self.backend hasLcdChanges], @"first slice must paint once");
+
+    uint8_t buffer[LWWQX_LCD_MAX_BYTES];
+    BOOL grey = NO;
+    XCTAssertTrue([self.backend copyLcdBuffer:buffer greyMode:&grey]);
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer greyMode:grey];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+
+    for (int i = 0; i < 5; ++i) {
+        [self.backend runTimeSlice:20];
+        XCTAssertFalse([self.backend hasLcdChanges],
+                       @"unchanged LCD must not schedule a redraw");
+    }
+}
+
+- (void)testChangedPixelMarksDirtyAndAcknowledgementClearsIt {
+    [self.backend runTimeSlice:20];
+    uint8_t buffer[LWWQX_LCD_MAX_BYTES];
+    BOOL grey = NO;
+    [self.backend copyLcdBuffer:buffer greyMode:&grey];
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer greyMode:grey];
+
+    [self.backend setLCDByte:0xFF at:7];
+    [self.backend runTimeSlice:20];
+    XCTAssertTrue([self.backend hasLcdChanges]);
+
+    XCTAssertTrue([self.backend copyLcdBuffer:buffer greyMode:&grey]);
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer greyMode:grey];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+}
+
+- (void)testGreyModeToggleMarksDirty {
+    [self.backend runTimeSlice:20];
+    uint8_t buffer[LWWQX_LCD_MAX_BYTES];
+    BOOL grey = NO;
+    [self.backend copyLcdBuffer:buffer greyMode:&grey];
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer greyMode:grey];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+
+    [self.backend setGreyMode:YES];
+    [self.backend runTimeSlice:20];
+    XCTAssertTrue([self.backend hasLcdChanges],
+                  @"mode switch must repaint even if bytes look identical");
+}
+
+- (void)testStaleAcknowledgementDoesNotClearNewerChange {
+    [self.backend runTimeSlice:20];
+    uint8_t stale[LWWQX_LCD_MAX_BYTES];
+    BOOL grey = NO;
+    [self.backend copyLcdBuffer:stale greyMode:&grey];
+    [self.backend acknowledgeLcdChangesWithBuffer:stale greyMode:grey];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+
+    [self.backend setLCDByte:0x5A at:11];
+    [self.backend runTimeSlice:20];
+    XCTAssertTrue([self.backend hasLcdChanges]);
+
+    // Acknowledge with the buffer from before the change: must NOT clear.
+    [self.backend acknowledgeLcdChangesWithBuffer:stale greyMode:grey];
+    XCTAssertTrue([self.backend hasLcdChanges],
+                  @"a stale acknowledge must not swallow a newer change");
+}
+
+@end

@@ -37,7 +37,18 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self.navigationController.navigationBar setHidden:NO];
+    // Restore the bar in step with the pop transition from a full-screen
+    // emulator, so it slides back in instead of snapping.  Directly on a plain
+    // appearance (no coordinator), e.g. the initial launch.
+    UINavigationController *nav = self.navigationController;
+    id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+    if (coordinator) {
+        [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
+            [nav.navigationBar setHidden:NO];
+        } completion:nil];
+    } else {
+        [nav.navigationBar setHidden:NO];
+    }
     [self.tableview reloadData];
 }
 

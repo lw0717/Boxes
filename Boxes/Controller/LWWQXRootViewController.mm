@@ -93,7 +93,8 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    [self.navigationController.navigationBar setHidden:YES];
+    // Nav-bar visibility is handled in viewWillAppear so it can ride the push
+    // transition; setting it here (before the transition starts) makes it snap.
     self.view.backgroundColor = [UIColor colorWithRGB:0x222222];
     self.safeView = [[UIView alloc] initWithFrame:CGRectZero];
     [self.view addSubview:self.safeView];
@@ -158,6 +159,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
             : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
     [[self.screenView lcdView] setBackend:self.backend];
+    [[self.screenView lcdView] setNeedsDisplay];
     [self applyCustomKeyStateTitles];
 
     if (self.backend.hasAudio && !self.audioOutput) {
@@ -209,7 +211,18 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self.navigationController.navigationBar setHidden:YES];
+    // Hide the bar in step with the push animation so it doesn't snap away
+    // before the transition starts.  On a plain appearance (no coordinator)
+    // apply it immediately.  The archive list reverses this on pop.
+    UINavigationController *nav = self.navigationController;
+    id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+    if (coordinator) {
+        [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
+            [nav.navigationBar setHidden:YES];
+        } completion:nil];
+    } else {
+        [nav.navigationBar setHidden:YES];
+    }
     // Resume only if we were suspended by covering/leaving — never after the
     // user explicitly powered off (that path already popped this VC).
     if (!_stoppedForPowerOff) {
@@ -272,6 +285,9 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     _screenView = screenView;
     if (_screenView) {
         [[_screenView lcdView] setBackend:self.backend];
+        // New view: paint the current LCD once instead of waiting for a
+        // change in the emulation loop.
+        [[_screenView lcdView] setNeedsDisplay];
         [self.safeView addSubview:_screenView];
         [_screenView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.top.bottom.left.right.equalTo(self.safeView);
@@ -296,15 +312,21 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     // Every stop advances the generation, so a stale thread always exits.
     while (_loopGeneration.load() == generation) {
         [self.backend runTimeSlice:20];
-        // Guard against a torn-down screenView during stop: dispatch_async to
-        // avoid blocking the simulation thread on the main thread (the old
-        // dispatch_sync could deadlock if the main thread was waiting on the
-        // backend lock held here).
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_loopGeneration.load() == generation) {
-                [[self.screenView lcdView] setNeedsDisplay];
-            }
-        });
+        // Only schedule a redraw when the backend detected an LCD change.
+        // The flag is cleared by drawRect's explicit acknowledge after it has
+        // copied the buffer, so a failed tryLock leaves it set and the next
+        // slice retries.
+        if ([self.backend hasLcdChanges]) {
+            // Guard against a torn-down screenView during stop: dispatch_async
+            // avoids blocking the simulation thread on the main thread (the
+            // old dispatch_sync could deadlock if the main thread was waiting
+            // on the backend lock held here).
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self->_loopGeneration.load() == generation) {
+                    [[self.screenView lcdView] setNeedsDisplay];
+                }
+            });
+        }
         [NSThread sleepForTimeInterval:0.02];
     }
     [_loopExitCondition lock];
@@ -372,6 +394,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
         [self.backend loadState];
+        [[self.screenView lcdView] setNeedsDisplay];
         [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.safeView];
     }]];
     [self presentViewController:alert animated:YES completion:nil];

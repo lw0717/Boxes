@@ -18,25 +18,50 @@
 // 实际分配容量：NC3000 灰阶模式下 CopyLcdBuffer 会写 3200 字节（2bpp，
 // 4 灰阶），drawRect 按 IsGreyMode 解码全部 3200 字节铺满 160x80；
 // 1bpp 模式只写/解码前 1600 字节。按最大写入量分配避免灰阶下堆越界。
-#define WQX_LCD_CAPACITY 3200
+#define WQX_LCD_CAPACITY LWWQX_LCD_MAX_BYTES
 #define IOS_LCD_BUFF_SIZE 1600*8
+
+// NC3000 grey palette from the reference core (white -> black).  Alpha is
+// inverted so a darker LCD level is more opaque, matching the 1bpp path.
+static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 
 @implementation LWWQXLCDView
 {
     uint8_t *_wqcLcdBuffer;
     uint8_t *_iosLcdBuffer;
+    // Last raw backend buffer + mode, used to skip redundant draws when the
+    // emulated screen has not changed (common on idle/text screens).
+    uint8_t *_lastWqcBuffer;
+    BOOL _lastGreyMode;
+    BOOL _lastDrawValid;
+    CGSize _lastDrawSize;
+    // Byte -> expanded alpha lookup tables.  Decoding becomes a memcpy per
+    // source byte instead of per-pixel bit shifts at 50fps.
+    uint8_t _alpha1bpp[256 * 8];
+    uint8_t _alpha2bpp[256 * 4];
     // Built once from _iosLcdBuffer; drawing a new CGImage every frame at
     // 50fps is unnecessary.  The data provider reads the buffer directly, so
     // pixel updates are visible without recreating the image.
     CGImageRef _lcdImage;
     UIImage *_lcdUIImage;
     UIColor *_backgroundColor;
-    UIColor *_foregroundColor;
 }
 
 - (void)initVars {
     _wqcLcdBuffer = (uint8_t *)malloc(WQX_LCD_CAPACITY);
+    _lastWqcBuffer = (uint8_t *)malloc(WQX_LCD_CAPACITY);
     _iosLcdBuffer = (uint8_t *)malloc(IOS_LCD_BUFF_SIZE);
+    memset(_lastWqcBuffer, 0, WQX_LCD_CAPACITY);
+
+    for (int byte = 0; byte < 256; ++byte) {
+        for (int j = 0; j < 8; ++j) {
+            _alpha1bpp[byte * 8 + j] = (byte & (1 << (7 - j))) ? 0xFF : 0x00;
+        }
+        for (int j = 0; j < 4; ++j) {
+            uint8_t value = (uint8_t)((byte >> (6 - j * 2)) & 0x03);
+            _alpha2bpp[byte * 4 + j] = kGreyAlpha[value];
+        }
+    }
 
     CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, _iosLcdBuffer,
                                                               IOS_LCD_BUFF_SIZE, NULL);
@@ -48,7 +73,11 @@
     _lcdUIImage = [UIImage imageWithCGImage:_lcdImage];
 
     _backgroundColor = [UIColor lcdBackgroundColor];
-    _foregroundColor = [UIColor blackColor];
+    // The view always paints its own background over the full bounds.
+    self.opaque = YES;
+    // A skipped frame must not leave a stale, stretched bitmap after rotation
+    // or a size change.
+    self.contentMode = UIViewContentModeRedraw;
 }
 
 - (id)init {
@@ -71,79 +100,90 @@
     }
 }
 
+// A different backend may have a completely different LCD payload.  Drop the
+// cached snapshot so the next draw cannot reuse the previous machine's frame.
+- (void)setBackend:(LWWQXMachineBackend *)backend {
+    if (_backend != backend) {
+        _backend = backend;
+        _lastDrawValid = NO;
+    }
+}
+
 - (void) dealloc {
     CGImageRelease(_lcdImage);
     _lcdImage = NULL;
     free(_wqcLcdBuffer);
+    free(_lastWqcBuffer);
     free(_iosLcdBuffer);
     _wqcLcdBuffer = NULL;
+    _lastWqcBuffer = NULL;
     _iosLcdBuffer = NULL;
 }
 
 // Only override drawRect: if you perform custom drawing.
 // An empty implementation adversely affects performance during animation.
 - (void)drawRect:(CGRect)rect {
-
     BOOL greyMode = NO;
     BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer greyMode:&greyMode] : NO;
     if (!copied) return;
+    // Tell the backend this frame is consumed.  The method re-checks the
+    // buffer under the lock, so a change made after our copy stays dirty.
+    [self.backend acknowledgeLcdChangesWithBuffer:_wqcLcdBuffer greyMode:greyMode];
+
+    CGSize size = self.bounds.size;
+    size_t rawBytes = greyMode ? WQX_LCD_CAPACITY : WQX_LCD_BUFF_SIZE;
+    // The emulation loop only asks for a redraw when the backend reports a
+    // change, but still compare the copied buffer so redundant decode and
+    // CoreGraphics work is skipped.  layer.contents is checked so a discarded
+    // backing store is repainted.
+    if (_lastDrawValid && self.layer.contents != nil &&
+        greyMode == _lastGreyMode &&
+        CGSizeEqualToSize(size, _lastDrawSize) &&
+        memcmp(_wqcLcdBuffer, _lastWqcBuffer, rawBytes) == 0) {
+        return;
+    }
 
     if (greyMode) {
         // NC3000 4-grey mode: 3200 bytes, 2 bits per pixel (4 pixels/byte).
-        // Mirrors the reference core's display.cpp grey decoder:
-        //   value = (buf[i] >> (6 - j*2)) & 0x03;  pos = i*4 + j
-        // 3200 bytes * 4 pixels = 12800 = 160*80, filling the whole screen.
-        // The core's grey palette is {245,180,105,0} (white->black); map it to
-        // alpha as (255 - level) so darker pixels are more opaque, matching the
-        // 1bpp path where a set bit (a "black" pixel) becomes 0xFF.
-        static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
-        const int greyBytes = WQX_LCD_CAPACITY;  // 3200
-        for (int i = 0; i < greyBytes; ++i) {
-            uint8_t p = _wqcLcdBuffer[i];
-            for (int j = 0; j < 4; ++j) {
-                uint8_t value = (uint8_t)((p >> (6 - j * 2)) & 0x03);
-                int pos = i * 4 + j;
-                if (pos < IOS_LCD_BUFF_SIZE) {
-                    _iosLcdBuffer[pos] = kGreyAlpha[value];
-                }
-            }
+        // 3200 * 4 = 12800 = 160*80 alpha bytes, filling the whole screen.
+        for (int i = 0; i < WQX_LCD_CAPACITY; ++i) {
+            memcpy(_iosLcdBuffer + i * 4, _alpha2bpp + _wqcLcdBuffer[i] * 4, 4);
         }
     } else {
         // Normal 1bpp: 1600 bytes, 8 pixels/byte.
-        int index = 0;
-        for (int i=0; i<WQX_LCD_BUFF_SIZE; i++) {
-            uint8_t p = _wqcLcdBuffer[i];
-            for (int j=0; j<8; j++) {
-                _iosLcdBuffer[index++] = (uint8_t) ((p & (1 << (7 - j))) != 0 ? 0xFF : 0x00);
-            }
+        for (int i = 0; i < WQX_LCD_BUFF_SIZE; ++i) {
+            memcpy(_iosLcdBuffer + i * 8, _alpha1bpp + _wqcLcdBuffer[i] * 8, 8);
         }
     }
 
     // Erases first column pixels of the lcd buffer.
-    for (int i=0; i<LCD_HEIGHT; i++) {
-        _iosLcdBuffer[i*LCD_WIDTH] = 0;
+    for (int i = 0; i < LCD_HEIGHT; i++) {
+        _iosLcdBuffer[i * LCD_WIDTH] = 0;
     }
 
+    memcpy(_lastWqcBuffer, _wqcLcdBuffer, rawBytes);
+    _lastGreyMode = greyMode;
+    _lastDrawValid = YES;
+    _lastDrawSize = size;
+
     CGContextRef ctx = UIGraphicsGetCurrentContext();
-    [_backgroundColor setFill];
     CGContextSaveGState(ctx);
 
     CGContextSetBlendMode(ctx, kCGBlendModeClear);
     CGContextSetFillColorWithColor(ctx, [[UIColor clearColor] CGColor]);
-    CGContextFillRect(ctx, rect);
+    CGContextFillRect(ctx, self.bounds);
 
     CGContextSetBlendMode(ctx, kCGBlendModeNormal);
     CGContextSetFillColorWithColor(ctx, [_backgroundColor CGColor]);
-    CGContextFillRect(ctx, rect);
+    CGContextFillRect(ctx, self.bounds);
     CGContextRestoreGState(ctx);
 
     // Keep pixels style.
     CGContextSetAllowsAntialiasing(ctx, false);
     CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
 
-    [_lcdUIImage drawInRect:CGRectMake(0, 0, rect.size.width-1, rect.size.height-1)
+    [_lcdUIImage drawInRect:CGRectMake(0, 0, size.width - 1, size.height - 1)
                   blendMode:kCGBlendModeSourceOut
                       alpha:1.0f];
-
 }
 @end

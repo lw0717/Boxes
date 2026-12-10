@@ -16,6 +16,8 @@
 #include <atomic>
 
 static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
+// 1bpp LCD payload: 160 rows x 80/8 bytes (NC1020 / NC3000 normal mode).
+static const size_t kWQXLCD1bppBytes = 1600;
 
 @interface LWWQXMachineBackend () {
     // The cores keep their state in process-global C++ objects, while the
@@ -33,6 +35,16 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
     // keyup both land before the firmware scans the matrix.  Two-stage
     // pending: 1 = keyup seen, keep holding; 2 = release at end of slice.
     uint8_t _pendingKeyRelease[256];
+
+    // LCD change detection.  After every slice the backend snapshots the raw
+    // LCD under the same lock and compares it with the previous snapshot.
+    // The flag is cleared only by acknowledgeLcdChangesWithBuffer:greyMode:
+    // after the view draws the copied buffer, so a failed tryLock never loses
+    // a pending redraw.
+    uint8_t _lcdSnapshot[LWWQX_LCD_MAX_BYTES];
+    BOOL _lcdSnapshotValid;
+    BOOL _lcdSnapshotGrey;
+    std::atomic<bool> _lcdDirty;
 }
 // Codes whose keyup stops the emulation loop right away, so no future slice
 // exists to flush a deferred release.  NC1020 power is 0x0F; NC3000 power is
@@ -65,6 +77,10 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
         _lock = [[NSRecursiveLock alloc] init];
         _lock.name = @"LWWQXMachineBackend.coreLock";
         _speedUp.store([[self class] isSpeedUp]);
+        memset(_lcdSnapshot, 0, sizeof(_lcdSnapshot));
+        _lcdSnapshotValid = NO;
+        _lcdSnapshotGrey = NO;
+        _lcdDirty.store(false);
     }
     return self;
 }
@@ -109,6 +125,10 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
     @try {
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
         [self initializeCoreImpl];
+        // The core was reset: force the next slice/view read to treat the LCD
+        // as new even if it happens to match the pre-reset snapshot.
+        _lcdSnapshotValid = NO;
+        _lcdDirty.store(true);
     } @finally {
         [_lock unlock];
     }
@@ -128,6 +148,22 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
                 [self setKeyImpl:(uint8_t)code down:NO];
             } else if (stage == 1) {
                 _pendingKeyRelease[code] = 2;
+            }
+        }
+
+        // Detect LCD changes while still holding the core lock, so the view
+        // never sees a half-updated buffer.  One extra raw copy per 20ms slice
+        // is cheap compared with the CoreGraphics draw it can avoid.
+        uint8_t current[LWWQX_LCD_MAX_BYTES];
+        BOOL grey = NO;
+        if ([self copyLcdBufferImpl:current greyMode:&grey]) {
+            size_t bytes = grey ? LWWQX_LCD_MAX_BYTES : kWQXLCD1bppBytes;
+            if (!_lcdSnapshotValid || grey != _lcdSnapshotGrey ||
+                memcmp(current, _lcdSnapshot, bytes) != 0) {
+                memcpy(_lcdSnapshot, current, bytes);
+                _lcdSnapshotGrey = grey;
+                _lcdSnapshotValid = YES;
+                _lcdDirty.store(true);
             }
         }
     } @finally {
@@ -157,13 +193,38 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
 - (BOOL)copyLcdBuffer:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode {
     if (outGreyMode) *outGreyMode = NO;
     // Main thread / drawRect: tryLock skips a frame rather than stalling UI
-    // while the simulation thread holds the lock (~20 ms).
+    // while the simulation thread holds the lock (~20 ms).  A pure read must
+    // not consume the dirty flag; the caller acknowledges it after drawing.
     if (![_lock tryLock]) return NO;
     @try {
         return [self copyLcdBufferImpl:buffer greyMode:outGreyMode];
     } @finally {
         [_lock unlock];
     }
+}
+
+- (void)acknowledgeLcdChangesWithBuffer:(const uint8_t *)buffer greyMode:(BOOL)greyMode {
+    if (!buffer) return;
+    // Never block the main thread here.  If the lock is busy, leave the flag
+    // set and the next slice will schedule another redraw.
+    if (![_lock tryLock]) return;
+    @try {
+        uint8_t current[LWWQX_LCD_MAX_BYTES];
+        BOOL currentGrey = NO;
+        if (![self copyLcdBufferImpl:current greyMode:&currentGrey]) return;
+        size_t bytes = currentGrey ? LWWQX_LCD_MAX_BYTES : kWQXLCD1bppBytes;
+        // Clear only if nothing changed after the caller's copy; otherwise a
+        // newer change would be swallowed by this acknowledgement.
+        if (currentGrey == greyMode && memcmp(current, buffer, bytes) == 0) {
+            _lcdDirty.store(false);
+        }
+    } @finally {
+        [_lock unlock];
+    }
+}
+
+- (BOOL)hasLcdChanges {
+    return _lcdDirty.load() ? YES : NO;
 }
 
 - (void)loadState {
@@ -173,6 +234,9 @@ static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
         // UI releases so they cannot clear keys that the state just restored.
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
         [self loadStateImpl];
+        // Restored RAM may change the LCD without a slice running yet.
+        _lcdSnapshotValid = NO;
+        _lcdDirty.store(true);
     } @finally {
         [_lock unlock];
     }

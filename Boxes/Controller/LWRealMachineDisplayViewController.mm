@@ -12,6 +12,7 @@
 #import "LWKeyItem.h"
 #import "LWAutolayout.h"
 #import "UIButton+LW.h"
+#import "UIColor+LW.h"
 #import "MBProgressHUD+LW.h"
 #import <atomic>
 
@@ -23,6 +24,42 @@ static const CGFloat kRealMachineImageHeight = 1448.0;
 // Sentinel meaning "no simulation thread has exited yet".  Generation 0 is a
 // valid thread generation, so 0 cannot be used as the initial value.
 static const unsigned long long kNoThreadExited = ~0ULL;
+
+// Highlight tint follows light/dark mode with the same palette as the on-screen
+// keyboard (UIButton+LW), so the two input surfaces stay visually consistent.
+static UIColor *LWRealKeyHighlightColor(void) {
+    static UIColor *color;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        color = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traitCollection) {
+            NSUInteger rgb = (traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark)
+                ? 0xFFC233 : 0xFFA800;
+            return [[UIColor colorWithRGB:rgb] colorWithAlphaComponent:0.55];
+        }];
+    });
+    return color;
+}
+
+// The machine keys are transparent hot zones laid over the photo, so a tap
+// gives no visual feedback on its own.  A category cannot override
+// -setHighlighted:, hence this small subclass that reveals a translucent pill
+// while pressed — the same affordance the on-screen keyboard already uses.
+@interface LWRealKeyButton : UIButton
+@end
+
+@implementation LWRealKeyButton
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.layer.cornerRadius = MIN(CGRectGetWidth(self.bounds), CGRectGetHeight(self.bounds)) * 0.22;
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.backgroundColor = highlighted ? LWRealKeyHighlightColor() : [UIColor clearColor];
+}
+
+@end
 
 @interface LWRealMachineDisplayViewController ()
 {
@@ -82,6 +119,8 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    // Nav-bar visibility is handled in viewWillAppear so it can ride the push
+    // transition; setting it here (before the transition starts) makes it snap.
     self.view.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
 
     self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
@@ -99,6 +138,11 @@ static const unsigned long long kNoThreadExited = ~0ULL;
                                                object:nil];
 
     [self startEmulation];
+}
+
+- (BOOL)prefersStatusBarHidden {
+    // Full-screen emulator view; matches LWWQXRootViewController.
+    return YES;
 }
 
 - (void)dealloc {
@@ -203,6 +247,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
         [self.backend loadState];
+        [self.lcdView setNeedsDisplay];
         [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.view];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -245,8 +290,10 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     LWRealKeySpec spec = {x, y, w, h, code};
     [self.keySpecs addObject:[NSValue valueWithBytes:&spec objCType:@encode(LWRealKeySpec)]];
 
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
-    button.backgroundColor = [UIColor clearColor];
+    // Use alloc/init rather than +buttonWithType: — the latter is a factory
+    // that returns a UIKit private class, so our -setHighlighted: override
+    // would never be called.
+    LWRealKeyButton *button = [[LWRealKeyButton alloc] initWithFrame:CGRectZero];
     button.tag = code;
     [button addTarget:self action:@selector(keyDown:) forControlEvents:UIControlEventTouchDown];
     [button addTarget:self action:@selector(keyUp:) forControlEvents:UIControlEventTouchUpInside];
@@ -259,14 +306,20 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [super viewDidLayoutSubviews];
     if (!self.machineView) return;
 
-    CGFloat maxWidth = self.view.bounds.size.width - 16.0;
-    CGFloat maxHeight = self.view.bounds.size.height - 16.0;
+    // Lay the photo out inside the safe area so it never sits under the notch
+    // or Dynamic Island.  With the navigation bar hidden this is effectively
+    // the full screen, but deriving from the safe area keeps it correct on
+    // notched devices and if the status-bar policy changes later.
+    CGRect safeFrame = self.view.safeAreaLayoutGuide.layoutFrame;
+    if (CGRectIsEmpty(safeFrame)) safeFrame = self.view.bounds;
+    CGFloat maxWidth = CGRectGetWidth(safeFrame) - 16.0;
+    CGFloat maxHeight = CGRectGetHeight(safeFrame) - 16.0;
     CGFloat scale = MIN(maxWidth / kRealMachineImageWidth,
                         maxHeight / kRealMachineImageHeight);
     CGFloat width = kRealMachineImageWidth * scale;
     CGFloat height = kRealMachineImageHeight * scale;
-    self.machineView.frame = CGRectMake((self.view.bounds.size.width - width) / 2.0,
-                                        (self.view.bounds.size.height - height) / 2.0,
+    self.machineView.frame = CGRectMake(CGRectGetMidX(safeFrame) - width / 2.0,
+                                        CGRectGetMidY(safeFrame) - height / 2.0,
                                         width, height);
     self.imageView.frame = self.machineView.bounds;
 
@@ -307,6 +360,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     _started = YES;
     _stoppedForPowerOff = NO;
     [self.lcdView setBackend:self.backend];
+    [self.lcdView setNeedsDisplay];
     [self applyToolbarStateTitles];
 
     // NC3000 with a loaded DSP firmware produces audio; drive it just like the
@@ -349,11 +403,15 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     // generation, so a stale thread always sees a mismatch and exits.
     while (_loopGeneration.load() == generation) {
         [self.backend runTimeSlice:20];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_loopGeneration.load() == generation) {
-                [self.lcdView setNeedsDisplay];
-            }
-        });
+        // Only post a redraw for frames where the LCD actually changed; see
+        // LWWQXMachineBackend for the dirty-flag lifecycle.
+        if ([self.backend hasLcdChanges]) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self->_loopGeneration.load() == generation) {
+                    [self.lcdView setNeedsDisplay];
+                }
+            });
+        }
         [NSThread sleepForTimeInterval:0.02];
     }
     [_loopExitCondition lock];
@@ -376,6 +434,18 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    // Hide the bar in step with the push animation so it doesn't snap away
+    // before the transition starts; on a plain appearance apply it directly.
+    // The archive list reverses this on pop.
+    UINavigationController *nav = self.navigationController;
+    id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
+    if (coordinator) {
+        [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
+            [nav.navigationBar setHidden:YES];
+        } completion:nil];
+    } else {
+        [nav.navigationBar setHidden:YES];
+    }
     if (!_stoppedForPowerOff) [self startEmulation];
 }
 
