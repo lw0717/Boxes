@@ -1,0 +1,292 @@
+//
+//  LWWQXRomPool.m
+//  nc1020
+//
+
+#import "LWWQXRomPool.h"
+#import "LWWQXArchive.h"
+#import "LWWQXArchiveManager.h"
+#import "LWFileTools.h"
+#import <CommonCrypto/CommonDigest.h>
+
+NSString * const LWWQXRomSlotROM   = @"rom";
+NSString * const LWWQXRomSlotNAND  = @"nand";
+NSString * const LWWQXRomSlotNAND0 = @"nand0";
+NSString * const LWWQXRomSlotDSP   = @"dsp";
+
+@implementation LWWQXRomPool
+
++ (NSString *)poolDirectoryName {
+    return @"rom_pool";
+}
+
+/// pool file name -> array of archive display names that reference it.
+/// Every pool slot counts, so deleting a file referenced by any slot of any
+/// archive is refused.
++ (NSDictionary<NSString *, NSArray<NSString *> *> *)referenceMapForArchives:(NSArray<LWWQXArchive *> *)archives {
+    NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *map = [NSMutableDictionary dictionary];
+    for (LWWQXArchive *archive in archives) {
+        NSString *owner = archive.name.length ? archive.name : @"(未命名)";
+        for (NSString *poolName in archive.romPoolRefs.allValues) {
+            if (![poolName isKindOfClass:[NSString class]] || !poolName.length) continue;
+            NSMutableArray *owners = map[poolName] ?: [NSMutableArray array];
+            [owners addObject:owner];
+            map[poolName] = owners;
+        }
+    }
+    return map;
+}
+
+/// pool file name -> set of slots that reference it (an archive can reference
+/// the same content from more than one slot, though rare in practice).
++ (NSDictionary<NSString *, NSSet<NSString *> *> *)slotMapForArchives:(NSArray<LWWQXArchive *> *)archives {
+    NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *map = [NSMutableDictionary dictionary];
+    for (LWWQXArchive *archive in archives) {
+        for (NSString *slot in archive.romPoolRefs) {
+            NSString *poolName = archive.romPoolRefs[slot];
+            if (![poolName isKindOfClass:[NSString class]] || !poolName.length) continue;
+            NSMutableSet *slots = map[poolName] ?: [NSMutableSet set];
+            [slots addObject:slot];
+            map[poolName] = slots;
+        }
+    }
+    return map;
+}
+
+/// Human-readable firmware type.  The slot a file is referenced from is the
+/// most reliable signal; unreferenced (orphan) files fall back to extension.
++ (NSString *)firmwareKindForPoolName:(NSString *)name slots:(nullable NSSet<NSString *> *)slots {
+    if ([slots containsObject:LWWQXRomSlotNAND]) return @"NC3000 NAND 系统固件";
+    if ([slots containsObject:LWWQXRomSlotNAND0]) return @"NC3000 NAND0 合成区";
+    if ([slots containsObject:LWWQXRomSlotDSP]) return @"061 发音固件";
+    if ([slots containsObject:LWWQXRomSlotROM]) {
+        return [name.pathExtension isEqualToString:@"nor"]
+            ? @"NC3000 NOR 引导固件" : @"NC1020 ROM 固件";
+    }
+    // Orphan: infer from the extension captured at import time.
+    NSString *ext = name.pathExtension.lowercaseString;
+    if ([ext isEqualToString:@"bin"]) return @"NC1020 ROM 固件（未使用）";
+    if ([ext isEqualToString:@"nor"]) return @"NC3000 NOR 引导固件（未使用）";
+    if ([ext isEqualToString:@"nand"]) return @"NC3000 NAND 系统固件（未使用）";
+    if ([ext isEqualToString:@"nand0"]) return @"NC3000 NAND0 合成区（未使用）";
+    if ([ext isEqualToString:@"dat"]) return @"061 发音固件（未使用）";
+    return @"固件文件（未使用）";
+}
+
++ (NSString *)ensurePoolDirectory {
+    NSString *base = [LWFileTools documentDirectoryPath];
+    NSString *pool = [base stringByAppendingPathComponent:[self poolDirectoryName]];
+    BOOL isDir = NO;
+    if (![LWFileTools fileExistsAtPath:pool isDirectory:&isDir] || !isDir) {
+        [LWFileTools createDirectoryAtPath:pool error:nil];
+    }
+    return pool;
+}
+
++ (nullable NSString *)sha256OfData:(NSData *)data {
+    if (!data) return nil;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    if (!CC_SHA256(data.bytes, (CC_LONG)data.length, digest)) return nil;
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+        [hex appendFormat:@"%02x", digest[i]];
+    }
+    return [hex copy];
+}
+
++ (nullable NSString *)sha256OfFileAtPath:(NSString *)path {
+    if (!path.length) return nil;
+    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+    return [self sha256OfData:data];
+}
+
++ (nullable NSString *)registerRomData:(NSData *)data
+                           originalName:(NSString *)originalName
+                              outCopied:(nullable BOOL *)outCopied
+                                  error:(NSError **)error {
+    if (outCopied) *outCopied = NO;
+    if (!data.length) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:1
+                                            userInfo:@{NSLocalizedDescriptionKey: @"empty ROM data"}];
+        return nil;
+    }
+    NSString *hash = [self sha256OfData:data];
+    if (!hash) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:3
+                                            userInfo:@{NSLocalizedDescriptionKey: @"ROM hash failed"}];
+        return nil;
+    }
+    NSString *ext = originalName.pathExtension.length ? originalName.pathExtension : @"bin";
+    NSString *poolName = [NSString stringWithFormat:@"%@.%@", hash, ext];
+
+    NSString *poolDir = [self ensurePoolDirectory];
+    NSString *dst = [poolDir stringByAppendingPathComponent:poolName];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if ([fm fileExistsAtPath:dst]) {
+        return poolName;  // identical dump already pooled — dedup hit
+    }
+
+    NSError *writeError = nil;
+    if (![data writeToFile:dst options:NSDataWritingAtomic error:&writeError]) {
+        if (![fm fileExistsAtPath:dst]) {
+            NSLog(@"lw0717: ROM pool write failed: %@", writeError);
+            if (error) *error = writeError;
+            return nil;
+        }
+    }
+    if (outCopied) *outCopied = YES;
+    return poolName;
+}
+
++ (nullable NSString *)registerRomAtPath:(NSString *)sourcePath
+                              originalName:(NSString *)originalName
+                                   outCopied:(nullable BOOL *)outCopied
+                                       error:(NSError **)error {
+    if (!sourcePath.length) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:2
+                                            userInfo:@{NSLocalizedDescriptionKey: @"ROM source not found"}];
+        return nil;
+    }
+    NSData *data = [NSData dataWithContentsOfFile:sourcePath options:NSDataReadingMappedIfSafe error:error];
+    if (!data) return nil;
+    return [self registerRomData:data originalName:originalName outCopied:outCopied error:error];
+}
+
+/// Slots eligible for pooling per machine, mapped to the archive's private
+/// file-name property.  NC3000's writable state/flash files are excluded.
++ (NSDictionary<NSString *, NSString *> *)poolablePrivateNamesForArchive:(LWWQXArchive *)archive {
+    if (archive.machine == 1) {
+        return @{
+            LWWQXRomSlotROM: archive.romName ?: @"",
+            LWWQXRomSlotNAND: archive.nandName ?: @"",
+            LWWQXRomSlotNAND0: archive.nand0Name ?: @"",
+            LWWQXRomSlotDSP: archive.dspFirmwareName ?: @"",
+        };
+    }
+    // NC1020: only the immutable ROM is shared; fls/NOR-RAM/states stay private.
+    return @{ LWWQXRomSlotROM: archive.romName ?: @"" };
+}
+
++ (BOOL)migrateArchivesToPool:(NSArray<LWWQXArchive *> *)archives error:(NSError **)error {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *base = [LWFileTools documentDirectoryPath];
+    // A private firmware file can be referenced by more than one legacy
+    // archive (old copies used a shared directory).  Only delete it once
+    // every archive that pointed at it has been migrated successfully.
+    NSMutableDictionary<NSString *, NSNumber *> *refCount = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSNumber *> *migratedCount = [NSMutableDictionary dictionary];
+    BOOL changed = NO;
+
+    for (LWWQXArchive *archive in archives) {
+        if (![archive isKindOfClass:[LWWQXArchive class]]) continue;
+        NSDictionary<NSString *, NSString *> *slots = [self poolablePrivateNamesForArchive:archive];
+        for (NSString *slot in slots) {
+            // Skip slots already migrated in a previous run.
+            if ([archive poolNameForSlot:slot].length) continue;
+            NSString *privateName = slots[slot];
+            if (!privateName.length) continue;
+            // Compute the OLD private path explicitly: the path getter switches
+            // to the pool once the slot's pool name is assigned below.
+            NSString *privateRel = [archive.directory stringByAppendingPathComponent:privateName];
+            NSString *privateAbs = [base stringByAppendingPathComponent:privateRel];
+            if (![fm fileExistsAtPath:privateAbs]) continue;
+
+            NSNumber *refs = refCount[privateAbs] ?: @0;
+            refCount[privateAbs] = @(refs.unsignedIntegerValue + 1);
+
+            NSError *romError = nil;
+            NSString *poolName = [self registerRomAtPath:privateAbs
+                                             originalName:privateName
+                                                outCopied:NULL
+                                                    error:&romError];
+            if (!poolName) {
+                NSLog(@"lw0717: ROM pool migration failed for %@ slot %@: %@",
+                      archive.name, slot, romError);
+                continue;  // keep this slot pointing at its private file
+            }
+            [archive setPoolName:poolName forSlot:slot];
+            changed = YES;
+            NSNumber *done = migratedCount[privateAbs] ?: @0;
+            migratedCount[privateAbs] = @(done.unsignedIntegerValue + 1);
+        }
+    }
+
+    // Remove private firmware copies that are no longer referenced by any archive.
+    for (NSString *privateAbs in refCount) {
+        if (refCount[privateAbs].unsignedIntegerValue ==
+            migratedCount[privateAbs].unsignedIntegerValue) {
+            NSError *removeError = nil;
+            if (![fm removeItemAtPath:privateAbs error:&removeError]) {
+                NSLog(@"lw0717: failed to remove migrated private ROM %@: %@", privateAbs, removeError);
+            }
+        }
+    }
+    return changed;
+}
+
++ (NSArray<NSDictionary *> *)poolEntries {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *poolDir = [self ensurePoolDirectory];
+    NSArray<NSString *> *fileNames = [fm contentsOfDirectoryAtPath:poolDir error:nil];
+    if (!fileNames.count) return @[];
+
+    NSArray<LWWQXArchive *> *allArchives = [LWWQXArchiveManager sharedInstance].archives.allValues;
+    NSDictionary<NSString *, NSArray<NSString *> *> *refs = [self referenceMapForArchives:allArchives];
+    NSDictionary<NSString *, NSSet<NSString *> *> *slotMap = [self slotMapForArchives:allArchives];
+
+    NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+    for (NSString *name in fileNames) {
+        NSString *path = [poolDir stringByAppendingPathComponent:name];
+        BOOL isDir = NO;
+        if (![fm fileExistsAtPath:path isDirectory:&isDir] || isDir) continue;
+        NSDictionary *attrs = [fm attributesOfItemAtPath:path error:nil];
+        NSNumber *size = attrs[NSFileSize] ?: @0;
+        NSArray *owners = refs[name] ?: @[];
+        [entries addObject:@{
+            @"name": name,
+            @"kind": [self firmwareKindForPoolName:name slots:slotMap[name]],
+            @"size": size,
+            @"refCount": @(owners.count),
+            @"referenced": @(owners.count > 0),
+            @"archiveNames": owners,
+        }];
+    }
+    [entries sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [a[@"name"] compare:b[@"name"] options:NSNumericSearch];
+    }];
+    return [entries copy];
+}
+
++ (BOOL)removeUnreferencedRomNamed:(NSString *)name error:(NSError **)error {
+    if (!name.length) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:4
+                                            userInfo:@{NSLocalizedDescriptionKey: @"empty ROM name"}];
+        return NO;
+    }
+    // Repeat the reference check at delete time: an archive may have started
+    // using this file between the UI snapshot and the user's confirmation.
+    NSDictionary<NSString *, NSArray<NSString *> *> *refs =
+        [self referenceMapForArchives:[LWWQXArchiveManager sharedInstance].archives.allValues];
+    NSArray *owners = refs[name];
+    if (owners.count) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:5
+                                            userInfo:@{NSLocalizedDescriptionKey:
+                                                [NSString stringWithFormat:@"仍被 %lu 个模拟器使用", (unsigned long)owners.count]}];
+        return NO;
+    }
+
+    NSString *path = [[self ensurePoolDirectory] stringByAppendingPathComponent:name];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:path]) {
+        return YES;  // already gone — treat as success
+    }
+    NSError *removeError = nil;
+    if (![fm removeItemAtPath:path error:&removeError]) {
+        NSLog(@"lw0717: ROM pool delete failed %@: %@", name, removeError);
+        if (error) *error = removeError;
+        return NO;
+    }
+    return YES;
+}
+
+@end

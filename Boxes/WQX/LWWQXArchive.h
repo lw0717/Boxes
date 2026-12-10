@@ -34,6 +34,20 @@ NS_ASSUME_NONNULL_BEGIN
 /// YES = open the real-machine photo view instead of the virtual keyboard.
 @property (nonatomic, assign) BOOL realMachineDisplay;
 
+/// Content-addressed pool references, keyed by LWWQXRomSlot*.  A slot present
+/// here resolves to <Documents>/rom_pool/<name> instead of the archive's own
+/// directory.  NC1020 uses only the ROM slot; NC3000 may use all four
+/// firmware slots.  Legacy archives that still carry private copies have an
+/// empty dictionary.
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *romPoolRefs;
+
+/// Convenience proxy for the ROM slot.  Kept so older code/config keys keep
+/// working; reads and writes go through romPoolRefs[LWWQXRomSlotROM].
+@property (nonatomic, copy, nullable) NSString *romPoolName;
+
+- (nullable NSString *)poolNameForSlot:(NSString *)slot;
+- (void)setPoolName:(nullable NSString *)name forSlot:(NSString *)slot;
+
 /// Per-archive emulator preferences, persisted in config.json.
 @property (nonatomic, assign) BOOL speedUp;
 @property (nonatomic, assign) BOOL muted;

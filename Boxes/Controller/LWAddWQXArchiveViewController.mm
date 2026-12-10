@@ -12,6 +12,7 @@
 #import "LWAutolayout.h"
 #import "LWWQXArchive.h"
 #import "LWWQXArchiveManager.h"
+#import "LWWQXRomPool.h"
 
 #define AddCellReuseIdentifier @"AddCellReuseIdentifier"
 
@@ -301,6 +302,7 @@
         // 编辑时切回原机型：恢复用户原本的文件名，避免指向不存在的文件。
         LWWQXArchive *restored = [[LWWQXArchive alloc] initWithDictionary:savedConfig];
         self.archive.romName = restored.romName;
+        self.archive.romPoolRefs = [restored.romPoolRefs mutableCopy];
         self.archive.flsName = restored.flsName;
         self.archive.norFlashName = restored.norFlashName;
         self.archive.statesName = restored.statesName;
@@ -309,12 +311,14 @@
         self.archive.dspFirmwareName = restored.dspFirmwareName;
     } else if (self.archive.machine == 1) {
         self.archive.romName = @"nc3000.nor";
+        self.archive.romPoolRefs = [NSMutableDictionary dictionary];
         self.archive.nandName = @"nc3000.nand";
         self.archive.nand0Name = @"nc3000.nand0";
         self.archive.dspFirmwareName = @"061.dat";
         self.archive.statesName = @"archive_nc3000.sts";
     } else {
         self.archive.romName = @"obj_lu.bin";
+        self.archive.romPoolRefs = [NSMutableDictionary dictionary];
         self.archive.flsName = @"obj_nc1020.fls";
         self.archive.norFlashName = @"archive_nc1020.fls";
         self.archive.statesName = @"archive_nc1020.sts";
@@ -345,16 +349,50 @@
         }
 
         NSString *basePath = [LWFileTools documentDirectoryPath];
-        NSString *filePath = nil;
-        switch (self.selectedFileSlot) {
-            case 0: filePath = [basePath stringByAppendingPathComponent:self.archive.romPath]; break;
-            case 1: filePath = self.archive.machine == 1
-                ? [basePath stringByAppendingPathComponent:self.archive.nandPath]
-                : [basePath stringByAppendingPathComponent:self.archive.flsPath]; break;
-            case 2: filePath = [basePath stringByAppendingPathComponent:self.archive.nand0Path]; break;
-            case 3: filePath = [basePath stringByAppendingPathComponent:self.archive.dspFirmwarePath]; break;
+        BOOL ok = NO;
+        BOOL isNC3000 = self.archive.machine == 1;
+
+        // Firmware that is immutable during emulation is registered by content
+        // hash in the global pool so identical dumps share one file.  NC1020
+        // pools only the ROM; NC3000 pools all four firmware dumps (NOR boot,
+        // NAND body, nand0 synth area, 061 DSP).  NC1020's fls/NOR-RAM and all
+        // state files stay private to the archive.
+        NSString *poolSlot = nil;
+        NSString *poolLogicalName = nil;
+        if (self.selectedFileSlot == 0) {
+            poolSlot = LWWQXRomSlotROM;
+            poolLogicalName = self.archive.romName;
+        } else if (isNC3000 && self.selectedFileSlot == 1) {
+            poolSlot = LWWQXRomSlotNAND;
+            poolLogicalName = self.archive.nandName;
+        } else if (isNC3000 && self.selectedFileSlot == 2) {
+            poolSlot = LWWQXRomSlotNAND0;
+            poolLogicalName = self.archive.nand0Name;
+        } else if (isNC3000 && self.selectedFileSlot == 3) {
+            poolSlot = LWWQXRomSlotDSP;
+            poolLogicalName = self.archive.dspFirmwareName;
         }
-        BOOL ok = filePath.length > 0 && [fileData writeToFile:filePath atomically:YES];
+
+        if (poolSlot) {
+            NSError *poolError = nil;
+            NSString *poolName = [LWWQXRomPool registerRomData:fileData
+                                                   originalName:poolLogicalName
+                                                      outCopied:NULL
+                                                          error:&poolError];
+            if (poolName) {
+                [self.archive setPoolName:poolName forSlot:poolSlot];
+                ok = YES;
+            } else {
+                NSLog(@"lw0717: firmware import to pool failed (%@): %@", poolSlot, poolError);
+            }
+        } else {
+            // NC1020 fls slot: writable NOR backup, stays in the private dir.
+            NSString *filePath = nil;
+            if (self.selectedFileSlot == 1) {
+                filePath = [basePath stringByAppendingPathComponent:self.archive.flsPath];
+            }
+            ok = filePath.length > 0 && [fileData writeToFile:filePath atomically:YES];
+        }
         // NC1020 shares the imported fls with the writable NOR slot.  A
         // failure here must not be reported as a successful import.
         if (ok && self.selectedFileSlot == 1 && self.archive.machine == 0) {

@@ -1,0 +1,81 @@
+//
+//  LWWQXRomPool.h
+//  nc1020
+//
+//  Global, content-addressed ROM store.  A ROM (NC1020 `obj_lu.bin` /
+//  NC3000 `nc3000.nor`) is immutable firmware shared by every emulator that
+//  uses the same dump.  Storing it once in a central pool avoids keeping an
+//  identical copy inside every archive directory.
+//
+//  Per-emulator mutable files (states, writable NOR/NAND flash, DSP firmware)
+//  deliberately stay in the archive's own directory and are NOT managed here.
+//
+
+#import <Foundation/Foundation.h>
+
+@class LWWQXArchive;
+
+/// Firmware slots that may live in the global pool.  Values are also the
+/// config.json keys used inside an archive's `rom_pool_refs` dictionary.
+/// NC1020 uses only LWWQXRomSlotROM (obj_lu.bin).  NC3000 uses all four.
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotROM;     // NC1020 obj_lu.bin / NC3000 nc3000.nor
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotNAND;    // NC3000 nc3000.nand (firmware body)
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotNAND0;   // NC3000 nc3000.nand0 (emulator synth area)
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotDSP;     // NC3000 061.dat (speech DSP firmware)
+
+@interface LWWQXRomPool : NSObject
+
+/// Directory (relative to Documents) that holds the shared ROM files.
++ (NSString *)poolDirectoryName;
+
+/// Absolute path of the pool directory, creating it if necessary.
++ (NSString *)ensurePoolDirectory;
+
+/// SHA-256 of a file, hex encoded.  nil when the file cannot be read.
++ (nullable NSString *)sha256OfFileAtPath:(NSString *)path;
+
+/// SHA-256 of data, hex encoded.
++ (nullable NSString *)sha256OfData:(NSData *)data;
+
+/// Register ROM bytes in the pool and return the pool file NAME (not path).
+/// Used by the import flow, which already holds the picked file in memory.
++ (nullable NSString *)registerRomData:(NSData *)data
+                           originalName:(NSString *)originalName
+                              outCopied:(nullable BOOL *)outCopied
+                                  error:(NSError **)error;
+
+/// Register a ROM file in the pool and return the pool file NAME (not path).
+/// Files are named `<sha256>.<original extension>` so identical dumps collapse
+/// to one entry while different dumps never overwrite each other.  The
+/// extension is preserved because the NC3000 core derives paths by stripping
+/// the trailing ".nor".
+/// `outCopied`: YES if a new pool file was written, NO if an identical one
+/// already existed (caller may then delete the now-redundant private copy).
++ (nullable NSString *)registerRomAtPath:(NSString *)sourcePath
+                              originalName:(NSString *)originalName
+                                   outCopied:(nullable BOOL *)outCopied
+                                       error:(NSError **)error;
+
+/// Migrate every archive still pointing at a private ROM into the pool.
+/// Updates each archive's romPoolName in place.  The original private ROM
+/// file is removed only after a successful copy.  Returns YES if any archive
+/// was changed so the caller can persist config.json.
++ (BOOL)migrateArchivesToPool:(NSArray<LWWQXArchive *> *)archives error:(NSError **)error;
+
+/// Snapshot of the pool for the management UI.  Returns an array of dicts,
+/// one per pool file, sorted by name:
+///   @"name"        -> pool file name
+///   @"kind"        -> human-readable firmware type (NC1020 ROM / NC3000 NAND / ...)
+///   @"size"        -> NSNumber, file size in bytes
+///   @"refCount"    -> NSNumber, number of archives referencing this file
+///   @"referenced"  -> NSNumber BOOL (refCount > 0)
+///   @"archiveNames"-> names of the archives that reference the file
+/// Unreadable/removed files are skipped.  Never fails.
++ (NSArray<NSDictionary *> *)poolEntries;
+
+/// Delete a pool file ONLY if no archive references it.  The reference check
+/// is repeated at delete time so a file that became referenced after the UI
+/// snapshot is not removed.  Returns NO (with an error) when still referenced.
++ (BOOL)removeUnreferencedRomNamed:(NSString *)name error:(NSError **)error;
+
+@end

@@ -7,6 +7,7 @@
 //
 
 #import "LWWQXArchiveManager.h"
+#import "LWWQXRomPool.h"
 #import "LWFileTools.h"
 
 @interface LWWQXArchiveManager ()
@@ -31,6 +32,11 @@ static dispatch_once_t _wqx_once_token;
     if (self = [super init]) {
         self.archives = [[NSMutableDictionary alloc] init];
         [self load];
+        // One-time, content-addressed migration: legacy archives carry a
+        // private ROM copy; dedupe them into the shared pool and persist.
+        if ([LWWQXRomPool migrateArchivesToPool:self.archives.allValues error:nil]) {
+            [self save];
+        }
         [self migrateLegacyPreferencesIfNeeded];
     }
     return self;
@@ -84,30 +90,44 @@ static dispatch_once_t _wqx_once_token;
 
     LWWQXArchive *newArchive = [[LWWQXArchive alloc] initWithName:name directory:@"nc1020"];
 
-    NSString *srcRomPath;
     NSString *srcNorFlashPath;
     NSString *srcStatesPath;
     NSString *romDirectoryPath = [LWFileTools documentDirectoryPath];
 
     if (archive != Nil) {
-        srcRomPath = [documentPath stringByAppendingPathComponent:archive.romPath];
+        // Firmware is immutable: share the pool entries (all slots, including
+        // NC3000's NAND/nand0/DSP) instead of writing private copies.  Legacy
+        // sources are migrated on load, so a source here is normally pooled.
+        newArchive.romPoolRefs = [archive.romPoolRefs mutableCopy];
+        newArchive.machine = archive.machine;
+        newArchive.romName = archive.romName;
+        newArchive.flsName = archive.flsName;
+        newArchive.norFlashName = archive.norFlashName;
+        newArchive.statesName = archive.statesName;
+        newArchive.nandName = archive.nandName;
+        newArchive.nand0Name = archive.nand0Name;
+        newArchive.dspFirmwareName = archive.dspFirmwareName;
         srcNorFlashPath = [documentPath stringByAppendingPathComponent:archive.norFlashPath];
         srcStatesPath = [documentPath stringByAppendingPathComponent:archive.statesPath];
     } else {
-        srcRomPath = [romDirectoryPath stringByAppendingPathComponent:@"obj_lu.bin"];
         srcNorFlashPath = [romDirectoryPath stringByAppendingPathComponent:@"nc1020.fls"];
         srcStatesPath = [romDirectoryPath stringByAppendingPathComponent:@"nc1020.sts"];
+        // No source archive: register the bundled ROM into the pool once.
+        NSString *bundledRom = [romDirectoryPath stringByAppendingPathComponent:@"obj_lu.bin"];
+        NSError *poolError = nil;
+        newArchive.romPoolName = [LWWQXRomPool registerRomAtPath:bundledRom
+                                                     originalName:newArchive.romName
+                                                        outCopied:NULL
+                                                            error:&poolError];
+        if (!newArchive.romPoolName) {
+            NSLog(@"lw0717: copy-from-default ROM pool registration failed: %@", poolError);
+        }
     }
 
     NSError *error = nil;
-    // Each destination is checked independently — checking romPath for all four
-    // (the old bug) meant fls/nor/states were never copied.
-    NSString *romPath = [documentPath stringByAppendingPathComponent:newArchive.romPath];
-    if (![LWFileTools fileExistsAtPath:romPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcRomPath toPath:romPath error:&error];
-        if (error) NSLog(@"lw0717: copy rom failed: %@", error), error = nil;
-    }
-
+    // Firmware is shared via newArchive.romPoolRefs (path getters resolve into
+    // the pool), so there is deliberately no per-archive firmware copy here.
+    // Only the writable/state files below are copied.
     NSString *flsPath = [documentPath stringByAppendingPathComponent:newArchive.flsPath];
     if (![LWFileTools fileExistsAtPath:flsPath isDirectory:&isDir]) {
         [LWFileTools copyItemAtPath:srcNorFlashPath toPath:flsPath error:&error];

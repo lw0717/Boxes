@@ -7,6 +7,7 @@
 //
 
 #import "LWWQXArchive.h"
+#import "LWWQXRomPool.h"
 #import "LWFileTools.h"
 
 @interface LWWQXArchive ()
@@ -25,6 +26,7 @@
         self.nandName = @"nc3000.nand";
         self.nand0Name = @"nc3000.nand0";
         self.dspFirmwareName = @"061.dat";
+        self.romPoolRefs = [NSMutableDictionary dictionary];
     }
     return self;
 }
@@ -47,6 +49,22 @@
         NSString *romName = dict[@"obj_rom"];
         if (romName) {
             self.romName = romName;
+        }
+        // New multi-slot pool references (NC3000 has four firmware slots).
+        NSDictionary *refs = dict[@"rom_pool_refs"];
+        if ([refs isKindOfClass:[NSDictionary class]]) {
+            for (NSString *slot in refs) {
+                NSString *poolName = refs[slot];
+                if ([poolName isKindOfClass:[NSString class]] && poolName.length) {
+                    self.romPoolRefs[slot] = poolName;
+                }
+            }
+        }
+        // Legacy single ROM reference, read last so it wins for the ROM slot
+        // on configs written by the earlier version.
+        NSString *romPoolName = dict[@"rom_pool"];
+        if ([romPoolName isKindOfClass:[NSString class]] && romPoolName.length) {
+            self.romPoolName = romPoolName;
         }
         NSString *flsName = dict[@"obj_fls"];
         if (flsName) {
@@ -108,12 +126,49 @@
         self.nandName = @"nc3000.nand";
         self.nand0Name = @"nc3000.nand0";
         self.dspFirmwareName = @"061.dat";
+        self.romPoolRefs = [NSMutableDictionary dictionary];
     }
     return self;
 }
 
+#pragma mark - ROM pool slot access
+- (nullable NSString *)poolNameForSlot:(NSString *)slot {
+    if (!slot.length) return nil;
+    NSString *name = self.romPoolRefs[slot];
+    return name.length ? name : nil;
+}
+
+- (void)setPoolName:(nullable NSString *)name forSlot:(NSString *)slot {
+    if (!slot.length) return;
+    if (!self.romPoolRefs) self.romPoolRefs = [NSMutableDictionary dictionary];
+    if (name.length) {
+        self.romPoolRefs[slot] = name;
+    } else {
+        [self.romPoolRefs removeObjectForKey:slot];
+    }
+}
+
+- (nullable NSString *)romPoolName {
+    return [self poolNameForSlot:LWWQXRomSlotROM];
+}
+
+- (void)setRomPoolName:(NSString *)romPoolName {
+    [self setPoolName:romPoolName forSlot:LWWQXRomSlotROM];
+}
+
+/// Resolve a firmware file: a pool reference maps to <Documents>/rom_pool/<name>,
+/// otherwise fall back to the archive's private <directory>/<name>.
+- (NSString *)pooledPathForSlot:(NSString *)slot privateName:(NSString *)privateName {
+    NSString *poolName = [self poolNameForSlot:slot];
+    if (poolName.length) {
+        return [[LWWQXRomPool poolDirectoryName] stringByAppendingPathComponent:poolName];
+    }
+    if (!privateName.length) return nil;
+    return [self.directory stringByAppendingPathComponent:privateName];
+}
+
 - (NSString *)romPath {
-    return [self.directory stringByAppendingPathComponent:self.romName];
+    return [self pooledPathForSlot:LWWQXRomSlotROM privateName:self.romName];
 }
 
 - (NSString *)flsPath {
@@ -157,24 +212,15 @@
 }
 
 - (NSString *)nandPath {
-    if (!self.nandName.length) {
-        return nil;
-    }
-    return [self.directory stringByAppendingPathComponent:self.nandName];
+    return [self pooledPathForSlot:LWWQXRomSlotNAND privateName:self.nandName];
 }
 
 - (NSString *)nand0Path {
-    if (!self.nand0Name.length) {
-        return nil;
-    }
-    return [self.directory stringByAppendingPathComponent:self.nand0Name];
+    return [self pooledPathForSlot:LWWQXRomSlotNAND0 privateName:self.nand0Name];
 }
 
 - (NSString *)dspFirmwarePath {
-    if (!self.dspFirmwareName.length) {
-        return nil;
-    }
-    return [self.directory stringByAppendingPathComponent:self.dspFirmwareName];
+    return [self pooledPathForSlot:LWWQXRomSlotDSP privateName:self.dspFirmwareName];
 }
 
 - (NSDictionary *)toDictionary {
@@ -182,6 +228,15 @@
     [dict setValue:self.name ?: @"new" forKey:@"name"];
     [dict setValue:self.directory ?: @"new" forKey:@"directory"];
     [dict setValue:self.romName ?: @"obj_lu.bin" forKey:@"obj_rom"];
+    // Persist pool references only when present so old configs stay unchanged
+    // until their firmware is actually migrated.  Keep the single `rom_pool`
+    // key for backward compatibility and add the full multi-slot dictionary.
+    if (self.romPoolName.length) {
+        [dict setValue:self.romPoolName forKey:@"rom_pool"];
+    }
+    if (self.romPoolRefs.count) {
+        [dict setValue:[self.romPoolRefs copy] forKey:@"rom_pool_refs"];
+    }
     [dict setValue:self.flsName ?: @"obj_nc1020.fls" forKey:@"obj_fls"];
     [dict setValue:self.norFlashName ?: @"archive_nc1020.fls" forKey:@"archive_fls"];
     [dict setValue:self.statesName ?: @"archive_nc1020.sts" forKey:@"archive_sts"];

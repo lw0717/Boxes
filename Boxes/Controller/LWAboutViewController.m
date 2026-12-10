@@ -9,6 +9,8 @@
 #import "LWAboutViewController.h"
 #import "LWAutolayout.h"
 #import "LWThemeManager.h"
+#import "LWWQXRomPool.h"
+#import "LWWQXRomPoolViewController.h"
 
 @interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource>
 
@@ -59,12 +61,14 @@
 }
 
 - (void)setupData {
-    self.headerTitles = @[@"外观", @"关于", @"", @"", @""];
+    self.headerTitles = @[@"外观", @"存储", @"关于", @"", @"", @""];
     self.titles = @[
         @[
             [LWThemeManager titleForMode:LWThemeModeSystem],
             [LWThemeManager titleForMode:LWThemeModeLight],
             [LWThemeManager titleForMode:LWThemeModeDark],
+        ], @[
+            @"ROM 池",
         ], @[
             @"项目简介",
             @"隐私策略",
@@ -126,6 +130,19 @@
         return cell;
     }
 
+    if ([title isEqualToString:@"ROM 池"]) {
+        NSArray *entries = [LWWQXRomPool poolEntries];
+        NSUInteger unused = 0;
+        for (NSDictionary *entry in entries) {
+            if (![entry[@"referenced"] boolValue]) unused++;
+        }
+        cell.detailTextLabel.text = unused > 0
+            ? [NSString stringWithFormat:@"%lu 个未使用", (unsigned long)unused]
+            : (entries.count ? @"无未使用文件" : @"空");
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+
     NSString *value = self.values[title];
     if (value) {
         cell.detailTextLabel.text = value;
@@ -143,8 +160,14 @@
     }
 
     NSString *title = self.titles[indexPath.section][indexPath.row];
+    if ([title isEqualToString:@"ROM 池"]) {
+        LWWQXRomPoolViewController *poolVC = [[LWWQXRomPoolViewController alloc] init];
+        [self.navigationController pushViewController:poolVC animated:YES];
+        return;
+    }
+
     NSString *value = self.values[title];
-    if (indexPath.section == 3) {
+    if (indexPath.section == 4) {
         // 联系我们：邮箱走 mailto，而不是当成普通文本。
         NSURL *mailURL = [NSURL URLWithString:[@"mailto:" stringByAppendingString:value ?: @""]];
         if (mailURL) {
@@ -154,7 +177,7 @@
     }
 
     // 保留原有行为：只有前两个“关于”分组里的条目是可点击打开的链接。
-    if (indexPath.section == 1 || indexPath.section == 2) {
+    if (indexPath.section == 2 || indexPath.section == 3) {
         if (value) {
             [UIApplication.sharedApplication openURL:[NSURL URLWithString:value]
                                              options:@{}
