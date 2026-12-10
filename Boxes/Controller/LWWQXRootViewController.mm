@@ -13,6 +13,7 @@
 #import "LWWQXGMUDScreenView.h"
 #import "LWKeyItem.h"
 #import "LWAudioOutput.h"
+#import "LWWQXArchiveManager.h"
 #import "MBProgressHUD+LW.h"
 #import "UIColor+LW.h"
 #import "LWAutolayout.h"
@@ -163,8 +164,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [self applyCustomKeyStateTitles];
 
     if (self.backend.hasAudio && !self.audioOutput) {
-        self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
-        [self.audioOutput setMuted:[LWAudioOutput isMuted]];
+        self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend muted:self.archive.muted];
         [self.audioOutput start];
     }
 
@@ -375,10 +375,36 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 }
 
 - (void)applyCustomKeyStateTitles {
-    [self setButtonTitle:([LWAudioOutput isMuted] ? @"取消静音" : @"静音")
+    [self setButtonTitle:(self.archive.muted ? @"取消静音" : @"静音")
             forCustomKey:kWQXCustomKeyCodeMute];
-    [self setButtonTitle:([LWWQXMachineBackend isSpeedUp] ? @"加速中" : @"加速")
+    [self setButtonTitle:(self.archive.speedUp ? @"加速中" : @"加速")
             forCustomKey:kWQXCustomKeyCodeSeppdup];
+}
+
+/// Persist a per-archive toggle.  Returns NO and leaves both the model and the
+/// runtime unchanged if the config file could not be written.
+- (BOOL)setSpeedUpAndPersist:(BOOL)speedUp {
+    BOOL previous = self.archive.speedUp;
+    self.archive.speedUp = speedUp;
+    if (![[LWWQXArchiveManager sharedInstance] save]) {
+        self.archive.speedUp = previous;
+        [MBProgressHUD lw_showMessageThenHide:@"设置保存失败" toView:self.safeView];
+        return NO;
+    }
+    [self.backend setSpeedUp:speedUp];
+    return YES;
+}
+
+- (BOOL)setMutedAndPersist:(BOOL)muted {
+    BOOL previous = self.archive.muted;
+    self.archive.muted = muted;
+    if (![[LWWQXArchiveManager sharedInstance] save]) {
+        self.archive.muted = previous;
+        [MBProgressHUD lw_showMessageThenHide:@"设置保存失败" toView:self.safeView];
+        return NO;
+    }
+    [self.audioOutput setMuted:muted];
+    return YES;
 }
 
 #pragma mark - LWKeyboardViewDelegate
@@ -434,22 +460,24 @@ static const unsigned long long kNoThreadExited = ~0ULL;
                 [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.safeView];
                 break;
             case kWQXCustomKeyCodeSeppdup:
-                [self.backend setSpeedUp:YES];
-                [self applyCustomKeyStateTitles];
-                [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.safeView];
+                if ([self setSpeedUpAndPersist:YES]) {
+                    [self applyCustomKeyStateTitles];
+                    [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.safeView];
+                }
                 break;
             case kWQXCustomKeyCodeSpeedReset:
-                [self.backend setSpeedUp:NO];
-                [self applyCustomKeyStateTitles];
-                [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.safeView];
+                if ([self setSpeedUpAndPersist:NO]) {
+                    [self applyCustomKeyStateTitles];
+                    [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.safeView];
+                }
                 break;
             case kWQXCustomKeyCodeMute: {
-                BOOL muted = ![LWAudioOutput isMuted];
-                [LWAudioOutput setMuted:muted];
-                [self.audioOutput setMuted:muted];
-                [self applyCustomKeyStateTitles];
-                [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
-                                               toView:self.safeView];
+                BOOL muted = !self.archive.muted;
+                if ([self setMutedAndPersist:muted]) {
+                    [self applyCustomKeyStateTitles];
+                    [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
+                                                   toView:self.safeView];
+                }
                 break;
             }
             default:

@@ -5,6 +5,7 @@
 
 #import "LWRealMachineDisplayViewController.h"
 #import "LWWQXArchive.h"
+#import "LWWQXArchiveManager.h"
 #import "LWWQXMachineBackend.h"
 #import "LWWQXLCDView.h"
 #import "LWAudioOutput.h"
@@ -230,10 +231,36 @@ static UIColor *LWRealKeyHighlightColor(void) {
 }
 
 - (void)applyToolbarStateTitles {
-    [self.toolbarButtons[@(kWQXCustomKeyCodeMute)] setTitle:([LWAudioOutput isMuted] ? @"取消静音" : @"静音")
+    [self.toolbarButtons[@(kWQXCustomKeyCodeMute)] setTitle:(self.archive.muted ? @"取消静音" : @"静音")
                                                    forState:UIControlStateNormal];
-    [self.toolbarButtons[@(kWQXCustomKeyCodeSeppdup)] setTitle:([LWWQXMachineBackend isSpeedUp] ? @"加速中" : @"加速")
+    [self.toolbarButtons[@(kWQXCustomKeyCodeSeppdup)] setTitle:(self.archive.speedUp ? @"加速中" : @"加速")
                                                       forState:UIControlStateNormal];
+}
+
+/// Persist a per-archive toggle.  Returns NO and leaves both the model and the
+/// runtime unchanged if the config file could not be written.
+- (BOOL)setSpeedUpAndPersist:(BOOL)speedUp {
+    BOOL previous = self.archive.speedUp;
+    self.archive.speedUp = speedUp;
+    if (![[LWWQXArchiveManager sharedInstance] save]) {
+        self.archive.speedUp = previous;
+        [MBProgressHUD lw_showMessageThenHide:@"设置保存失败" toView:self.view];
+        return NO;
+    }
+    [self.backend setSpeedUp:speedUp];
+    return YES;
+}
+
+- (BOOL)setMutedAndPersist:(BOOL)muted {
+    BOOL previous = self.archive.muted;
+    self.archive.muted = muted;
+    if (![[LWWQXArchiveManager sharedInstance] save]) {
+        self.archive.muted = previous;
+        [MBProgressHUD lw_showMessageThenHide:@"设置保存失败" toView:self.view];
+        return NO;
+    }
+    [self.audioOutput setMuted:muted];
+    return YES;
 }
 
 - (void)requestLoadState {
@@ -263,22 +290,24 @@ static UIColor *LWRealKeyHighlightColor(void) {
             [self requestLoadState];
             break;
         case kWQXCustomKeyCodeSeppdup:
-            [self.backend setSpeedUp:YES];
-            [self applyToolbarStateTitles];
-            [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.view];
+            if ([self setSpeedUpAndPersist:YES]) {
+                [self applyToolbarStateTitles];
+                [MBProgressHUD lw_showMessageThenHide:@"已加速" toView:self.view];
+            }
             break;
         case kWQXCustomKeyCodeSpeedReset:
-            [self.backend setSpeedUp:NO];
-            [self applyToolbarStateTitles];
-            [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.view];
+            if ([self setSpeedUpAndPersist:NO]) {
+                [self applyToolbarStateTitles];
+                [MBProgressHUD lw_showMessageThenHide:@"已恢复原速" toView:self.view];
+            }
             break;
         case kWQXCustomKeyCodeMute: {
-            BOOL muted = ![LWAudioOutput isMuted];
-            [LWAudioOutput setMuted:muted];
-            [self.audioOutput setMuted:muted];
-            [self applyToolbarStateTitles];
-            [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
-                                           toView:self.view];
+            BOOL muted = !self.archive.muted;
+            if ([self setMutedAndPersist:muted]) {
+                [self applyToolbarStateTitles];
+                [MBProgressHUD lw_showMessageThenHide:(muted ? @"已静音" : @"声音已开启")
+                                               toView:self.view];
+            }
             break;
         }
         default:
@@ -366,8 +395,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
     // NC3000 with a loaded DSP firmware produces audio; drive it just like the
     // main simulator does.
     if (self.backend.hasAudio && !self.audioOutput) {
-        self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend];
-        [self.audioOutput setMuted:[LWAudioOutput isMuted]];
+        self.audioOutput = [[LWAudioOutput alloc] initWithBackend:self.backend muted:self.archive.muted];
         [self.audioOutput start];
     }
 

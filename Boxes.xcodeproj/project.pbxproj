@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		017D5D1A3A17907AF7D832B3 /* LWLegacySettingsMigrationTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 740DA77BD400AA330C958F54 /* LWLegacySettingsMigrationTests.m */; };
 		02C9F346A7D2814DF78C5091 /* spce061a.c in Sources */ = {isa = PBXBuildFile; fileRef = C5B453F035B56BEAF3C5C38E /* spce061a.c */; };
 		02CA742B2498F061C9F5F638 /* LWGMUDNC3000KeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = 4C5E6DF9C24CD39C8C9036A6 /* LWGMUDNC3000KeyboardView.m */; };
 		02D4A625DAFB7B0A5B836ADE /* MBProgressHUD+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 027B76CEC44CF619D9E8EE14 /* MBProgressHUD+LW.m */; };
@@ -189,6 +190,7 @@
 		6F564FA22666377261889039 /* irda_link.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = irda_link.cpp; sourceTree = "<group>"; };
 		717ECBA50770932C85CA476B /* UIImage+LW.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIImage+LW.h"; sourceTree = "<group>"; };
 		71CE2E9389D8FDECC4423407 /* LWAudioOutput.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWAudioOutput.mm; sourceTree = "<group>"; };
+		740DA77BD400AA330C958F54 /* LWLegacySettingsMigrationTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWLegacySettingsMigrationTests.m; sourceTree = "<group>"; };
 		777E4DE89B7F3D64551533E7 /* LWAudioOutput.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWAudioOutput.h; sourceTree = "<group>"; };
 		793EAE135720F735C845BF5A /* unsp_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = unsp_jit.h; sourceTree = "<group>"; };
 		7A55DA4B868EF2516E1F0A0B /* keytab.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = keytab.h; sourceTree = "<group>"; };
@@ -376,6 +378,7 @@
 			children = (
 				5197BFE63CE61DDDB36B3257 /* .gitkeep */,
 				B92C5F13BE5802086BBC4AD2 /* LWKeyCodeTests.m */,
+				740DA77BD400AA330C958F54 /* LWLegacySettingsMigrationTests.m */,
 				C57486F6BE6417A8B1F83ED7 /* LWSettingsPersistenceTests.m */,
 				EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */,
 				7EBA3FB4FC4661F3D8DFF19A /* LWWQXLCDDirtyTests.m */,
@@ -815,6 +818,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				13AE6160FFD7897E5C5B4A99 /* LWKeyCodeTests.m in Sources */,
+				017D5D1A3A17907AF7D832B3 /* LWLegacySettingsMigrationTests.m in Sources */,
 				9B6163D68E411596B8CC300C /* LWSettingsPersistenceTests.m in Sources */,
 				D3ED999690BEA214F37928DB /* LWWQXArchiveTests.m in Sources */,
 				097F9AEDFE6214843F5E701D /* LWWQXLCDDirtyTests.m in Sources */,

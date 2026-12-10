@@ -41,13 +41,10 @@
 /// Speed control shared by both cores.  When enabled NC1020 uses its built-in
 /// 20x timer speed-up and NC3000 runs at 4x via the bridge.  Thread-safe: the
 /// UI sets it on the main thread while the simulation thread reads it.
+/// Initial value comes from the archive; persistence is the caller's job
+/// (see LWWQXArchive.speedUp), so this stays a pure runtime toggle.
 - (void)setSpeedUp:(BOOL)speedUp;
 - (BOOL)isSpeedUp;
-
-/// Shared speed state, persisted so it survives display-mode switches and
-/// relaunches just like the mute setting.
-+ (BOOL)isSpeedUp;
-+ (void)setSpeedUp:(BOOL)speedUp;
 
 // Copies the LCD into `buffer` (capacity >= LWWQX_LCD_MAX_BYTES bytes) and
 // reports, via `outGreyMode`, whether the data is 4-grey 2bpp (YES) or 1bpp

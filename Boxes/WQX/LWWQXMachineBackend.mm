@@ -15,7 +15,6 @@
 #include <string.h>
 #include <atomic>
 
-static NSString * const LWSpeedUpDefaultsKey = @"LWSpeedUp";
 // 1bpp LCD payload: 160 rows x 80/8 bytes (NC1020 / NC3000 normal mode).
 static const size_t kWQXLCD1bppBytes = 1600;
 
@@ -55,14 +54,6 @@ static const size_t kWQXLCD1bppBytes = 1600;
 
 @implementation LWWQXMachineBackend
 
-+ (BOOL)isSpeedUp {
-    return [NSUserDefaults.standardUserDefaults boolForKey:LWSpeedUpDefaultsKey];
-}
-
-+ (void)setSpeedUp:(BOOL)speedUp {
-    [NSUserDefaults.standardUserDefaults setBool:speedUp forKey:LWSpeedUpDefaultsKey];
-}
-
 + (instancetype)machineWithArchive:(LWWQXArchive *)archive {
     // The only `machine` branch in the whole app.
     if (archive.machine == 1) {
@@ -76,7 +67,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
         self.archive = archive;
         _lock = [[NSRecursiveLock alloc] init];
         _lock.name = @"LWWQXMachineBackend.coreLock";
-        _speedUp.store([[self class] isSpeedUp]);
+        _speedUp.store(archive.speedUp ? true : false);
         memset(_lcdSnapshot, 0, sizeof(_lcdSnapshot));
         _lcdSnapshotValid = NO;
         _lcdSnapshotGrey = NO;
@@ -97,7 +88,6 @@ static const size_t kWQXLCD1bppBytes = 1600;
 
 - (void)setSpeedUp:(BOOL)speedUp {
     _speedUp.store(speedUp ? true : false);
-    [[self class] setSpeedUp:speedUp];
 }
 
 - (BOOL)isSpeedUp {

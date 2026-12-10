@@ -31,8 +31,42 @@ static dispatch_once_t _wqx_once_token;
     if (self = [super init]) {
         self.archives = [[NSMutableDictionary alloc] init];
         [self load];
+        [self migrateLegacyPreferencesIfNeeded];
     }
     return self;
+}
+
+- (BOOL)migrateLegacyPreferencesIfNeeded {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id legacySpeed = [defaults objectForKey:@"LWSpeedUp"];
+    id legacyMute = [defaults objectForKey:@"LWAudioMuted"];
+    if (!legacySpeed && !legacyMute) {
+        return NO;
+    }
+    // No archives loaded yet (config.json missing/corrupt, or first launch).
+    // Keep the legacy keys so a later launch with real archives can migrate;
+    // writing an empty archive set back would destroy the user's data.
+    if (self.archives.count == 0) {
+        return NO;
+    }
+
+    BOOL speed = legacySpeed ? [defaults boolForKey:@"LWSpeedUp"] : NO;
+    BOOL mute = legacyMute ? [defaults boolForKey:@"LWAudioMuted"] : NO;
+    BOOL changed = NO;
+    for (LWWQXArchive *archive in self.archives.allValues) {
+        // Don't clobber a per-archive value the user already configured.
+        if (legacySpeed && !archive.speedUp) { archive.speedUp = speed; changed = YES; }
+        if (legacyMute && !archive.muted) { archive.muted = mute; changed = YES; }
+    }
+    if (changed && ![self save]) {
+        NSLog(@"lw0717: legacy settings migration failed to save; keeping keys for retry");
+        return NO;
+    }
+
+    // Applied (or nothing to apply) with archives present — clear the keys.
+    if (legacySpeed) [defaults removeObjectForKey:@"LWSpeedUp"];
+    if (legacyMute) [defaults removeObjectForKey:@"LWAudioMuted"];
+    return changed;
 }
 
 - (LWWQXArchive *)archiveWithName:(NSString *)name {

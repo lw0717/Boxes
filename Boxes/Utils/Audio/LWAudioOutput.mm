@@ -12,7 +12,6 @@
 // Preallocated render scratch capacity.  The audio render block runs on a
 // realtime thread and must never allocate, so we size it once in -start.
 static const size_t kRenderScratchCapacity = 4096;
-static NSString * const LWAudioMutedDefaultsKey = @"LWAudioMuted";
 
 @interface LWAudioOutput () {
     AVAudioEngine *_engine;
@@ -26,19 +25,11 @@ static NSString * const LWAudioMutedDefaultsKey = @"LWAudioMuted";
 
 @implementation LWAudioOutput
 
-+ (BOOL)isMuted {
-    return [NSUserDefaults.standardUserDefaults boolForKey:LWAudioMutedDefaultsKey];
-}
-
-+ (void)setMuted:(BOOL)muted {
-    [NSUserDefaults.standardUserDefaults setBool:muted forKey:LWAudioMutedDefaultsKey];
-}
-
-- (instancetype)initWithBackend:(LWWQXMachineBackend *)backend {
+- (instancetype)initWithBackend:(LWWQXMachineBackend *)backend muted:(BOOL)muted {
     if (self = [super init]) {
         _backend = backend;
         _running.store(false);
-        _muted.store([[self class] isMuted]);
+        _muted.store(muted ? true : false);
     }
     return self;
 }
@@ -127,7 +118,6 @@ static NSString * const LWAudioMutedDefaultsKey = @"LWAudioMuted";
 
 - (void)setMuted:(BOOL)muted {
     _muted.store(muted ? true : false);
-    [[self class] setMuted:muted];
 }
 
 - (void)stop {

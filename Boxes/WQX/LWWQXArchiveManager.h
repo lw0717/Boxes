@@ -29,4 +29,12 @@
 
 - (BOOL)save;
 
+/// One-time migration from the old global NSUserDefaults preferences
+/// (LWSpeedUp / LWAudioMuted) into every existing archive.  Applied on load.
+/// Keys are kept if no archives are loaded yet (retry on a later launch) or
+/// if saving fails; cleared once applied.  Never overwrites a per-archive
+/// value the user already set.  Safe to call multiple times. Returns YES if
+/// the archives were modified.
+- (BOOL)migrateLegacyPreferencesIfNeeded;
+
 @end

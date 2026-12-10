@@ -30,6 +30,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// YES = open the real-machine photo view instead of the virtual keyboard.
 @property (nonatomic, assign) BOOL realMachineDisplay;
 
+/// Per-archive emulator preferences, persisted in config.json.
+@property (nonatomic, assign) BOOL speedUp;
+@property (nonatomic, assign) BOOL muted;
+
 /// NC3000 only: NAND dumps and optional speech DSP firmware.
 @property (nonatomic, copy) NSString *nandName;
 @property (nonatomic, copy) NSString *nand0Name;

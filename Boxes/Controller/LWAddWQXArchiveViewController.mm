@@ -33,6 +33,8 @@
 @property (nonatomic, assign) NSInteger selectedFileSlot;
 @property (nonatomic, strong) UISegmentedControl *machineControl;
 @property (nonatomic, strong) UISwitch *realMachineSwitch;
+@property (nonatomic, strong) UISwitch *speedUpSwitch;
+@property (nonatomic, strong) UISwitch *mutedSwitch;
 
 @end
 
@@ -170,7 +172,7 @@
 }
 
 - (NSInteger)tableView:(nonnull UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 3;
+    if (section == 0) return 5;
     if (section == 1) return self.archive.machine == 1 ? 4 : 2;
     return 0;
 }
@@ -203,7 +205,7 @@
             // 已有模拟器的机型绑定其 ROM 文件，编辑时不允许修改。
             self.machineControl.enabled = (self.originalName.length == 0);
             cell.accessoryView = self.machineControl;
-        } else {
+        } else if (indexPath.row == 2) {
             cell.textLabel.text = @"真机显示";
             if (self.realMachineSwitch == nil) {
                 self.realMachineSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
@@ -211,6 +213,22 @@
             }
             self.realMachineSwitch.on = self.archive.realMachineDisplay;
             cell.accessoryView = self.realMachineSwitch;
+        } else if (indexPath.row == 3) {
+            cell.textLabel.text = @"默认加速";
+            if (self.speedUpSwitch == nil) {
+                self.speedUpSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+                [self.speedUpSwitch addTarget:self action:@selector(speedUpChanged:) forControlEvents:UIControlEventValueChanged];
+            }
+            self.speedUpSwitch.on = self.archive.speedUp;
+            cell.accessoryView = self.speedUpSwitch;
+        } else {
+            cell.textLabel.text = @"静音";
+            if (self.mutedSwitch == nil) {
+                self.mutedSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+                [self.mutedSwitch addTarget:self action:@selector(mutedChanged:) forControlEvents:UIControlEventValueChanged];
+            }
+            self.mutedSwitch.on = self.archive.muted;
+            cell.accessoryView = self.mutedSwitch;
         }
     } else if (indexPath.section == 1) {
         if (indexPath.row == 0) {
@@ -239,6 +257,14 @@
             [self.textField resignFirstResponder];
             [self.realMachineSwitch setOn:!self.realMachineSwitch.isOn animated:YES];
             [self realMachineDisplayChanged:self.realMachineSwitch];
+        } else if (indexPath.row == 3) {
+            [self.textField resignFirstResponder];
+            [self.speedUpSwitch setOn:!self.speedUpSwitch.isOn animated:YES];
+            [self speedUpChanged:self.speedUpSwitch];
+        } else if (indexPath.row == 4) {
+            [self.textField resignFirstResponder];
+            [self.mutedSwitch setOn:!self.mutedSwitch.isOn animated:YES];
+            [self mutedChanged:self.mutedSwitch];
         }
     } else if (indexPath.section == 1) {
         [self.textField resignFirstResponder];
@@ -253,6 +279,14 @@
 
 - (void)realMachineDisplayChanged:(UISwitch *)sender {
     self.archive.realMachineDisplay = sender.isOn;
+}
+
+- (void)speedUpChanged:(UISwitch *)sender {
+    self.archive.speedUp = sender.isOn;
+}
+
+- (void)mutedChanged:(UISwitch *)sender {
+    self.archive.muted = sender.isOn;
 }
 
 - (void)machineChanged:(UISegmentedControl *)sender {

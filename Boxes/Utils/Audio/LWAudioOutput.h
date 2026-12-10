@@ -15,16 +15,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// about the concrete emulator cores — it only pulls samples from the backend.
 @interface LWAudioOutput : NSObject
 
-- (instancetype)initWithBackend:(LWWQXMachineBackend *)backend;
+- (instancetype)initWithBackend:(LWWQXMachineBackend *)backend muted:(BOOL)muted;
 - (void)start;
 - (void)stop;
 
-/// Mute is checked on the audio render thread and can be toggled from the UI.
+/// Mute is checked on the audio render thread.  Initial value is supplied at
+/// init from the archive; persistence is the caller's job (LWWQXArchive.muted).
 - (void)setMuted:(BOOL)muted;
-
-/// Shared mute state so it survives switching display modes / relaunching.
-+ (BOOL)isMuted;
-+ (void)setMuted:(BOOL)muted;
 
 @end
 

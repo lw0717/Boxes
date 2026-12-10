@@ -79,6 +79,14 @@
         if (realDisplay) {
             self.realMachineDisplay = realDisplay.boolValue;
         }
+        NSNumber *speed = dict[@"speed_up"];
+        if (speed) {
+            self.speedUp = speed.boolValue;
+        }
+        NSNumber *muted = dict[@"muted"];
+        if (muted) {
+            self.muted = muted.boolValue;
+        }
     }
     return self;
 }
@@ -149,6 +157,8 @@
     [dict setValue:self.nand0Name ?: @"" forKey:@"nand0"];
     [dict setValue:self.dspFirmwareName ?: @"" forKey:@"dsp"];
     [dict setValue:@(self.realMachineDisplay) forKey:@"real_machine_display"];
+    [dict setValue:@(self.speedUp) forKey:@"speed_up"];
+    [dict setValue:@(self.muted) forKey:@"muted"];
     return [dict copy];
 }
 
