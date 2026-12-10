@@ -61,7 +61,7 @@
 }
 
 - (void)setupData {
-    self.headerTitles = @[@"外观", @"存储", @"关于", @"", @"", @""];
+    self.headerTitles = @[@"外观", @"存储", @"关于"];
     self.titles = @[
         @[
             [LWThemeManager titleForMode:LWThemeModeSystem],
@@ -73,11 +73,8 @@
             @"项目简介",
             @"隐私策略",
             @"演示视频",
-        ], @[
             @"开源地址",
-        ], @[
             @"联系我们",
-        ], @[
             @"版本号",
         ],
     ];
@@ -167,8 +164,8 @@
     }
 
     NSString *value = self.values[title];
-    if (indexPath.section == 4) {
-        // 联系我们：邮箱走 mailto，而不是当成普通文本。
+    if ([title isEqualToString:@"联系我们"]) {
+        // 邮箱走 mailto，而不是当成普通文本。
         NSURL *mailURL = [NSURL URLWithString:[@"mailto:" stringByAppendingString:value ?: @""]];
         if (mailURL) {
             [UIApplication.sharedApplication openURL:mailURL options:@{} completionHandler:nil];
@@ -176,13 +173,12 @@
         return;
     }
 
-    // 保留原有行为：只有前两个“关于”分组里的条目是可点击打开的链接。
-    if (indexPath.section == 2 || indexPath.section == 3) {
-        if (value) {
-            [UIApplication.sharedApplication openURL:[NSURL URLWithString:value]
-                                             options:@{}
-                                   completionHandler:nil];
-        }
+    // 版本号只是展示，不响应点击；其余「关于」条目都是可打开的链接。
+    if ([title isEqualToString:@"版本号"]) return;
+    if (value) {
+        [UIApplication.sharedApplication openURL:[NSURL URLWithString:value]
+                                         options:@{}
+                               completionHandler:nil];
     }
 }
 
