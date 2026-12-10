@@ -747,6 +747,15 @@ void LoadStates(){
 		ResetStates();
 		return;
 	}
+	// Auto-wake on restore: a saved sleep state leaves the firmware halted in
+	// its sleep loop with a blank LCD until a wake key is pressed.  All NC1020
+	// function keys are wake keys, which is why the screen only appeared after
+	// the user touched the keypad.  Resume into a live screen instead.
+	if (slept) {
+		should_wake_up = true;
+		wake_up_pending = false;
+		slept = false;
+	}
 	SwitchVolume();
 }
 
@@ -756,9 +765,19 @@ void SaveStates(){
 		printf("save states failed: %s\n", nc1020_rom.statesPath.c_str());
 		return;
 	}
-	size_t written = fwrite(&nc1020_states, 1, sizeof(nc1020_states), file);
-	if (written != sizeof(nc1020_states)) {
-		printf("save states incomplete: %zu/%zu\n", written, sizeof(nc1020_states));
+	// Persist a "ready to wake" snapshot instead of a sleeping one.  A saved
+	// sleep state halts the firmware on restore until a wake key is pressed
+	// (blank LCD on entry).  Save through a copy so the live machine state is
+	// untouched: pressing power still really powers the device down in memory.
+	nc1020_states_t snapshot = nc1020_states;
+	if (snapshot.slept) {
+		snapshot.slept = false;
+		snapshot.should_wake_up = true;
+		snapshot.pending_wake_up = false;
+	}
+	size_t written = fwrite(&snapshot, 1, sizeof(snapshot), file);
+	if (written != sizeof(snapshot)) {
+		printf("save states incomplete: %zu/%zu\n", written, sizeof(snapshot));
 	}
 	fflush(file);
 	fclose(file);
