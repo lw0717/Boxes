@@ -376,6 +376,36 @@
     [mgr setValue:saved forKey:@"archives"];
 }
 
+- (void)testAvailableEntriesFilterBySlotExtension {
+    NSError *error = nil;
+    NSString *bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SEL-BIN"]
+                                      originalName:@"obj_lu.bin" outCopied:NULL error:&error];
+    NSString *nor = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SEL-NOR"]
+                                      originalName:@"nc3000.nor" outCopied:NULL error:&error];
+    NSString *nand = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SEL-NAND"]
+                                       originalName:@"nc3000.nand" outCopied:NULL error:&error];
+    NSString *nand0 = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SEL-N0"]
+                                        originalName:@"nc3000.nand0" outCopied:NULL error:&error];
+    NSString *dat = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SEL-DAT"]
+                                      originalName:@"061.dat" outCopied:NULL error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[bin, nor, nand, nand0, dat]];
+
+    NSArray *(^namesOf)(NSArray *) = ^NSArray *(NSArray *entries) {
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSDictionary *e in entries) [names addObject:e[@"name"]];
+        return names;
+    };
+    // NC1020 ROM only offers .bin; NC3000 ROM only .nor.
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotROM machine:0]), @[bin]);
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotROM machine:1]), @[nor]);
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotNAND machine:1]), @[nand]);
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotNAND0 machine:1]), @[nand0]);
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotDSP machine:1]), @[dat]);
+    // NC1020 has no NAND/DSP slots at all.
+    XCTAssertEqual([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotNAND machine:0].count, 0);
+    XCTAssertEqualObjects([LWWQXRomPool acceptedExtensionsForSlot:LWWQXRomSlotROM machine:0], @[@"bin"]);
+}
+
 - (void)testOrphanPoolFileKindFallsBackToExtension {
     NSError *error = nil;
     NSString *orphanNand = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"ORPHAN-KIND"]

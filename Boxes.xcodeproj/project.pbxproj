@@ -81,6 +81,7 @@
 		D5D005DD013E353968599D6A /* MBProgressHUD.m in Sources */ = {isa = PBXBuildFile; fileRef = 42E2778ECD685BD29E544942 /* MBProgressHUD.m */; };
 		D6FA868BC838322EEFBAEABE /* LWM9Dev.m in Sources */ = {isa = PBXBuildFile; fileRef = 9C480587F712229C3A2F9E45 /* LWM9Dev.m */; };
 		D8842068FA5749F333EA54C9 /* LWWQXLCDView.mm in Sources */ = {isa = PBXBuildFile; fileRef = B908F374C106A0AC99462EC1 /* LWWQXLCDView.mm */; };
+		D9CDFEBFF4D31A03302F2CB3 /* LWWQXPoolFilePickerViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 6D4DFEF0AC0B6BA44E2A88F9 /* LWWQXPoolFilePickerViewController.m */; };
 		DE8A36A54678D4ECAD0F8366 /* LWWQXRomPool.m in Sources */ = {isa = PBXBuildFile; fileRef = 2E3DC7BFA3AAF1B8ADF94FF9 /* LWWQXRomPool.m */; };
 		E0A564336C375822F61AA62C /* iv_uart.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1DF95BC335E1293613155C40 /* iv_uart.cpp */; };
 		E18D6FD53CF6F89814C657F2 /* cpu_loop.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 205E258F26067ED84C1A5040 /* cpu_loop.cpp */; };
@@ -191,6 +192,7 @@
 		68B96585668D2880717ED36D /* pc1000bus.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = pc1000bus.cpp; sourceTree = "<group>"; };
 		693CB5026B3951B6D9700A5C /* nc1020.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nc1020.cpp; sourceTree = "<group>"; };
 		6A2F08B8BCDE477B529C85FA /* disassembler_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = disassembler_new.cpp; sourceTree = "<group>"; };
+		6D4DFEF0AC0B6BA44E2A88F9 /* LWWQXPoolFilePickerViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXPoolFilePickerViewController.m; sourceTree = "<group>"; };
 		6DC91AED2BCC22E7F6DB54C8 /* LWWQXRomPoolViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXRomPoolViewController.m; sourceTree = "<group>"; };
 		6E12B4A4A24EF8C5394F9A84 /* LWFunctionKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWFunctionKeyboardView.h; sourceTree = "<group>"; };
 		6F564FA22666377261889039 /* irda_link.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = irda_link.cpp; sourceTree = "<group>"; };
@@ -200,6 +202,7 @@
 		777E4DE89B7F3D64551533E7 /* LWAudioOutput.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWAudioOutput.h; sourceTree = "<group>"; };
 		793EAE135720F735C845BF5A /* unsp_jit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = unsp_jit.h; sourceTree = "<group>"; };
 		7A55DA4B868EF2516E1F0A0B /* keytab.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = keytab.h; sourceTree = "<group>"; };
+		7D4CFA5318BDB24284517E55 /* LWWQXPoolFilePickerViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXPoolFilePickerViewController.h; sourceTree = "<group>"; };
 		7DDF2B4AC276108EF9F2EF1F /* cmd.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cmd.cpp; sourceTree = "<group>"; };
 		7EBA3FB4FC4661F3D8DFF19A /* LWWQXLCDDirtyTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXLCDDirtyTests.m; sourceTree = "<group>"; };
 		7FC78248026DF5E816E70A08 /* LWPracticalKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWPracticalKeyboardView.h; sourceTree = "<group>"; };
@@ -613,6 +616,8 @@
 				87B3C2E2EE14D39D95FE889F /* LWRealMachineKeyPositions.h */,
 				368A343644FBA5B549CE2BE0 /* LWWQXArchiveManagerViewController.h */,
 				8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */,
+				7D4CFA5318BDB24284517E55 /* LWWQXPoolFilePickerViewController.h */,
+				6D4DFEF0AC0B6BA44E2A88F9 /* LWWQXPoolFilePickerViewController.m */,
 				E9ADD99D147166DE97C1393B /* LWWQXRomPoolViewController.h */,
 				6DC91AED2BCC22E7F6DB54C8 /* LWWQXRomPoolViewController.m */,
 				AF52A8D6776E5D88FE02AC44 /* LWWQXRootViewController.h */,
@@ -872,6 +877,7 @@
 				5BEA86C183A02A446E1F663D /* LWWQXMachineBackend.mm in Sources */,
 				50B9C4C4CEB1DEAE5D731C7C /* LWWQXNC1020Machine.mm in Sources */,
 				E4A73055C53083CDEBD67637 /* LWWQXNC3000Machine.mm in Sources */,
+				D9CDFEBFF4D31A03302F2CB3 /* LWWQXPoolFilePickerViewController.m in Sources */,
 				DE8A36A54678D4ECAD0F8366 /* LWWQXRomPool.m in Sources */,
 				3E7B2225AB9069AF07A3A100 /* LWWQXRomPoolViewController.m in Sources */,
 				A183DD84BCA0A0C6764AF201 /* LWWQXRootViewController.mm in Sources */,

@@ -37,6 +37,15 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotDSP;     // NC3000 061.dat (speec
 /// SHA-256 of data, hex encoded.
 + (nullable NSString *)sha256OfData:(NSData *)data;
 
+/// File extensions accepted for a given slot on a given machine (0=NC1020,
+/// 1=NC3000).  Empty for slots not used by that machine.  Used to filter the
+/// pool picker so a NAND row only offers .nand files, etc.
++ (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(NSInteger)machine;
+
+/// Pool entries whose extension matches `slot` on `machine`, with the same
+/// dictionary shape as poolEntries (kind/size/refCount/archiveNames...).
++ (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(NSInteger)machine;
+
 /// Register ROM bytes in the pool and return the pool file NAME (not path).
 /// Used by the import flow, which already holds the picked file in memory.
 + (nullable NSString *)registerRomData:(NSData *)data

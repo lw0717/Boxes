@@ -73,6 +73,28 @@ NSString * const LWWQXRomSlotDSP   = @"dsp";
     return @"固件文件（未使用）";
 }
 
++ (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(NSInteger)machine {
+    if ([slot isEqualToString:LWWQXRomSlotROM]) {
+        return machine == 1 ? @[@"nor"] : @[@"bin"];
+    }
+    if (machine != 1) return @[];  // NC1020 has no other poolable firmware slots
+    if ([slot isEqualToString:LWWQXRomSlotNAND]) return @[@"nand"];
+    if ([slot isEqualToString:LWWQXRomSlotNAND0]) return @[@"nand0"];
+    if ([slot isEqualToString:LWWQXRomSlotDSP]) return @[@"dat"];
+    return @[];
+}
+
++ (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(NSInteger)machine {
+    NSArray<NSString *> *exts = [self acceptedExtensionsForSlot:slot machine:machine];
+    if (!exts.count) return @[];
+    NSMutableArray<NSDictionary *> *result = [NSMutableArray array];
+    for (NSDictionary *entry in [self poolEntries]) {
+        NSString *ext = [entry[@"name"] pathExtension].lowercaseString;
+        if ([exts containsObject:ext]) [result addObject:entry];
+    }
+    return [result copy];
+}
+
 + (NSString *)ensurePoolDirectory {
     NSString *base = [LWFileTools documentDirectoryPath];
     NSString *pool = [base stringByAppendingPathComponent:[self poolDirectoryName]];

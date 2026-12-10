@@ -13,10 +13,11 @@
 #import "LWWQXArchive.h"
 #import "LWWQXArchiveManager.h"
 #import "LWWQXRomPool.h"
+#import "LWWQXPoolFilePickerViewController.h"
 
 #define AddCellReuseIdentifier @"AddCellReuseIdentifier"
 
-@interface LWAddWQXArchiveViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate>
+@interface LWAddWQXArchiveViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate, LWWQXPoolFilePickerDelegate>
 
 @property (nonatomic, strong) UIDocumentPickerViewController *documentPickerVC;
 @property (nonatomic, strong) UITableView *tableview;
@@ -269,12 +270,78 @@
         }
     } else if (indexPath.section == 1) {
         [self.textField resignFirstResponder];
-        if (self.textField.text.length > 0) {
-            self.selectedFileSlot = indexPath.row;
-            [self presentViewController:self.documentPickerVC animated:YES completion:nil];
-        } else {
+        if (self.textField.text.length == 0) {
             [MBProgressHUD lw_showMessageThenHide:@"请先输入名字" toView:self.view];
+            return;
         }
+        self.selectedFileSlot = indexPath.row;
+        NSString *poolSlot = [self poolSlotForFileRow:indexPath.row];
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"选择固件来源"
+                                                                      message:nil
+                                                               preferredStyle:UIAlertControllerStyleActionSheet];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+        if (poolSlot) {
+            [sheet addAction:[UIAlertAction actionWithTitle:@"从 ROM 池选择" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+                LWWQXPoolFilePickerViewController *picker =
+                    [[LWWQXPoolFilePickerViewController alloc] initWithSlot:poolSlot
+                                                                   machine:self.archive.machine
+                                                                  delegate:self];
+                [self.navigationController pushViewController:picker animated:YES];
+            }]];
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:@"从系统文件选择" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+            [self presentViewController:self.documentPickerVC animated:YES completion:nil];
+        }]];
+        sheet.popoverPresentationController.sourceView = [tableView cellForRowAtIndexPath:indexPath];
+        sheet.popoverPresentationController.sourceRect = [tableView cellForRowAtIndexPath:indexPath].bounds;
+        [self presentViewController:sheet animated:YES completion:nil];
+    }
+}
+
+/// Map a file-section row to a pool slot.  Returns nil for the NC1020 fls row,
+/// which is writable flash and never lives in the pool.
+- (nullable NSString *)poolSlotForFileRow:(NSInteger)row {
+    if (self.archive.machine == 1) {
+        switch (row) {
+            case 0: return LWWQXRomSlotROM;
+            case 1: return LWWQXRomSlotNAND;
+            case 2: return LWWQXRomSlotNAND0;
+            case 3: return LWWQXRomSlotDSP;
+        }
+    } else {
+        return row == 0 ? LWWQXRomSlotROM : nil;
+    }
+    return nil;
+}
+
+#pragma mark - LWWQXPoolFilePickerDelegate
+- (void)poolFilePicker:(LWWQXPoolFilePickerViewController *)picker didPickPoolName:(NSString *)poolName {
+    NSString *slot = [self poolSlotForFileRow:self.selectedFileSlot];
+    if (!slot || !poolName.length) {
+        [self.navigationController popViewControllerAnimated:YES];
+        return;
+    }
+    [self.archive setPoolName:poolName forSlot:slot];
+    [self markSlotSelected:self.selectedFileSlot];
+    [self.tableview reloadData];
+    [self.navigationController popViewControllerAnimated:YES];
+}
+
+- (void)poolFilePickerDidRequestSystemFiles:(LWWQXPoolFilePickerViewController *)picker {
+    // Pop back to this VC first; presenting on the next run loop avoids a
+    // present-over-pop transition conflict.
+    [self.navigationController popViewControllerAnimated:YES];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self presentViewController:self.documentPickerVC animated:YES completion:nil];
+    });
+}
+
+- (void)markSlotSelected:(NSInteger)row {
+    switch (row) {
+        case 0: self.addRom = YES; break;
+        case 1: self.addSecond = YES; break;
+        case 2: self.addNand0 = YES; break;
+        case 3: self.addDsp = YES; break;
     }
 }
 
