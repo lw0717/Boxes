@@ -86,6 +86,9 @@ static UIColor *LWRealKeyHighlightColor(void) {
     BOOL _started;
     BOOL _stoppedForPowerOff;
     CGRect _lcdPixelRect;
+    // Layout orientation of the toolbar; -1 = not laid out yet.  Only remake
+    // constraints when it actually flips to avoid work every layout pass.
+    NSInteger _toolbarLandscape;
 }
 @property (nonatomic, strong) LWWQXArchive *archive;
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
@@ -98,6 +101,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 // Translucent strip above the photo for emulator-only actions (the photo
 // itself only contains real machine keys).
 @property (nonatomic, strong) UIView *toolbar;
+@property (nonatomic, strong) UIStackView *toolbarStack;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIButton *> *toolbarButtons;
 @end
 
@@ -109,6 +113,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
         self.keySpecs = [NSMutableArray array];
         self.keyButtons = [NSMutableArray array];
         self.toolbarButtons = [NSMutableDictionary dictionary];
+        _toolbarLandscape = -1;
         _loopGeneration.store(0);
         _loopExitCondition = [[NSCondition alloc] init];
         _threadGeneration = 0;
@@ -198,10 +203,9 @@ static UIColor *LWRealKeyHighlightColor(void) {
         [[LWKeyItem alloc] initWithTitle:@"静音" andKeyCode:kWQXCustomKeyCodeMute andButtonStyle:kWQXKeyButtonSystem]
     ];
     UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
-    // Landscape leaves wide empty margins beside the scaled photo.  A
-    // vertical strip there avoids covering the real machine keys, unlike a
-    // top bar which overlaps the photo's F-key row.
-    stack.axis = UILayoutConstraintAxisVertical;
+    // Axis + position depend on orientation and are applied in
+    // updateToolbarLayoutForBounds: (landscape = left vertical strip in the
+    // empty margin; portrait = horizontal strip above the photo).
     stack.distribution = UIStackViewDistributionFillEqually;
     stack.alignment = UIStackViewAlignmentFill;
     stack.spacing = 4.0;
@@ -214,20 +218,47 @@ static UIColor *LWRealKeyHighlightColor(void) {
         [button addTarget:self action:@selector(toolButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:button];
     }
+    self.toolbarStack = stack;
     [self.toolbar addSubview:stack];
-    [stack lw_makeConstraints:^(LWConstraintMaker *make) {
+    [self applyToolbarStateTitles];
+}
+
+/// Lay the action strip out for the current orientation.  Landscape keeps the
+/// original left vertical strip (the scaled photo leaves side margins there);
+/// portrait moves it to a horizontal strip above the photo so it no longer
+/// covers the display area, which fills the width in portrait.
+- (void)updateToolbarLayoutForBounds:(CGRect)bounds {
+    BOOL landscape = CGRectGetWidth(bounds) >= CGRectGetHeight(bounds);
+    if (_toolbarLandscape == (landscape ? 1 : 0)) return;
+    _toolbarLandscape = landscape ? 1 : 0;
+
+    if (landscape) {
+        self.toolbarStack.axis = UILayoutConstraintAxisVertical;
+    } else {
+        self.toolbarStack.axis = UILayoutConstraintAxisHorizontal;
+    }
+
+    [self.toolbarStack lw_remakeConstraints:^(LWConstraintMaker *make) {
         make.top.equalTo(self.toolbar).offset(4.0);
         make.left.equalTo(self.toolbar).offset(4.0);
         make.right.equalTo(self.toolbar).offset(-4.0);
         make.bottom.equalTo(self.toolbar).offset(-4.0);
     }];
-    [self.toolbar lw_makeConstraints:^(LWConstraintMaker *make) {
-        make.left.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view).offset(8.0);
-        make.centerY.equalTo(self.view);
-        make.width.equalTo(@92.0);
-        make.height.equalTo(@220.0);
+
+    UIView *safe = self.view.lw_safeAreaLayoutGuide ?: self.view;
+    [self.toolbar lw_remakeConstraints:^(LWConstraintMaker *make) {
+        if (landscape) {
+            make.left.equalTo(safe).offset(8.0);
+            make.centerY.equalTo(self.view);
+            make.width.equalTo(@92.0);
+            make.height.equalTo(@220.0);
+        } else {
+            make.top.equalTo(safe).offset(8.0);
+            make.left.equalTo(safe).offset(8.0);
+            make.right.equalTo(safe).offset(-8.0);
+            make.height.equalTo(@40.0);
+        }
     }];
-    [self applyToolbarStateTitles];
 }
 
 - (void)applyToolbarStateTitles {
@@ -365,6 +396,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
         self.keyButtons[i].frame = CGRectMake(spec.x * sx, spec.y * sy,
                                               spec.w * sx, spec.h * sy);
     }
+
+    [self updateToolbarLayoutForBounds:self.view.bounds];
 }
 
 #pragma mark - Emulation lifecycle
