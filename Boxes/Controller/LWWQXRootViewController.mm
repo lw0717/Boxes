@@ -179,7 +179,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     _threadLaunched = YES;
 }
 
-- (void)stopEmulation {
+- (void)stopEmulationWithSaveState:(BOOL)saveState {
     if (!_emulationStarted) return;
     _emulationStarted = NO;
     // Invalidate the running thread by advancing the generation; it will exit
@@ -191,9 +191,17 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     [self.audioOutput stop];
     self.audioOutput = nil;
 
-    // Both display modes must persist progress on every stop (power-off,
-    // covering the VC, backgrounding), not only on scene backgrounding.
-    [self.backend saveState];
+    // Persist progress when the emulator is suspended/covered.  Explicit power
+    // off must NOT save: the firmware has already blanked the LCD for shutdown,
+    // and saving that would overwrite the last saved working screen with an
+    // empty one (re-entering then shows a cold-boot home screen).
+    if (saveState) {
+        [self.backend saveState];
+    }
+}
+
+- (void)stopEmulation {
+    [self stopEmulationWithSaveState:YES];
 }
 
 - (void)handleEmulatorSuspend:(NSNotification *)notification {
@@ -442,7 +450,9 @@ static const unsigned long long kNoThreadExited = ~0ULL;
         if (keyCode == 0x0F || keyCode == kWQXNC3000KeyPower) {
             NSLog(@"lw0717: 电源");
             _stoppedForPowerOff = YES;   // prevent viewWillAppear from restarting
-            [self stopEmulation];
+            // Power-off: stop without saving, so the last saved working screen
+            // is preserved for the next launch.
+            [self stopEmulationWithSaveState:NO];
             self.screenView = nil;
             [self.navigationController popViewControllerAnimated:YES];
         }

@@ -411,7 +411,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
     _threadLaunched = YES;
 }
 
-- (void)stopEmulation {
+- (void)stopEmulationWithSaveState:(BOOL)saveState {
     if (!_started) return;
     _started = NO;
     // Invalidate the current thread by advancing the generation.
@@ -421,7 +421,15 @@ static UIColor *LWRealKeyHighlightColor(void) {
     [self.audioOutput stop];
     self.audioOutput = nil;
 
-    [self.backend saveState];
+    // Explicit power-off must not save: the firmware has blanked the LCD for
+    // shutdown, and saving that would overwrite the last working screen.
+    if (saveState) {
+        [self.backend saveState];
+    }
+}
+
+- (void)stopEmulation {
+    [self stopEmulationWithSaveState:YES];
 }
 
 - (void)loopCallback:(NSNumber *)generationArg {
@@ -497,7 +505,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
     }
     if (code == 0x0F || code == kWQXNC3000KeyPower) {
         _stoppedForPowerOff = YES;
-        [self stopEmulation];
+        // Power-off: keep the last saved working screen for next launch.
+        [self stopEmulationWithSaveState:NO];
         [self.navigationController popViewControllerAnimated:YES];
     }
 }
