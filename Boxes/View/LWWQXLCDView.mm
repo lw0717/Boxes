@@ -165,13 +165,56 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     CGContextRestoreGState(ctx);
 }
 
+// Paint the emulated frame from the already-decoded alpha buffer.  The
+// buffer may be from the previous successful copy (e.g. when copyLcdBuffer:
+// failed because the simulation thread held the lock), so this stays a pure
+// draw and never changes any cache bookkeeping.
+- (void)drawLCDFrameWithSize:(CGSize)size sleeping:(BOOL)sleeping {
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    CGContextSaveGState(ctx);
+
+    CGContextSetBlendMode(ctx, kCGBlendModeClear);
+    CGContextSetFillColorWithColor(ctx, [[UIColor clearColor] CGColor]);
+    CGContextFillRect(ctx, self.bounds);
+
+    CGContextSetBlendMode(ctx, kCGBlendModeNormal);
+    CGContextSetFillColorWithColor(ctx, [_backgroundColor CGColor]);
+    CGContextFillRect(ctx, self.bounds);
+    CGContextRestoreGState(ctx);
+
+    // Keep pixels style.
+    CGContextSetAllowsAntialiasing(ctx, false);
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+
+    if (_lastDrawValid) {
+        [_lcdUIImage drawInRect:CGRectMake(0, 0, size.width - 1, size.height - 1)
+                      blendMode:kCGBlendModeSourceOut
+                          alpha:1.0f];
+    }
+
+    if (sleeping) {
+        [self drawSleepingOverlayInRect:self.bounds];
+    }
+}
+
 // Only override drawRect: if you perform custom drawing.
 // An empty implementation adversely affects performance during animation.
 - (void)drawRect:(CGRect)rect {
     BOOL greyMode = NO;
     BOOL sleeping = self.backend ? [self.backend isMachineSleeping] : NO;
     BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer greyMode:&greyMode] : NO;
-    if (!copied) return;
+    if (!copied) {
+        // Keep the pending LCD dirty flag: the simulation thread may simply
+        // have held the lock, or the core may have no valid LCD address yet.
+        // Paint the cached frame plus the sleep overlay anyway, and track the
+        // new sleep state so a later successful copy does not repaint an
+        // already-correct overlay.
+        CGSize size = self.bounds.size;
+        [self drawLCDFrameWithSize:size sleeping:sleeping];
+        _lastMachineSleeping = sleeping;
+        _lastDrawSize = size;
+        return;
+    }
     // Tell the backend this frame is consumed.  The method re-checks the
     // buffer under the lock, so a change made after our copy stays dirty.
     [self.backend acknowledgeLcdChangesWithBuffer:_wqcLcdBuffer
@@ -216,28 +259,6 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     _lastDrawValid = YES;
     _lastDrawSize = size;
 
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
-    CGContextSaveGState(ctx);
-
-    CGContextSetBlendMode(ctx, kCGBlendModeClear);
-    CGContextSetFillColorWithColor(ctx, [[UIColor clearColor] CGColor]);
-    CGContextFillRect(ctx, self.bounds);
-
-    CGContextSetBlendMode(ctx, kCGBlendModeNormal);
-    CGContextSetFillColorWithColor(ctx, [_backgroundColor CGColor]);
-    CGContextFillRect(ctx, self.bounds);
-    CGContextRestoreGState(ctx);
-
-    // Keep pixels style.
-    CGContextSetAllowsAntialiasing(ctx, false);
-    CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
-
-    [_lcdUIImage drawInRect:CGRectMake(0, 0, size.width - 1, size.height - 1)
-                  blendMode:kCGBlendModeSourceOut
-                      alpha:1.0f];
-
-    if (sleeping) {
-        [self drawSleepingOverlayInRect:self.bounds];
-    }
+    [self drawLCDFrameWithSize:size sleeping:sleeping];
 }
 @end

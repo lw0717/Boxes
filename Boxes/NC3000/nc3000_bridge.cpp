@@ -19,6 +19,7 @@ extern WqxRom nc2k_rom;
 extern std::string rom_path;
 void SetKeyWayback(int code_y, int code_x, bool down_or_up);
 bool is_clk_off();
+void warm_reset();
 void init_parameters();
 void handle_rom();
 void cold_reset();
@@ -33,6 +34,14 @@ namespace wqx {
 namespace nc3000 {
 
 static NC3000Config g_config;
+
+// NC1020's LoadStates() auto-wakes a saved sleep state so restoring never
+// leaves a blank halted machine.  Do the equivalent here after any load.
+static void AutoWakeAfterLoadIfNeeded() {
+    if (is_clk_off()) {
+        warm_reset();
+    }
+}
 
 void Initialize(const NC3000Config& config) {
     g_config = config;
@@ -81,6 +90,7 @@ void Initialize(const NC3000Config& config) {
     }
 
     LoadNC2k();
+    AutoWakeAfterLoadIfNeeded();
 }
 
 void RunTimeSlice(size_t milliseconds, bool speed_up) {
@@ -134,6 +144,7 @@ void LoadState() {
     // dumps, which we must never do.  Flash modifications therefore do not
     // survive a save/load; this is a known, accepted limitation.
     load_state();
+    AutoWakeAfterLoadIfNeeded();
 }
 
 void SaveState() {

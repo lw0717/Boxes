@@ -11,11 +11,12 @@
 #import "LWWQXMachineBackend.h"
 #import "LWWQXMachineBackend+Subclassing.h"
 #import <string.h>
+#include <stdatomic.h>
 
 @interface LWWQFakeLCDBackend : LWWQXMachineBackend {
     uint8_t _lcd[LWWQX_LCD_MAX_BYTES];
     BOOL _grey;
-    BOOL _sleeping;
+    atomic_bool _sleeping;
 }
 - (void)setLCDByte:(uint8_t)value at:(size_t)index;
 - (void)setGreyMode:(BOOL)grey;
@@ -23,8 +24,15 @@
 @end
 
 @implementation LWWQFakeLCDBackend
+- (instancetype)initWithArchive:(LWWQXArchive *)archive {
+    if (self = [super initWithArchive:archive]) {
+        atomic_init(&_sleeping, false);
+    }
+    return self;
+}
+
 - (BOOL)hasAudioImpl { return NO; }
-- (BOOL)isMachineSleepingImpl { return _sleeping; }
+- (BOOL)isMachineSleepingImpl { return atomic_load(&_sleeping) ? YES : NO; }
 - (void)initializeCoreImpl {}
 - (void)runTimeSliceImpl:(size_t)milliseconds {}
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {}
@@ -45,7 +53,9 @@
     if (index < LWWQX_LCD_MAX_BYTES) _lcd[index] = value;
 }
 - (void)setGreyMode:(BOOL)grey { _grey = grey; }
-- (void)setMachineSleeping:(BOOL)sleeping { _sleeping = sleeping; }
+- (void)setMachineSleeping:(BOOL)sleeping {
+    atomic_store(&_sleeping, sleeping ? true : false);
+}
 @end
 
 @interface LWWQXLCDDirtyTests : XCTestCase
