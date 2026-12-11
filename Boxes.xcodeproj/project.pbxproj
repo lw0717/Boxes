@@ -22,6 +22,7 @@
 		29CA53A5B4DAB4089C56ECF4 /* nc1020.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 693CB5026B3951B6D9700A5C /* nc1020.cpp */; };
 		2A67544AB2E136E520A81F91 /* SceneDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = E3C1832D0E3A3A62D76746EB /* SceneDelegate.mm */; };
 		2AE0FBB5511789AC37985635 /* disassembler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 30129333276A5FFB58580C5D /* disassembler.cpp */; };
+		2D5E9788990E6226680335B6 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B229827BB98369A2C7FC5916 /* AppIcon.icon */; };
 		3478C8CB6CD38DDA879E3BB2 /* LWKeyItem.m in Sources */ = {isa = PBXBuildFile; fileRef = 45D00EEA986AF973B7B2F889 /* LWKeyItem.m */; };
 		36407908D9CAD06C197CBCFD /* LWWQXArchiveManagerViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */; };
 		3984F89D0875A8E6573DA7B8 /* UIColor+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 9945A6EDC6805FB418311882 /* UIColor+LW.m */; };
@@ -245,6 +246,7 @@
 		AF52A8D6776E5D88FE02AC44 /* LWWQXRootViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXRootViewController.h; sourceTree = "<group>"; };
 		B0CA26ED387FF554417B433D /* LWTableView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWTableView.m; sourceTree = "<group>"; };
 		B1B2288E5B872165C25BDC37 /* LWWQXArchive.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXArchive.h; sourceTree = "<group>"; };
+		B229827BB98369A2C7FC5916 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		B2DC188000E11624D9D0F078 /* LWWQXArchiveManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXArchiveManager.mm; sourceTree = "<group>"; };
 		B2E2683F37280B2409FB7CE0 /* LWWQXRootViewController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXRootViewController.mm; sourceTree = "<group>"; };
 		B2F19A4500D11CCD8CBD24D6 /* UIButton+LW.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIButton+LW.h"; sourceTree = "<group>"; };
@@ -356,6 +358,7 @@
 		378406F16B76D5ED67D088A9 /* SupportingFiles */ = {
 			isa = PBXGroup;
 			children = (
+				B229827BB98369A2C7FC5916 /* AppIcon.icon */,
 				9691E95E15927BB062FC2605 /* Images.xcassets */,
 				953BDB751F5C4740FE324F90 /* LaunchScreen.storyboard */,
 				486754955B659024343F5D70 /* main.m */,
@@ -824,6 +827,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2D5E9788990E6226680335B6 /* AppIcon.icon in Resources */,
 				58F263E95F0CFDBD11F9F57B /* Images.xcassets in Resources */,
 				67ECC564A705FF6799A02405 /* LaunchScreen.storyboard in Resources */,
 				A5269CD25D89F52C4646ACA2 /* NC1020.png in Resources */,
