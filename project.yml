@@ -41,9 +41,10 @@ settingGroups:
     SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     COMPRESS_PNG_FILES: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    # Launch screen is provided by LaunchScreen.storyboard via
-    # UILaunchStoryboardName; the legacy asset-catalog launch images were
-    # removed so actool no longer emits deprecated UILaunchImages.
+    # Launch screen is configured in Info.plist via an empty UILaunchScreen
+    # dictionary, like the SwiftUI template; no storyboard or image is needed.
+    # The legacy asset-catalog launch images were removed so actool no longer
+    # emits deprecated UILaunchImages.
     LD_RUNPATH_SEARCH_PATHS:
       - "$(inherited)"
       - "@executable_path/Frameworks"
@@ -75,7 +76,6 @@ targets:
       - path: Boxes
         excludes:
           - "SupportingFiles/Info.plist"
-          - "SupportingFiles/LaunchScreen.storyboard"
           - "SupportingFiles/Images.xcassets"
           - "**/.DS_Store"
           - "**/*.txt"
@@ -108,8 +108,6 @@ targets:
           - "NC3000/spce061a/host/wd_probe.c"
           - "NC3000/spce061a/host/wire_replay.c"
           - "NC3000/spce061a/host/word_*.c"
-      - path: Boxes/SupportingFiles/LaunchScreen.storyboard
-        buildPhase: resources
       - path: Boxes/SupportingFiles/Images.xcassets
         buildPhase: resources
       # Real-machine display photos (loaded with [UIImage imageNamed:]).

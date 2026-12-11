@@ -38,7 +38,6 @@
 		5A7C6F52369BDB1B02D19B4B /* dsp.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5B98F60538AE6C95A14A7921 /* dsp.cpp */; };
 		5BEA86C183A02A446E1F663D /* LWWQXMachineBackend.mm in Sources */ = {isa = PBXBuildFile; fileRef = 55F15F8CAF75ABFA23687DA6 /* LWWQXMachineBackend.mm */; };
 		5DA0568F0D8E7D28B482F7D5 /* mem.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279CDA61C15322DAF496D813 /* mem.cpp */; };
-		67ECC564A705FF6799A02405 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 953BDB751F5C4740FE324F90 /* LaunchScreen.storyboard */; };
 		6A78498E04154007F487C71B /* LWKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = AA4E4D0C0CB4CEE1DF4062DA /* LWKeyboardView.m */; };
 		6BF929CFA6E24FB91AFD51C4 /* LWAudioOutput.mm in Sources */ = {isa = PBXBuildFile; fileRef = 71CE2E9389D8FDECC4423407 /* LWAudioOutput.mm */; };
 		6C344D5D633053318C312C27 /* UIButton+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 17A7D8D289F678509026F7C8 /* UIButton+LW.m */; };
@@ -222,7 +221,6 @@
 		92059E4BF11B50A504CB9F1D /* LWWQXDefaultScreenView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXDefaultScreenView.h; sourceTree = "<group>"; };
 		92F827F39FB6CA4A3193084D /* MBProgressHUD.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MBProgressHUD.h; sourceTree = "<group>"; };
 		93B2D88AA5BFF865461EA749 /* cmd.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cmd.h; sourceTree = "<group>"; };
-		953BDB751F5C4740FE324F90 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		96693BF14112D3E673E10A89 /* console.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = console.h; sourceTree = "<group>"; };
 		9691E95E15927BB062FC2605 /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Images.xcassets; sourceTree = "<group>"; };
 		96FDFDD3E7B63EA39A00DFF4 /* NC1020.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = NC1020.png; sourceTree = "<group>"; };
@@ -360,7 +358,6 @@
 			children = (
 				B229827BB98369A2C7FC5916 /* AppIcon.icon */,
 				9691E95E15927BB062FC2605 /* Images.xcassets */,
-				953BDB751F5C4740FE324F90 /* LaunchScreen.storyboard */,
 				486754955B659024343F5D70 /* main.m */,
 			);
 			path = SupportingFiles;
@@ -829,7 +826,6 @@
 			files = (
 				2D5E9788990E6226680335B6 /* AppIcon.icon in Resources */,
 				58F263E95F0CFDBD11F9F57B /* Images.xcassets in Resources */,
-				67ECC564A705FF6799A02405 /* LaunchScreen.storyboard in Resources */,
 				A5269CD25D89F52C4646ACA2 /* NC1020.png in Resources */,
 				3EA10170C7D6E9C9468E1542 /* NC3000.png in Resources */,
 			);

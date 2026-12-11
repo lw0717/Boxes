@@ -73,13 +73,13 @@
         make.bottom.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
     }];
 
-    // Template rendering lets the adaptive tint color follow light/dark mode.
-    UIImage *addImage = [[UIImage imageNamed:@"add"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    // SF Symbols are template images, so tintColor follows light/dark mode.
+    UIImage *addImage = [UIImage systemImageNamed:@"plus"];
     UIBarButtonItem *addItem = [[UIBarButtonItem alloc] initWithImage:addImage style:UIBarButtonItemStylePlain target:self action:@selector(addItemOnClick:)];
     addItem.tintColor = [UIColor labelColor];
     self.navigationItem.rightBarButtonItem = addItem;
 
-    UIImage *settingImage = [[UIImage imageNamed:@"setting"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    UIImage *settingImage = [UIImage systemImageNamed:@"gearshape"];
     UIBarButtonItem *settingItem = [[UIBarButtonItem alloc] initWithImage:settingImage style:UIBarButtonItemStylePlain target:self action:@selector(settingItemOnClick:)];
     settingItem.tintColor = [UIColor labelColor];
     self.navigationItem.leftBarButtonItem = settingItem;
