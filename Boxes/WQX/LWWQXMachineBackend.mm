@@ -44,11 +44,14 @@ static const size_t kWQXLCD1bppBytes = 1600;
     BOOL _lcdSnapshotValid;
     BOOL _lcdSnapshotGrey;
     std::atomic<bool> _lcdDirty;
+    // Cached sleep state from the core, read by the UI without taking _lock.
+    std::atomic<bool> _machineSleeping;
 }
 // Codes whose keyup stops the emulation loop right away, so no future slice
 // exists to flush a deferred release.  NC1020 power is 0x0F; NC3000 power is
 // 0x44 (on NC3000 0x0F is 发音暂停, NOT power).
 - (BOOL)isPowerKeyCode:(uint8_t)code;
+- (void)refreshMachineSleepingStateLocked;
 @property (nonatomic, strong, readwrite) LWWQXArchive *archive;
 @end
 
@@ -72,6 +75,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
         _lcdSnapshotValid = NO;
         _lcdSnapshotGrey = NO;
         _lcdDirty.store(false);
+        _machineSleeping.store(false);
     }
     return self;
 }
@@ -80,6 +84,20 @@ static const size_t kWQXLCD1bppBytes = 1600;
 
 - (BOOL)hasAudio {
     return [self hasAudioImpl];
+}
+
+// Refresh the cached sleep flag after core work that can change it.  Callers
+// must hold _lock; a transition also marks the LCD dirty so the loop schedules
+// a redraw even when the emulated screen pixels did not change.
+- (void)refreshMachineSleepingStateLocked {
+    BOOL sleeping = [self isMachineSleepingImpl] ? YES : NO;
+    if (_machineSleeping.exchange(sleeping) != sleeping) {
+        _lcdDirty.store(true);
+    }
+}
+
+- (BOOL)isMachineSleeping {
+    return _machineSleeping.load() ? YES : NO;
 }
 
 - (BOOL)speedUp {
@@ -119,6 +137,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
         // as new even if it happens to match the pre-reset snapshot.
         _lcdSnapshotValid = NO;
         _lcdDirty.store(true);
+        [self refreshMachineSleepingStateLocked];
     } @finally {
         [_lock unlock];
     }
@@ -128,6 +147,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
     [_lock lock];
     @try {
         [self runTimeSliceImpl:milliseconds];
+        [self refreshMachineSleepingStateLocked];
         // Promote stage-1 releases to stage-2, then flush stage-2.  A key
         // released this slice is still held down during the whole next
         // slice, guaranteeing at least one scan sees the press.
@@ -175,6 +195,9 @@ static const size_t kWQXLCD1bppBytes = 1600;
         } else {
             _pendingKeyRelease[keyCode] = 1;
         }
+        // Wake is handled inside the core's SetKey; refresh immediately so the
+        // overlay disappears on the next draw instead of waiting for a slice.
+        [self refreshMachineSleepingStateLocked];
     } @finally {
         [_lock unlock];
     }
@@ -194,6 +217,14 @@ static const size_t kWQXLCD1bppBytes = 1600;
 }
 
 - (void)acknowledgeLcdChangesWithBuffer:(const uint8_t *)buffer greyMode:(BOOL)greyMode {
+    [self acknowledgeLcdChangesWithBuffer:buffer
+                                 greyMode:greyMode
+                          machineSleeping:[self isMachineSleeping]];
+}
+
+- (void)acknowledgeLcdChangesWithBuffer:(const uint8_t *)buffer
+                              greyMode:(BOOL)greyMode
+                       machineSleeping:(BOOL)machineSleeping {
     if (!buffer) return;
     // Never block the main thread here.  If the lock is busy, leave the flag
     // set and the next slice will schedule another redraw.
@@ -204,8 +235,12 @@ static const size_t kWQXLCD1bppBytes = 1600;
         if (![self copyLcdBufferImpl:current greyMode:&currentGrey]) return;
         size_t bytes = currentGrey ? LWWQX_LCD_MAX_BYTES : kWQXLCD1bppBytes;
         // Clear only if nothing changed after the caller's copy; otherwise a
-        // newer change would be swallowed by this acknowledgement.
-        if (currentGrey == greyMode && memcmp(current, buffer, bytes) == 0) {
+        // newer change would be swallowed by this acknowledgement.  Sleep is
+        // part of the displayed state even though it is outside the LCD bytes.
+        BOOL currentSleeping = [self isMachineSleepingImpl] ? YES : NO;
+        if (currentGrey == greyMode &&
+            currentSleeping == machineSleeping &&
+            memcmp(current, buffer, bytes) == 0) {
             _lcdDirty.store(false);
         }
     } @finally {
@@ -227,6 +262,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
         // Restored RAM may change the LCD without a slice running yet.
         _lcdSnapshotValid = NO;
         _lcdDirty.store(true);
+        [self refreshMachineSleepingStateLocked];
     } @finally {
         [_lock unlock];
     }
@@ -280,6 +316,10 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 
 - (BOOL)hasAudioImpl {
     LWWQXMissingOverride(self, _cmd);
+    return NO;
+}
+// Test backends and machines without a sleep concept can leave this unset.
+- (BOOL)isMachineSleepingImpl {
     return NO;
 }
 - (void)initializeCoreImpl { LWWQXMissingOverride(self, _cmd); }

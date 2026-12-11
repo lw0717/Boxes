@@ -64,6 +64,10 @@ uint32_t AudioSampleRate();
 // IsGreyMode().
 bool CopyLcdBuffer(uint8_t* buffer);
 
+/// True while the emulated CPU is halted because IO 0x05 CKS == 7 (clk off).
+/// This is the NC3000 core's equivalent of machine sleep.
+bool IsMachineSleeping();
+
 // True when the core is rendering the 4-grey 2bpp framebuffer (lcd_addr==0x1380).
 // Query this together with CopyLcdBuffer under the same backend lock so the
 // mode cannot change between the copy and the decode.

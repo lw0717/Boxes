@@ -15,13 +15,16 @@
 @interface LWWQFakeLCDBackend : LWWQXMachineBackend {
     uint8_t _lcd[LWWQX_LCD_MAX_BYTES];
     BOOL _grey;
+    BOOL _sleeping;
 }
 - (void)setLCDByte:(uint8_t)value at:(size_t)index;
 - (void)setGreyMode:(BOOL)grey;
+- (void)setMachineSleeping:(BOOL)sleeping;
 @end
 
 @implementation LWWQFakeLCDBackend
 - (BOOL)hasAudioImpl { return NO; }
+- (BOOL)isMachineSleepingImpl { return _sleeping; }
 - (void)initializeCoreImpl {}
 - (void)runTimeSliceImpl:(size_t)milliseconds {}
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {}
@@ -42,6 +45,7 @@
     if (index < LWWQX_LCD_MAX_BYTES) _lcd[index] = value;
 }
 - (void)setGreyMode:(BOOL)grey { _grey = grey; }
+- (void)setMachineSleeping:(BOOL)sleeping { _sleeping = sleeping; }
 @end
 
 @interface LWWQXLCDDirtyTests : XCTestCase
@@ -105,6 +109,34 @@
     [self.backend runTimeSlice:20];
     XCTAssertTrue([self.backend hasLcdChanges],
                   @"mode switch must repaint even if bytes look identical");
+}
+
+- (void)testSleepTransitionMarksDirtyAndAcknowledgementClearsIt {
+    [self.backend runTimeSlice:20];
+    uint8_t buffer[LWWQX_LCD_MAX_BYTES];
+    BOOL grey = NO;
+    [self.backend copyLcdBuffer:buffer greyMode:&grey];
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer greyMode:grey machineSleeping:NO];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+    XCTAssertFalse([self.backend isMachineSleeping]);
+
+    [self.backend setMachineSleeping:YES];
+    [self.backend runTimeSlice:20];
+    XCTAssertTrue([self.backend isMachineSleeping]);
+    XCTAssertTrue([self.backend hasLcdChanges],
+                  @"sleep state must repaint even if LCD bytes are identical");
+
+    [self.backend copyLcdBuffer:buffer greyMode:&grey];
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer
+                                         greyMode:grey
+                                  machineSleeping:YES];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+
+    [self.backend setMachineSleeping:NO];
+    [self.backend runTimeSlice:20];
+    XCTAssertFalse([self.backend isMachineSleeping]);
+    XCTAssertTrue([self.backend hasLcdChanges],
+                  @"wake must repaint to remove the overlay");
 }
 
 - (void)testStaleAcknowledgementDoesNotClearNewerChange {

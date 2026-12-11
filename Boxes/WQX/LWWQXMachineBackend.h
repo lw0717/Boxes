@@ -59,12 +59,22 @@
 /// between the copy and this call is never lost.  Uses tryLock and silently
 /// does nothing if the simulation thread holds the lock.
 - (void)acknowledgeLcdChangesWithBuffer:(const uint8_t *)buffer greyMode:(BOOL)greyMode;
+/// Variant used by the LCD view: the dirty flag is only cleared when both the
+/// pixels and the sleep state still match what the view just drew.
+- (void)acknowledgeLcdChangesWithBuffer:(const uint8_t *)buffer
+                              greyMode:(BOOL)greyMode
+                       machineSleeping:(BOOL)machineSleeping;
 
 /// YES when the LCD changed since the last acknowledged draw.
 /// Safe to call from the simulation thread; it is an atomic read with no lock.
 /// The emulation loop uses this to avoid posting a main-thread redraw for
 /// frames where the emulated screen is unchanged.
 - (BOOL)hasLcdChanges;
+
+/// YES while the emulated machine is in firmware sleep / clock-off.
+/// Safe to read from the UI thread; the backend refreshes this after every
+/// core slice and marks the LCD dirty when the state changes.
+- (BOOL)isMachineSleeping;
 /// Manual snapshot: the file written/read by the toolbar Save/Load buttons.
 - (void)loadState;
 - (void)saveState;

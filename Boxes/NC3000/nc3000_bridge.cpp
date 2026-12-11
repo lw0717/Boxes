@@ -18,6 +18,7 @@
 extern WqxRom nc2k_rom;
 extern std::string rom_path;
 void SetKeyWayback(int code_y, int code_x, bool down_or_up);
+bool is_clk_off();
 void init_parameters();
 void handle_rom();
 void cold_reset();
@@ -113,6 +114,10 @@ void SetKey(uint8_t key_code, bool down) {
 
 bool CopyLcdBuffer(uint8_t* buffer) {
     return ::CopyLcdBuffer(buffer);
+}
+
+bool IsMachineSleeping() {
+    return is_clk_off();
 }
 
 bool IsGreyMode() {

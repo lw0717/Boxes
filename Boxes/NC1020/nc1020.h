@@ -16,6 +16,8 @@ extern void Reset();
 extern void SetKey(uint8_t, bool);
 extern void RunTimeSlice(size_t, bool);
 extern bool CopyLcdBuffer(uint8_t*);
+/// True while the emulated machine is in firmware sleep (IO 0x05 bit 3 clear).
+extern bool IsMachineSleeping();
 extern void LoadNC1020();
 extern void SaveNC1020();
 /// Override the state file path used by LoadNC1020/SaveNC1020.  The backend

@@ -841,6 +841,10 @@ bool CopyLcdBuffer(uint8_t* buffer){
 	return true;
 }
 
+bool IsMachineSleeping(){
+	return slept;
+}
+
 void RunTimeSlice(size_t time_slice, bool speed_up) {
 	size_t end_cycles = time_slice * CYCLES_MS;
 	register size_t cycles = wqx::cycles;

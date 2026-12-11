@@ -38,6 +38,10 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     return NO;  // NC1020 core has no audio output
 }
 
+- (BOOL)isMachineSleepingImpl {
+    return wqx::IsMachineSleeping() ? YES : NO;
+}
+
 - (void)initializeCoreImpl {
     wqx::WqxRom rom = MakeNC1020Config(self.archive);
     NSLog(@"lw0717: NC1020 RAM path %s", rom.norFlashPath.c_str());

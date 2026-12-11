@@ -33,6 +33,7 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     // emulated screen has not changed (common on idle/text screens).
     uint8_t *_lastWqcBuffer;
     BOOL _lastGreyMode;
+    BOOL _lastMachineSleeping;
     BOOL _lastDrawValid;
     CGSize _lastDrawSize;
     // Byte -> expanded alpha lookup tables.  Decoding becomes a memcpy per
@@ -111,6 +112,7 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     if (_backend != backend) {
         _backend = backend;
         _lastDrawValid = NO;
+        _lastMachineSleeping = NO;
     }
 }
 
@@ -125,24 +127,66 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     _iosLcdBuffer = NULL;
 }
 
+// Draw an app-owned status pill over the emulated pixels.  It is deliberately
+// outside the LCD buffer: sleep is a machine state reported by the backend,
+// not something the firmware draws.
+- (void)drawSleepingOverlayInRect:(CGRect)rect {
+    NSString *title = @"休眠中";
+    CGFloat fontSize = MIN(MAX(CGRectGetHeight(rect) * 0.16, 11.0), 20.0);
+    UIFont *font = [UIFont boldSystemFontOfSize:fontSize];
+    NSDictionary *attributes = @{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: [UIColor whiteColor],
+    };
+    CGSize textSize = [title sizeWithAttributes:attributes];
+    CGFloat padX = fontSize * 0.75;
+    CGFloat padY = fontSize * 0.40;
+    CGFloat badgeWidth = MIN(textSize.width + padX * 2.0, CGRectGetWidth(rect) - 8.0);
+    CGFloat badgeHeight = MIN(textSize.height + padY * 2.0, CGRectGetHeight(rect) - 8.0);
+    CGRect badge = CGRectMake(CGRectGetMidX(rect) - badgeWidth / 2.0,
+                              CGRectGetMidY(rect) - badgeHeight / 2.0,
+                              badgeWidth, badgeHeight);
+
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    CGContextSaveGState(ctx);
+    CGContextSetBlendMode(ctx, kCGBlendModeNormal);
+    CGContextSetAllowsAntialiasing(ctx, true);
+    CGContextSetShouldAntialias(ctx, true);
+
+    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:badge
+                                                    cornerRadius:MIN(badgeHeight / 2.0, 8.0)];
+    [[UIColor colorWithWhite:0.08 alpha:0.82] setFill];
+    [path fill];
+    [[UIColor colorWithWhite:1.0 alpha:0.22] setStroke];
+    path.lineWidth = 1.0;
+    [path stroke];
+
+    [title drawInRect:CGRectInset(badge, padX * 0.5, padY * 0.4) withAttributes:attributes];
+    CGContextRestoreGState(ctx);
+}
+
 // Only override drawRect: if you perform custom drawing.
 // An empty implementation adversely affects performance during animation.
 - (void)drawRect:(CGRect)rect {
     BOOL greyMode = NO;
+    BOOL sleeping = self.backend ? [self.backend isMachineSleeping] : NO;
     BOOL copied = self.backend ? [self.backend copyLcdBuffer:_wqcLcdBuffer greyMode:&greyMode] : NO;
     if (!copied) return;
     // Tell the backend this frame is consumed.  The method re-checks the
     // buffer under the lock, so a change made after our copy stays dirty.
-    [self.backend acknowledgeLcdChangesWithBuffer:_wqcLcdBuffer greyMode:greyMode];
+    [self.backend acknowledgeLcdChangesWithBuffer:_wqcLcdBuffer
+                                         greyMode:greyMode
+                                  machineSleeping:sleeping];
 
     CGSize size = self.bounds.size;
     size_t rawBytes = greyMode ? WQX_LCD_CAPACITY : WQX_LCD_BUFF_SIZE;
     // The emulation loop only asks for a redraw when the backend reports a
     // change, but still compare the copied buffer so redundant decode and
     // CoreGraphics work is skipped.  layer.contents is checked so a discarded
-    // backing store is repainted.
+    // backing store is repainted.  Sleep is part of the displayed state too.
     if (_lastDrawValid && self.layer.contents != nil &&
         greyMode == _lastGreyMode &&
+        sleeping == _lastMachineSleeping &&
         CGSizeEqualToSize(size, _lastDrawSize) &&
         memcmp(_wqcLcdBuffer, _lastWqcBuffer, rawBytes) == 0) {
         return;
@@ -168,6 +212,7 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 
     memcpy(_lastWqcBuffer, _wqcLcdBuffer, rawBytes);
     _lastGreyMode = greyMode;
+    _lastMachineSleeping = sleeping;
     _lastDrawValid = YES;
     _lastDrawSize = size;
 
@@ -190,5 +235,9 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     [_lcdUIImage drawInRect:CGRectMake(0, 0, size.width - 1, size.height - 1)
                   blendMode:kCGBlendModeSourceOut
                       alpha:1.0f];
+
+    if (sleeping) {
+        [self drawSleepingOverlayInRect:self.bounds];
+    }
 }
 @end

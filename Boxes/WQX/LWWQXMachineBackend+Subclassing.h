@@ -24,7 +24,10 @@
 
 /// Subclasses must override every method below.  The base implementations
 /// raise an exception so a missing override fails loudly in development.
+/// `isMachineSleepingImpl` is the exception: it defaults to NO for test
+/// backends and machines that have no sleep state.
 - (BOOL)hasAudioImpl;
+- (BOOL)isMachineSleepingImpl;
 - (void)initializeCoreImpl;
 - (void)runTimeSliceImpl:(size_t)milliseconds;
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down;

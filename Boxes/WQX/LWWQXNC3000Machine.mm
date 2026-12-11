@@ -61,6 +61,10 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     return _hasAudio;
 }
 
+- (BOOL)isMachineSleepingImpl {
+    return wqx::nc3000::IsMachineSleeping() ? YES : NO;
+}
+
 - (void)initializeCoreImpl {
     wqx::nc3000::NC3000Config config = MakeNC3000Config(self.archive);
     NSLog(@"lw0717: NC3000 NOR=%s NAND=%s", config.nor_path.c_str(), config.nand_path.c_str());
