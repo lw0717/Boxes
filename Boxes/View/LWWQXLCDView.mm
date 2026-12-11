@@ -134,9 +134,13 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     NSString *title = @"休眠中";
     CGFloat fontSize = MIN(MAX(CGRectGetHeight(rect) * 0.16, 11.0), 20.0);
     UIFont *font = [UIFont boldSystemFontOfSize:fontSize];
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = NSTextAlignmentCenter;
+    paragraph.lineBreakMode = NSLineBreakByClipping;
     NSDictionary *attributes = @{
         NSFontAttributeName: font,
         NSForegroundColorAttributeName: [UIColor whiteColor],
+        NSParagraphStyleAttributeName: paragraph,
     };
     CGSize textSize = [title sizeWithAttributes:attributes];
     CGFloat padX = fontSize * 0.75;
@@ -161,7 +165,14 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     path.lineWidth = 1.0;
     [path stroke];
 
-    [title drawInRect:CGRectInset(badge, padX * 0.5, padY * 0.4) withAttributes:attributes];
+    // Center the line box inside the pill, not the pill's top-left corner.
+    // UIKit's drawInRect: is top-aligned unless the rect matches the line box.
+    CGFloat textHeight = MAX(textSize.height, font.lineHeight);
+    CGRect textRect = CGRectMake(CGRectGetMinX(badge) + padX * 0.5,
+                                 CGRectGetMidY(badge) - textHeight / 2.0,
+                                 badgeWidth - padX,
+                                 textHeight);
+    [title drawInRect:textRect withAttributes:attributes];
     CGContextRestoreGState(ctx);
 }
 

@@ -35,7 +35,13 @@
 - (BOOL)isMachineSleepingImpl { return atomic_load(&_sleeping) ? YES : NO; }
 - (void)initializeCoreImpl {}
 - (void)runTimeSliceImpl:(size_t)milliseconds {}
-- (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {}
+- (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {
+    // NC1020's core sets `slept` on power keydown.  The fake mirrors it so the
+    // power-off overlay suppression can be tested at the backend boundary.
+    if (keyCode == 0x0F && down) {
+        atomic_store(&_sleeping, true);
+    }
+}
 - (void)loadStateImpl {}
 - (void)saveStateImpl {}
 - (BOOL)hasSavedStateImpl { return NO; }
@@ -147,6 +153,25 @@
     XCTAssertFalse([self.backend isMachineSleeping]);
     XCTAssertTrue([self.backend hasLcdChanges],
                   @"wake must repaint to remove the overlay");
+}
+
+- (void)testPowerKeydownDoesNotReportSleep {
+    [self.backend runTimeSlice:20];
+    uint8_t buffer[LWWQX_LCD_MAX_BYTES];
+    BOOL grey = NO;
+    [self.backend copyLcdBuffer:buffer greyMode:&grey];
+    [self.backend acknowledgeLcdChangesWithBuffer:buffer greyMode:grey machineSleeping:NO];
+    XCTAssertFalse([self.backend hasLcdChanges]);
+
+    [self.backend setKey:0x0F down:YES];
+    XCTAssertFalse([self.backend isMachineSleeping],
+                  @"explicit power-off must not show the sleep overlay");
+    XCTAssertFalse([self.backend hasLcdChanges],
+                  @"power-off sleep transition must not schedule a redraw");
+
+    [self.backend setKey:0x0F down:NO];
+    [self.backend runTimeSlice:20];
+    XCTAssertFalse([self.backend isMachineSleeping]);
 }
 
 - (void)testStaleAcknowledgementDoesNotClearNewerChange {

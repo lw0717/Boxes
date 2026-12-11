@@ -46,6 +46,10 @@ static const size_t kWQXLCD1bppBytes = 1600;
     std::atomic<bool> _lcdDirty;
     // Cached sleep state from the core, read by the UI without taking _lock.
     std::atomic<bool> _machineSleeping;
+    // Set when the app itself sends a power key.  NC1020's core sets `slept`
+    // on power keydown; that is a real shutdown, not the firmware sleep the
+    // overlay is meant to report.  Suppress the UI state while exiting.
+    std::atomic<bool> _powerOffRequested;
 }
 // Codes whose keyup stops the emulation loop right away, so no future slice
 // exists to flush a deferred release.  NC1020 power is 0x0F; NC3000 power is
@@ -76,6 +80,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
         _lcdSnapshotGrey = NO;
         _lcdDirty.store(false);
         _machineSleeping.store(false);
+        _powerOffRequested.store(false);
     }
     return self;
 }
@@ -90,7 +95,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
 // must hold _lock; a transition also marks the LCD dirty so the loop schedules
 // a redraw even when the emulated screen pixels did not change.
 - (void)refreshMachineSleepingStateLocked {
-    BOOL sleeping = [self isMachineSleepingImpl] ? YES : NO;
+    BOOL sleeping = (!_powerOffRequested.load() && [self isMachineSleepingImpl]) ? YES : NO;
     if (_machineSleeping.exchange(sleeping) != sleeping) {
         _lcdDirty.store(true);
     }
@@ -132,6 +137,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
     [_lock lock];
     @try {
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
+        _powerOffRequested.store(false);
         [self initializeCoreImpl];
         // The core was reset: force the next slice/view read to treat the LCD
         // as new even if it happens to match the pre-reset snapshot.
@@ -184,6 +190,9 @@ static const size_t kWQXLCD1bppBytes = 1600;
 - (void)setKey:(uint8_t)keyCode down:(BOOL)down {
     [_lock lock];
     @try {
+        if (down && [self isPowerKeyCode:keyCode]) {
+            _powerOffRequested.store(true);
+        }
         if (down) {
             _pendingKeyRelease[keyCode] = 0;
             [self setKeyImpl:keyCode down:YES];
