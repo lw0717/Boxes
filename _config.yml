@@ -14,12 +14,14 @@ baseurl:          ''
 rss:              RSS
 
 # bootstrap: use the remote theme for the site itself
-remote_theme: sighingnow/jekyll-gitbook
+remote_theme: lw0717/jekyll-gitbook
 
 toc:
   enabled: true
   h_min: 1
   h_max: 3
+
+favicon_path:     favicon.ico
 
 # markdown render engine.
 markdown:         kramdown
