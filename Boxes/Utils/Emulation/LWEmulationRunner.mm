@@ -75,6 +75,11 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     _thread = [[NSThread alloc] initWithTarget:self
                                       selector:@selector(loopCallback:)
                                         object:@(generation)];
+    // start/stop are main-thread calls and waitForLoopThreadExit briefly
+    // blocks the main thread (User-interactive QoS).  Match the simulation
+    // thread to that QoS so Xcode does not flag a priority inversion while
+    // it waits for the slice to finish.
+    _thread.qualityOfService = NSQualityOfServiceUserInteractive;
     [_thread start];
     _threadLaunched = YES;
 }
