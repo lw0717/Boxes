@@ -181,6 +181,11 @@ int nc3_dsp_set_firmware(const uint8_t *bytes, uint32_t len) {
     return 1;
 }
 
+void nc3_dsp_clear_firmware(void) {
+    std::memset(s_runtime_fw, 0, sizeof(s_runtime_fw));
+    s_has_runtime_fw = 0;
+}
+
 int nc3_dsp_has_firmware(void) { return s_has_runtime_fw; }
 
 static void boot_fw(int use_nand) {

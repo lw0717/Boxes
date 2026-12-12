@@ -15,16 +15,13 @@
 #import "UIButton+LW.h"
 #import "UIColor+LW.h"
 #import "MBProgressHUD+LW.h"
-#import <atomic>
+#import "LWEmulationRunner.h"
 
 // Pixel coordinates below refer to pics/NC1020.png and pics/NC3000.png
 // (both 1086 x 1448).  The whole photo is scaled to fit the screen and every
 // overlay is placed by the same scale, so the layout works on any device.
 static const CGFloat kRealMachineImageWidth = 1086.0;
 static const CGFloat kRealMachineImageHeight = 1448.0;
-// Sentinel meaning "no simulation thread has exited yet".  Generation 0 is a
-// valid thread generation, so 0 cannot be used as the initial value.
-static const unsigned long long kNoThreadExited = ~0ULL;
 
 // Highlight tint follows light/dark mode with the same palette as the on-screen
 // keyboard (UIButton+LW), so the two input surfaces stay visually consistent.
@@ -64,26 +61,6 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 @interface LWRealMachineDisplayViewController ()
 {
-    NSThread *_loopThread;
-    // stopEmulation waits for the old thread to actually finish before a new
-    // one can start, so a rapid stop->start can never run two CPU slices in
-    // parallel.  The thread records its exited generation under this condition.
-    NSCondition *_loopExitCondition;
-    // Generation of the thread we launched (main-thread only) and the last
-    // generation that actually exited (protected by _loopExitCondition).
-    // Tracking generations avoids a stale thread's late exit clearing the
-    // flag for a newer thread after a wait timeout.
-    unsigned long long _threadGeneration;
-    unsigned long long _threadExitedGeneration;
-    // Main-thread-only: NO means there is no launched thread to wait for,
-    // which is also the state on first launch.
-    BOOL _threadLaunched;
-    // Monotonic generation, bumped on every start/stop.  Each simulation thread
-    // captures the generation it was launched with and exits as soon as a newer
-    // generation appears, so a quick stop->start can't leave two threads alive
-    // (a shared bool flag would be seen as true again by the old sleeping thread).
-    std::atomic<unsigned long long> _loopGeneration;
-    BOOL _started;
     BOOL _stoppedForPowerOff;
     CGRect _lcdPixelRect;
     // Layout orientation of the toolbar; -1 = not laid out yet.  Only remake
@@ -92,6 +69,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 }
 @property (nonatomic, strong) LWWQXArchive *archive;
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
+@property (nonatomic, strong) LWEmulationRunner *emulationRunner;
 @property (nonatomic, strong) LWAudioOutput *audioOutput;
 @property (nonatomic, strong) UIView *machineView;
 @property (nonatomic, strong) UIImageView *imageView;
@@ -114,11 +92,6 @@ static UIColor *LWRealKeyHighlightColor(void) {
         self.keyButtons = [NSMutableArray array];
         self.toolbarButtons = [NSMutableDictionary dictionary];
         _toolbarLandscape = -1;
-        _loopGeneration.store(0);
-        _loopExitCondition = [[NSCondition alloc] init];
-        _threadGeneration = 0;
-        _threadExitedGeneration = kNoThreadExited;
-        _threadLaunched = NO;
     }
     return self;
 }
@@ -131,6 +104,12 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
     self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
     [self.backend initializeCore];
+
+    __weak typeof(self) weakSelf = self;
+    self.emulationRunner = [[LWEmulationRunner alloc] initWithBackend:self.backend redrawBlock:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf.lcdView setNeedsDisplay];
+    }];
 
     [self setupMachineUI];
 
@@ -153,8 +132,6 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    // Invalidate every launched thread by advancing the generation.
-    _loopGeneration.fetch_add(1);
 }
 
 #pragma mark - Photo + touch overlay
@@ -402,24 +379,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 #pragma mark - Emulation lifecycle
 
-- (void)waitForLoopThreadExit {
-    if (!_threadLaunched) return;
-    unsigned long long expected = _threadGeneration;
-    [_loopExitCondition lock];
-    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
-    while ((_threadExitedGeneration == kNoThreadExited || _threadExitedGeneration < expected) &&
-           [_loopExitCondition waitUntilDate:deadline]) {}
-    BOOL exited = (_threadExitedGeneration != kNoThreadExited && _threadExitedGeneration >= expected);
-    [_loopExitCondition unlock];
-    if (!exited) NSLog(@"lw0717: simulation thread did not exit before restart");
-    _threadLaunched = NO;
-    _loopThread = nil;
-}
-
 - (void)startEmulation {
-    if (_started) return;
-    [self waitForLoopThreadExit];
-    _started = YES;
+    if (self.emulationRunner.running) return;
     _stoppedForPowerOff = NO;
     [self.lcdView setBackend:self.backend];
     [self.lcdView setNeedsDisplay];
@@ -432,24 +393,12 @@ static UIColor *LWRealKeyHighlightColor(void) {
         [self.audioOutput start];
     }
 
-    // Each run gets its own generation.  A stale thread whose generation no
-    // longer matches will exit at its next loop check instead of running in
-    // parallel with the fresh thread after a rapid stop->start.
-    unsigned long long generation = _loopGeneration.load();
-    _threadGeneration = generation;
-    _loopThread = [[NSThread alloc] initWithTarget:self
-                                          selector:@selector(loopCallback:)
-                                            object:@(generation)];
-    [_loopThread start];
-    _threadLaunched = YES;
+    [self.emulationRunner start];
 }
 
 - (void)stopEmulationWithSaveState:(BOOL)saveState {
-    if (!_started) return;
-    _started = NO;
-    // Invalidate the current thread by advancing the generation.
-    _loopGeneration.fetch_add(1);
-    [self waitForLoopThreadExit];
+    if (!self.emulationRunner.running) return;
+    [self.emulationRunner stop];
 
     [self.audioOutput stop];
     self.audioOutput = nil;
@@ -466,36 +415,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
     [self stopEmulationWithSaveState:YES];
 }
 
-- (void)loopCallback:(NSNumber *)generationArg {
-    unsigned long long generation = [generationArg unsignedLongLongValue];
-    // Only the atomic generation is read here; reading the non-atomic _started
-    // from the simulation thread would be a data race.  Every stop advances the
-    // generation, so a stale thread always sees a mismatch and exits.
-    while (_loopGeneration.load() == generation) {
-        [self.backend runTimeSlice:20];
-        // Only post a redraw for frames where the LCD actually changed; see
-        // LWWQXMachineBackend for the dirty-flag lifecycle.
-        if ([self.backend hasLcdChanges]) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (self->_loopGeneration.load() == generation) {
-                    [self.lcdView setNeedsDisplay];
-                }
-            });
-        }
-        [NSThread sleepForTimeInterval:0.02];
-    }
-    [_loopExitCondition lock];
-    // A stale thread may exit after a wait timeout.  Never let it rewind the
-    // recorded exit generation of a newer thread.
-    if (_threadExitedGeneration == kNoThreadExited || generation > _threadExitedGeneration) {
-        _threadExitedGeneration = generation;
-    }
-    [_loopExitCondition signal];
-    [_loopExitCondition unlock];
-}
-
 - (void)handleSuspend:(NSNotification *)notification {
-    if (_started) [self stopEmulation];
+    if (self.emulationRunner.running) [self stopEmulation];
 }
 
 - (void)handleResume:(NSNotification *)notification {
@@ -529,7 +450,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 - (void)keyDown:(UIButton *)sender {
     if (sender.tag < kWQXCustomKeyCodeBegin) {
         // Power key: snapshot the AUTO file before shutdown blanks the LCD.
-        if (sender.tag == 0x0F || sender.tag == kWQXNC3000KeyPower) {
+        if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)sender.tag machine:self.archive.machine]) {
             [self.backend saveStateAuto];
         }
         [self.backend setKey:(uint8_t)sender.tag down:YES];
@@ -541,7 +462,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
     if (code < kWQXCustomKeyCodeBegin) {
         [self.backend setKey:(uint8_t)code down:NO];
     }
-    if (code == 0x0F || code == kWQXNC3000KeyPower) {
+    if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)code machine:self.archive.machine]) {
         _stoppedForPowerOff = YES;
         // Power-off: keep the last saved working screen for next launch.
         [self stopEmulationWithSaveState:NO];

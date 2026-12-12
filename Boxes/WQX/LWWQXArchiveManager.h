@@ -20,7 +20,6 @@
 + (instancetype)sharedInstance;
 
 - (LWWQXArchive *)archiveWithName:(NSString *)name;
-- (LWWQXArchive *)archiveCopyFrom:(LWWQXArchive *)archive withNewName:(NSString *)name;
 
 - (void)addArchive:(LWWQXArchive *)archive;
 /// 保存编辑结果；名字变更时同时迁移 config.json 的 key。
@@ -29,7 +28,6 @@
 /// Shared ROM-pool firmware is never deleted (other archives may use it).
 /// Returns NO only if config.json could not be written.
 - (BOOL)removeArchiveNamed:(NSString *)name;
-- (void)removeAllArchives;
 
 - (BOOL)save;
 

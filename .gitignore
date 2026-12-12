@@ -2,6 +2,9 @@
 .workbuddy-ai/
 .zcode/
 
+# Local Xcode signing settings (see Config/Local.xcconfig.example)
+Config/Local.xcconfig
+
 # macOS
 .DS_Store
 

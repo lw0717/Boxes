@@ -70,6 +70,11 @@ int      nc3_dsp_play_active(void);
  * (F7 10 3B 30 F7 10 3B 30 3D 28 at offset 0).  Call before nc3_dsp_boot();
  * takes effect on the next boot. */
 int      nc3_dsp_set_firmware(const uint8_t *bytes, uint32_t len);
+/* Forget any previously injected runtime firmware.  The emulator core keeps
+ * process-global DSP state, so this must be called before initializing a
+ * different archive; otherwise a missing/invalid 061.dat would silently reuse
+ * the previous emulator's dump. */
+void     nc3_dsp_clear_firmware(void);
 /* 1 if a runtime-injected firmware is active (rather than the stub). */
 int      nc3_dsp_has_firmware(void);
 

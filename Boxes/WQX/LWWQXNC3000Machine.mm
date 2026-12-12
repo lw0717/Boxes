@@ -69,14 +69,18 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     wqx::nc3000::NC3000Config config = MakeNC3000Config(self.archive);
     NSLog(@"lw0717: NC3000 NOR=%s NAND=%s", config.nor_path.c_str(), config.nand_path.c_str());
 
-    // A real 061.dat must be injected before Initialize() so the DSP boots
-    // with the genuine image; without it the stub produces noise, so stay
-    // silent (handled by hasAudio / ReadAudio).
-    NSString *dspPath = [[LWFileTools documentDirectoryPath]
-                         stringByAppendingPathComponent:self.archive.dspFirmwarePath];
-    if (self.archive.dspFirmwarePath.length &&
+    // DSP firmware lives in process-global core state.  Clear it before each
+    // archive so a missing/invalid 061.dat cannot inherit the previous
+    // emulator's dump.  A real 061.dat must be injected before Initialize() so
+    // the DSP boots with the genuine image; without it the stub produces
+    // noise, so stay silent (handled by hasAudio / ReadAudio).
+    wqx::nc3000::ClearFirmware();
+    std::string dspCppPath = LWAbsolutePath([LWFileTools documentDirectoryPath],
+                                            self.archive.dspFirmwarePath);
+    NSString *dspPath = dspCppPath.empty() ? nil : @(dspCppPath.c_str());
+    if (dspPath.length &&
         [[NSFileManager defaultManager] fileExistsAtPath:dspPath]) {
-        BOOL ok = wqx::nc3000::LoadFirmware(dspPath.UTF8String);
+        BOOL ok = wqx::nc3000::LoadFirmware(dspCppPath);
         NSLog(@"lw0717: 061.dat firmware %@", ok ? @"accepted" : @"REJECTED (bad header/size)");
     }
     wqx::nc3000::Initialize(config);

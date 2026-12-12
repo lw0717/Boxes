@@ -17,44 +17,19 @@
 #import "MBProgressHUD+LW.h"
 #import "UIColor+LW.h"
 #import "LWAutolayout.h"
-#include <atomic>
+#import "LWEmulationRunner.h"
 
 // Posted by SceneDelegate on scene foreground/background transitions so the
 // running emulator can suspend/resume.  Deliberately app-scoped (the emulator
 // lives in the visible RootVC).
 static NSString * const LWEmulatorResumeNotification = @"LWEmulatorResumeNotification";
 static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotification";
-// Sentinel meaning "no simulation thread has exited yet".  Generation 0 is a
-// valid thread generation, so 0 cannot be used as the initial value.
-static const unsigned long long kNoThreadExited = ~0ULL;
 
 @interface LWWQXRootViewController () <LWKeyboardViewDelegate>
 {
-    NSThread *_wqxLoopThread;
-    // stopEmulation waits for the old thread to actually finish before a new
-    // one can start, so a rapid stop->start can never run two CPU slices in
-    // parallel.  The thread records its exited generation under this condition.
-    NSCondition *_loopExitCondition;
-    // Generation of the thread we launched (main-thread only) and the last
-    // generation that actually exited (protected by _loopExitCondition).
-    // Tracking generations avoids a stale thread's late exit clearing the
-    // flag for a newer thread after a wait timeout.
-    unsigned long long _threadGeneration;
-    unsigned long long _threadExitedGeneration;
-    // Main-thread-only: NO means there is no launched thread to wait for,
-    // which is also the state on first launch.
-    BOOL _threadLaunched;
-    // Monotonic generation, bumped on every stop.  Each simulation thread
-    // captures the generation it was launched with and exits when a newer one
-    // appears, so a rapid stop->start can't leave a stale sleeping thread alive
-    // (a shared bool flag would be seen as true again by the old thread).
-    // Atomic: written on the main thread, read by the simulation thread.
-    std::atomic<unsigned long long> _loopGeneration;
     // YES only when the user explicitly powered off / popped away; in that case
     // viewWillAppear must NOT restart the emulator.
     BOOL _stoppedForPowerOff;
-    // Main-thread-only guard making start/stop idempotent.
-    BOOL _emulationStarted;
     // Last style applied to screenView.  Bounds are correct only after layout,
     // so the initial style from viewDidLoad may need correcting later.
     LWScreenStyle _appliedScreenStyle;
@@ -71,6 +46,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 @property (nonatomic, strong) LWAudioOutput *audioOutput;
 
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
+@property (nonatomic, strong) LWEmulationRunner *emulationRunner;
 
 @end
 
@@ -79,11 +55,6 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {
     if (self = [super init]) {
         self.archive = archive;
-        _loopGeneration.store(0);
-        _loopExitCondition = [[NSCondition alloc] init];
-        _threadGeneration = 0;
-        _threadExitedGeneration = kNoThreadExited;
-        _threadLaunched = NO;
     }
     return self;
 }
@@ -116,6 +87,12 @@ static const unsigned long long kNoThreadExited = ~0ULL;
     self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
     [self.backend initializeCore];
 
+    __weak typeof(self) weakSelf = self;
+    self.emulationRunner = [[LWEmulationRunner alloc] initWithBackend:self.backend redrawBlock:^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [[strongSelf.screenView lcdView] setNeedsDisplay];
+    }];
+
     [self startEmulation];
 
     // Resume/suspend when the scene enters foreground/background.  Without
@@ -133,24 +110,8 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 #pragma mark - Emulation lifecycle (idempotent, main-thread only)
 
-- (void)waitForLoopThreadExit {
-    if (!_threadLaunched) return;
-    unsigned long long expected = _threadGeneration;
-    [_loopExitCondition lock];
-    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
-    while ((_threadExitedGeneration == kNoThreadExited || _threadExitedGeneration < expected) &&
-           [_loopExitCondition waitUntilDate:deadline]) {}
-    BOOL exited = (_threadExitedGeneration != kNoThreadExited && _threadExitedGeneration >= expected);
-    [_loopExitCondition unlock];
-    if (!exited) NSLog(@"lw0717: simulation thread did not exit before restart");
-    _threadLaunched = NO;
-    _wqxLoopThread = nil;
-}
-
 - (void)startEmulation {
-    if (_emulationStarted) return;
-    [self waitForLoopThreadExit];
-    _emulationStarted = YES;
+    if (self.emulationRunner.running) return;
     _stoppedForPowerOff = NO;
 
     // Rebuild the screen if it was torn down by a previous disappear.
@@ -168,25 +129,12 @@ static const unsigned long long kNoThreadExited = ~0ULL;
         [self.audioOutput start];
     }
 
-    // Launch the thread with the current generation so a stale thread from a
-    // previous run can detect that it is no longer current and exit.
-    unsigned long long generation = _loopGeneration.load();
-    _threadGeneration = generation;
-    _wqxLoopThread = [[NSThread alloc] initWithTarget:self
-                                             selector:@selector(wqxloopThreadCallback:)
-                                               object:@(generation)];
-    [_wqxLoopThread start];
-    _threadLaunched = YES;
+    [self.emulationRunner start];
 }
 
 - (void)stopEmulationWithSaveState:(BOOL)saveState {
-    if (!_emulationStarted) return;
-    _emulationStarted = NO;
-    // Invalidate the running thread by advancing the generation; it will exit
-    // at its next loop check (no run loop is involved, so performSelector is not
-    // used here).
-    _loopGeneration.fetch_add(1);
-    [self waitForLoopThreadExit];
+    if (!self.emulationRunner.running) return;
+    [self.emulationRunner stop];
 
     [self.audioOutput stop];
     self.audioOutput = nil;
@@ -205,7 +153,7 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)handleEmulatorSuspend:(NSNotification *)notification {
     // stopEmulation persists the state; don't save twice.
-    if (_emulationStarted) {
+    if (self.emulationRunner.running) {
         [self stopEmulation];
     }
 }
@@ -263,8 +211,6 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    // Invalidate every launched thread by advancing the generation.
-    _loopGeneration.fetch_add(1);
 }
 
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
@@ -310,40 +256,6 @@ static const unsigned long long kNoThreadExited = ~0ULL;
         self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
     [self applyCustomKeyStateTitles];
-}
-
-- (void)wqxloopThreadCallback:(NSNumber *)generationArg {
-    unsigned long long generation = [generationArg unsignedLongLongValue];
-    // Only the atomic generation is read here; reading the non-atomic
-    // _emulationStarted from the simulation thread would be a data race.
-    // Every stop advances the generation, so a stale thread always exits.
-    while (_loopGeneration.load() == generation) {
-        [self.backend runTimeSlice:20];
-        // Only schedule a redraw when the backend detected an LCD change.
-        // The flag is cleared by drawRect's explicit acknowledge after it has
-        // copied the buffer, so a failed tryLock leaves it set and the next
-        // slice retries.
-        if ([self.backend hasLcdChanges]) {
-            // Guard against a torn-down screenView during stop: dispatch_async
-            // avoids blocking the simulation thread on the main thread (the
-            // old dispatch_sync could deadlock if the main thread was waiting
-            // on the backend lock held here).
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (self->_loopGeneration.load() == generation) {
-                    [[self.screenView lcdView] setNeedsDisplay];
-                }
-            });
-        }
-        [NSThread sleepForTimeInterval:0.02];
-    }
-    [_loopExitCondition lock];
-    // A stale thread may exit after a wait timeout.  Never let it rewind the
-    // recorded exit generation of a newer thread.
-    if (_threadExitedGeneration == kNoThreadExited || generation > _threadExitedGeneration) {
-        _threadExitedGeneration = generation;
-    }
-    [_loopExitCondition signal];
-    [_loopExitCondition unlock];
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
@@ -434,12 +346,14 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 }
 
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {
+#if DEBUG
     NSLog(@"lw0717: Did keydown with keycode: %zd\n", keyCode);
+#endif
     if (keyCode < kWQXCustomKeyCodeBegin) {
         // Power key: snapshot the AUTO file BEFORE the firmware starts shutting
         // down and blanks the LCD, so re-entering resumes the working screen.
         // The manual snapshot is untouched (auto file is separate).
-        if (keyCode == 0x0F || keyCode == kWQXNC3000KeyPower) {
+        if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)keyCode machine:self.archive.machine]) {
             [self.backend saveStateAuto];
         }
         [self.backend setKey:(uint8_t)keyCode down:YES];
@@ -447,13 +361,15 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 }
 
 - (void)keyboardView:(LWKeyboardView *)view didKeyup:(NSInteger)keyCode {
+#if DEBUG
     NSLog(@"lw0717: Did keyup with keycode: %zd\n", keyCode);
+#endif
     if (keyCode < kWQXCustomKeyCodeBegin) {
         [self.backend setKey:(uint8_t)keyCode down:NO];
-        // NC1020's 0x0F is power; on NC3000 0x0F means 发音暂停 and the
-        // dedicated ON/OFF button uses its own virtual keycode instead.
-        if (keyCode == 0x0F || keyCode == kWQXNC3000KeyPower) {
+        if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)keyCode machine:self.archive.machine]) {
+#if DEBUG
             NSLog(@"lw0717: 电源");
+#endif
             _stoppedForPowerOff = YES;   // prevent viewWillAppear from restarting
             // Power-off: stop without saving, so the last saved working screen
             // is preserved for the next launch.

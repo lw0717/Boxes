@@ -179,6 +179,10 @@ bool LoadFirmware(const std::string& path) {
     return true;
 }
 
+void ClearFirmware() {
+    nc3_dsp_clear_firmware();
+}
+
 bool HasFirmware() {
     return nc3_dsp_has_firmware() != 0;
 }

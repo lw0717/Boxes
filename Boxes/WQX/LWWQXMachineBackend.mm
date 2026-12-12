@@ -69,6 +69,11 @@ static const size_t kWQXLCD1bppBytes = 1600;
     return [[LWWQXNC1020Machine alloc] initWithArchive:archive];
 }
 
++ (BOOL)isPowerKeyCode:(uint8_t)code machine:(NSInteger)machine {
+    // NC1020 power is 0x0F; on NC3000 0x0F is 发音暂停 and ON/OFF is 0x44.
+    return machine == 1 ? (code == 0x44) : (code == 0x0F);
+}
+
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {
     if (self = [super init]) {
         self.archive = archive;
@@ -118,7 +123,7 @@ static const size_t kWQXLCD1bppBytes = 1600;
 }
 
 - (BOOL)isPowerKeyCode:(uint8_t)code {
-    return self.archive.machine == 1 ? (code == 0x44) : (code == 0x0F);
+    return [LWWQXMachineBackend isPowerKeyCode:code machine:self.archive.machine];
 }
 
 // Release every key that is still logically held, immediately.  Used before

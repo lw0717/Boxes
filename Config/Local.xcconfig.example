@@ -1,0 +1,3 @@
+// Copy this file to Local.xcconfig (gitignored) and fill in your own team.
+// Never commit the real value.
+DEVELOPMENT_TEAM = <TEAM_ID>

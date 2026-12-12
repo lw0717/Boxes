@@ -87,23 +87,19 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 }
 
 - (id)init {
-    if ([super init]) {
+    if (self = [super init]) {
         [self initVars];
         return self;
-    } else {
-        return Nil;
     }
+    return nil;
 }
 
 - (id)initWithFrame:(CGRect)frame {
-    if ([super initWithFrame:frame]) {
+    if (self = [super initWithFrame:frame]) {
         [self initVars];
-
-
         return self;
-    } else {
-        return Nil;
     }
+    return nil;
 }
 
 // A different backend may have a completely different LCD payload.  Drop the

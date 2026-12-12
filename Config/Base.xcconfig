@@ -1,0 +1,7 @@
+// Shared build configuration.
+//
+// Local signing settings are intentionally kept out of the repository.
+// Each developer can copy Local.xcconfig.example to Local.xcconfig and fill
+// in their own DEVELOPMENT_TEAM. The optional include keeps clean checkouts
+// buildable without any local signing setup.
+#include? "Local.xcconfig"

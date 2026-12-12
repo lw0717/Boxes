@@ -24,6 +24,24 @@
     XCTAssertNil([[LWWQXArchive alloc] initWithDictionary:(id)@"not-a-dictionary"]);
 }
 
+- (void)testWrongTypedFieldsKeepDefaults {
+    NSDictionary *dict = @{
+        @"name": @42,
+        @"directory": [NSNull null],
+        @"obj_rom": @7,
+        @"machine": @"nc3000",
+        @"speed_up": [NSNull null],
+        @"muted": @[]
+    };
+    LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:dict];
+    XCTAssertNotNil(archive);
+    XCTAssertEqualObjects(archive.directory, @"nc1020");
+    XCTAssertEqualObjects(archive.romName, @"obj_lu.bin");
+    XCTAssertEqual(archive.machine, 0);
+    XCTAssertFalse(archive.speedUp);
+    XCTAssertFalse(archive.muted);
+}
+
 - (void)testMachineAndOptionalFieldsRoundTrip {
     NSDictionary *dict = @{
         @"name": @"nc3000",

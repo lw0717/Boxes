@@ -32,7 +32,7 @@ xcodebuild -project Boxes.xcodeproj -scheme Boxes \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。`project.yml` 中 `DEVELOPMENT_TEAM` 留空，重新 generate 后如需真机签名，请在 Xcode 中重新选择团队。
+修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。签名团队不写在 `project.yml` / `pbxproj` 里：如需真机签名，复制 `Config/Local.xcconfig.example` 为 `Config/Local.xcconfig` 并填入自己的 `DEVELOPMENT_TEAM`。`Config/Local.xcconfig` 已被 gitignore，仓库中只保留空的 Base 配置。
 
 ## App Store
 

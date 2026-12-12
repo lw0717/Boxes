@@ -79,88 +79,6 @@ static dispatch_once_t _wqx_once_token;
     return self.archives[name];
 }
 
-- (LWWQXArchive *)archiveCopyFrom:(LWWQXArchive *)archive withNewName:(NSString *)name {
-
-    NSString *documentPath = [LWFileTools documentDirectoryPath];
-    NSString *newArchiveDirectoryPath = [documentPath stringByAppendingPathComponent:@"nc1020"];
-    BOOL isDir;
-    if (![LWFileTools fileExistsAtPath:newArchiveDirectoryPath isDirectory:&isDir]) {
-        [LWFileTools createDirectoryAtPath:newArchiveDirectoryPath error:Nil];
-    }
-
-    LWWQXArchive *newArchive = [[LWWQXArchive alloc] initWithName:name directory:@"nc1020"];
-
-    NSString *srcNorFlashPath;
-    NSString *srcStatesPath;
-    NSString *romDirectoryPath = [LWFileTools documentDirectoryPath];
-
-    if (archive != Nil) {
-        // Firmware is immutable: share the pool entries (all slots, including
-        // NC3000's NAND/nand0/DSP) instead of writing private copies.  Legacy
-        // sources are migrated on load, so a source here is normally pooled.
-        newArchive.romPoolRefs = [archive.romPoolRefs mutableCopy];
-        newArchive.machine = archive.machine;
-        newArchive.romName = archive.romName;
-        newArchive.flsName = archive.flsName;
-        newArchive.norFlashName = archive.norFlashName;
-        newArchive.statesName = archive.statesName;
-        newArchive.nandName = archive.nandName;
-        newArchive.nand0Name = archive.nand0Name;
-        newArchive.dspFirmwareName = archive.dspFirmwareName;
-        srcNorFlashPath = [documentPath stringByAppendingPathComponent:archive.norFlashPath];
-        srcStatesPath = [documentPath stringByAppendingPathComponent:archive.statesPath];
-    } else {
-        srcNorFlashPath = [romDirectoryPath stringByAppendingPathComponent:@"nc1020.fls"];
-        srcStatesPath = [romDirectoryPath stringByAppendingPathComponent:@"nc1020.sts"];
-        // No source archive: register the bundled ROM into the pool once.
-        NSString *bundledRom = [romDirectoryPath stringByAppendingPathComponent:@"obj_lu.bin"];
-        NSError *poolError = nil;
-        newArchive.romPoolName = [LWWQXRomPool registerRomAtPath:bundledRom
-                                                     originalName:newArchive.romName
-                                                        outCopied:NULL
-                                                            error:&poolError];
-        if (!newArchive.romPoolName) {
-            NSLog(@"lw0717: copy-from-default ROM pool registration failed: %@", poolError);
-        }
-    }
-
-    NSError *error = nil;
-    // Firmware is shared via newArchive.romPoolRefs (path getters resolve into
-    // the pool), so there is deliberately no per-archive firmware copy here.
-    // Only the writable/state files below are copied.
-    NSString *flsPath = [documentPath stringByAppendingPathComponent:newArchive.flsPath];
-    if (![LWFileTools fileExistsAtPath:flsPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcNorFlashPath toPath:flsPath error:&error];
-        if (error) NSLog(@"lw0717: copy fls failed: %@", error), error = nil;
-    }
-
-    NSString *norFlashPath = [documentPath stringByAppendingPathComponent:newArchive.norFlashPath];
-    if (![LWFileTools fileExistsAtPath:norFlashPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcNorFlashPath toPath:norFlashPath error:&error];
-        if (error) NSLog(@"lw0717: copy norFlash failed: %@", error), error = nil;
-    }
-
-    NSString *statesPath = [documentPath stringByAppendingPathComponent:newArchive.statesPath];
-    if (![LWFileTools fileExistsAtPath:statesPath isDirectory:&isDir]) {
-        [LWFileTools copyItemAtPath:srcStatesPath toPath:statesPath error:&error];
-        if (error) NSLog(@"lw0717: copy states failed: %@", error), error = nil;
-    }
-
-    // Copy the auto-resume snapshot too, so a duplicated archive resumes at
-    // the same point.  Fresh archives have no auto file to copy.
-    if (archive != Nil) {
-        NSString *srcAutoPath = [documentPath stringByAppendingPathComponent:archive.autoStatesPath];
-        NSString *autoPath = [documentPath stringByAppendingPathComponent:newArchive.autoStatesPath];
-        if ([LWFileTools fileExistsAtPath:srcAutoPath isDirectory:&isDir] &&
-            ![LWFileTools fileExistsAtPath:autoPath isDirectory:&isDir]) {
-            [LWFileTools copyItemAtPath:srcAutoPath toPath:autoPath error:&error];
-            if (error) NSLog(@"lw0717: copy auto states failed: %@", error), error = nil;
-        }
-    }
-
-    return newArchive;
-}
-
 - (BOOL)removeArchiveNamed:(NSString *)name {
     if (!name.length) return YES;
     LWWQXArchive *archive = _archives[name];
@@ -224,10 +142,6 @@ static dispatch_once_t _wqx_once_token;
 
     [_archives removeObjectForKey:name];
     return [self save];
-}
-
-- (void)removeAllArchives {
-    [_archives removeAllObjects];
 }
 
 - (void)addArchive:(LWWQXArchive *)archive {

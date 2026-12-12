@@ -14,10 +14,27 @@
 
 @end
 
+// config.json is user-writable and may come from an older version or a
+// partially written file.  Ignore wrong-typed values instead of letting a
+// non-string path or NSNull reach the file/C++ boundary.
+static NSString *LWConfigString(NSDictionary *dict, NSString *key, NSString *fallback) {
+    id value = dict[key];
+    return [value isKindOfClass:[NSString class]] ? value : fallback;
+}
+
+static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
+    id value = dict[key];
+    return [value isKindOfClass:[NSNumber class]] ? value : nil;
+}
+
 @implementation LWWQXArchive
 
 - (instancetype)init {
     if (self = [super init]) {
+        // Legacy archives lived in the shared "nc1020" directory.  Keep a
+        // usable fallback so a corrupt/missing directory field cannot leave
+        // nil paths for the cores and file helpers.
+        self.directory = @"nc1020";
         self.romName = @"obj_lu.bin";
         self.flsName = @"obj_nc1020.fls";
         self.norFlashName = @"archive_nc1020.fls";
@@ -35,21 +52,12 @@
     if (![dict isKindOfClass:[NSDictionary class]]) {
         return nil;
     }
-    // Start from -init so missing keys in an old/partial config keep the
-    // default file names instead of leaving nil paths for the cores.
+    // Start from -init so missing or wrong-typed keys keep the default file
+    // names instead of leaving nil paths for the cores.
     if (self = [self init]) {
-        NSString *name = dict[@"name"];
-        if (name) {
-            self.name = name;
-        }
-        NSString *directory = dict[@"directory"];
-        if (directory) {
-            self.directory = directory;
-        }
-        NSString *romName = dict[@"obj_rom"];
-        if (romName) {
-            self.romName = romName;
-        }
+        self.name = LWConfigString(dict, @"name", self.name);
+        self.directory = LWConfigString(dict, @"directory", self.directory);
+        self.romName = LWConfigString(dict, @"obj_rom", self.romName);
         // New multi-slot pool references (NC3000 has four firmware slots).
         NSDictionary *refs = dict[@"rom_pool_refs"];
         if ([refs isKindOfClass:[NSDictionary class]]) {
@@ -62,54 +70,25 @@
         }
         // Legacy single ROM reference, read last so it wins for the ROM slot
         // on configs written by the earlier version.
-        NSString *romPoolName = dict[@"rom_pool"];
-        if ([romPoolName isKindOfClass:[NSString class]] && romPoolName.length) {
+        NSString *romPoolName = LWConfigString(dict, @"rom_pool", nil);
+        if (romPoolName.length) {
             self.romPoolName = romPoolName;
         }
-        NSString *flsName = dict[@"obj_fls"];
-        if (flsName) {
-            self.flsName = flsName;
-        }
-        NSString *fls = dict[@"archive_fls"];
-        if (fls) {
-            self.norFlashName = fls;
-        }
-        NSString *sts = dict[@"archive_sts"];
-        if (sts) {
-            self.statesName = sts;
-        }
-        NSString *autoSts = dict[@"archive_sts_auto"];
-        if (autoSts) {
-            self.autoStatesName = autoSts;
-        }
-        NSNumber *machine = dict[@"machine"];
-        if (machine) {
-            self.machine = machine.integerValue;
-        }
-        NSString *nand = dict[@"nand"];
-        if (nand) {
-            self.nandName = nand;
-        }
-        NSString *nand0 = dict[@"nand0"];
-        if (nand0) {
-            self.nand0Name = nand0;
-        }
-        NSString *dsp = dict[@"dsp"];
-        if (dsp) {
-            self.dspFirmwareName = dsp;
-        }
-        NSNumber *realDisplay = dict[@"real_machine_display"];
-        if (realDisplay) {
-            self.realMachineDisplay = realDisplay.boolValue;
-        }
-        NSNumber *speed = dict[@"speed_up"];
-        if (speed) {
-            self.speedUp = speed.boolValue;
-        }
-        NSNumber *muted = dict[@"muted"];
-        if (muted) {
-            self.muted = muted.boolValue;
-        }
+        self.flsName = LWConfigString(dict, @"obj_fls", self.flsName);
+        self.norFlashName = LWConfigString(dict, @"archive_fls", self.norFlashName);
+        self.statesName = LWConfigString(dict, @"archive_sts", self.statesName);
+        self.autoStatesName = LWConfigString(dict, @"archive_sts_auto", self.autoStatesName);
+        NSNumber *machine = LWConfigNumber(dict, @"machine");
+        if (machine != nil) self.machine = machine.integerValue;
+        self.nandName = LWConfigString(dict, @"nand", self.nandName);
+        self.nand0Name = LWConfigString(dict, @"nand0", self.nand0Name);
+        self.dspFirmwareName = LWConfigString(dict, @"dsp", self.dspFirmwareName);
+        NSNumber *realDisplay = LWConfigNumber(dict, @"real_machine_display");
+        if (realDisplay != nil) self.realMachineDisplay = realDisplay.boolValue;
+        NSNumber *speed = LWConfigNumber(dict, @"speed_up");
+        if (speed != nil) self.speedUp = speed.boolValue;
+        NSNumber *muted = LWConfigNumber(dict, @"muted");
+        if (muted != nil) self.muted = muted.boolValue;
     }
     return self;
 }

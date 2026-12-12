@@ -37,7 +37,15 @@ void read_nand0_file(){
         fseek(f, 0, SEEK_END);
         long long fsize = ftell(f);
         fseek(f, 0, SEEK_SET);  /* same as rewind(f); */
-        printf("<nand0_file_size=%llu>\n",fsize);
+        printf("<nand0_file_size=%lld>\n",fsize);
+        /* ftell() returns -1 on failure; passing it to fread() as a size_t
+         * would request an enormous read and corrupt memory.  Treat that as
+         * an empty dump: the all-FF pages above are already initialized. */
+        if (fsize < 0) {
+            printf("%s size lookup failed; keep synthesized all-FF pages\n",
+                   nc2k_rom.nand0Path.c_str());
+            fsize = 0;
+        }
         if (fsize > 64*528) {
             /* 用户可能把 .nand 误选进可选的 nand0 槽；直接 fread 会覆盖
              * 后面的 NAND 数据区，Release 下 assert 被禁用时更危险。 */
@@ -45,7 +53,7 @@ void read_nand0_file(){
                    nc2k_rom.nand0Path.c_str(), 64*528, fsize);
             fsize = 64*528;
         }
-        fread(p0, fsize, 1, f);
+        if (fsize > 0) fread(p0, (size_t)fsize, 1, f);
         fclose(f);
     }
     for(int i=0;i<sizeof(nand_magic)-1;i++){
@@ -69,8 +77,16 @@ void read_nand_file(){
         fseek(f, 0, SEEK_END);
         long long fsize = ftell(f);
         fseek(f, 0, SEEK_SET);  /* same as rewind(f); */
-        printf("<nand_file_size=%llu>\n",fsize);
+        printf("<nand_file_size=%lld>\n",fsize);
         long long expected_size=num_nand_pages*528-64*528;
+        /* ftell() can fail and return -1; never feed that to fread().  The
+         * buffer was already filled with 0xFF above, so an unreadable file is
+         * equivalent to an empty NAND dump. */
+        if (fsize < 0) {
+            printf("%s size lookup failed; keep all-FF pages\n",
+                   nc2k_rom.nandFlashPath.c_str());
+            fsize = 0;
+        }
         if(fsize<expected_size){
             printf("%s expected_size=%lld, actual_size=%lld; pad with 0xFF\n",nc2k_rom.nandFlashPath.c_str(),expected_size,fsize);
         }
@@ -79,7 +95,7 @@ void read_nand_file(){
             fsize=expected_size;
         }
         assert(fsize + 64*528 <= (int)sizeof(nand));
-        fread(p0, fsize, 1, f);
+        if (fsize > 0) fread(p0, (size_t)fsize, 1, f);
         fclose(f);
     }
 

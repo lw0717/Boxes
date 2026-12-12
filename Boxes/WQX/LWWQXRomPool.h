@@ -13,6 +13,8 @@
 
 #import <Foundation/Foundation.h>
 
+NS_ASSUME_NONNULL_BEGIN
+
 @class LWWQXArchive;
 
 /// Firmware slots that may live in the global pool.  Values are also the
@@ -88,3 +90,5 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotDSP;     // NC3000 061.dat (speec
 + (BOOL)removeUnreferencedRomNamed:(NSString *)name error:(NSError **)error;
 
 @end
+
+NS_ASSUME_NONNULL_END

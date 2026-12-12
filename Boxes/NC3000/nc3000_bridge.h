@@ -48,6 +48,9 @@ void SetKey(uint8_t key_code, bool down);
 // Returns true if accepted.  No firmware bytes are stored by the bridge beyond
 // the in-memory copy inside the DSP core.  Must be called before Initialize().
 bool LoadFirmware(const std::string& path);
+// Forget a firmware injected for a previous emulator.  Call before loading a
+// new archive so a missing/invalid 061.dat cannot reuse stale DSP state.
+void ClearFirmware();
 // True if a real 061.dat firmware has been injected.
 bool HasFirmware();
 

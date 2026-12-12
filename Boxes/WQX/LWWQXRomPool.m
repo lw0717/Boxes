@@ -14,6 +14,19 @@ NSString * const LWWQXRomSlotNAND  = @"nand";
 NSString * const LWWQXRomSlotNAND0 = @"nand0";
 NSString * const LWWQXRomSlotDSP   = @"dsp";
 
+// Intermediate files used by registerRomAtPath:.  They are hidden from the
+// pool UI so a crash between copy and rename does not surface as an orphan
+// "firmware" entry.
+static NSString * const kRomPoolTempExtension = @"tmp";
+
+static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_LENGTH]) {
+    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+        [hex appendFormat:@"%02x", digest[i]];
+    }
+    return [hex copy];
+}
+
 @implementation LWWQXRomPool
 
 + (NSString *)poolDirectoryName {
@@ -109,17 +122,41 @@ NSString * const LWWQXRomSlotDSP   = @"dsp";
     if (!data) return nil;
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     if (!CC_SHA256(data.bytes, (CC_LONG)data.length, digest)) return nil;
-    NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
-        [hex appendFormat:@"%02x", digest[i]];
-    }
-    return [hex copy];
+    return LWHexSHA256Digest(digest);
 }
 
+// Stream the dump instead of mapping/loading the whole file: NC3000 NAND
+// images are tens of megabytes and several archives can be migrated at once.
 + (nullable NSString *)sha256OfFileAtPath:(NSString *)path {
     if (!path.length) return nil;
-    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
-    return [self sha256OfData:data];
+    FILE *file = fopen(path.fileSystemRepresentation, "rb");
+    if (!file) return nil;
+
+    CC_SHA256_CTX context;
+    CC_SHA256_Init(&context);
+    unsigned char chunk[64 * 1024];
+    size_t total = 0;
+    BOOL failed = NO;
+    while (1) {
+        size_t read = fread(chunk, 1, sizeof(chunk), file);
+        if (read > 0) {
+            total += read;
+            CC_SHA256_Update(&context, chunk, (CC_LONG)read);
+        }
+        if (read < sizeof(chunk)) {
+            // A short read is either EOF or an error.  Stop immediately in
+            // both cases instead of calling fread() again on an
+            // indeterminate/error stream.
+            if (ferror(file)) failed = YES;
+            break;
+        }
+    }
+    fclose(file);
+    if (failed || total == 0) return nil;
+
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(digest, &context);
+    return LWHexSHA256Digest(digest);
 }
 
 + (nullable NSString *)registerRomData:(NSData *)data
@@ -149,14 +186,18 @@ NSString * const LWWQXRomSlotDSP   = @"dsp";
     }
 
     NSError *writeError = nil;
-    if (![data writeToFile:dst options:NSDataWritingAtomic error:&writeError]) {
+    BOOL copied = [data writeToFile:dst options:NSDataWritingAtomic error:&writeError];
+    if (!copied) {
         if (![fm fileExistsAtPath:dst]) {
             NSLog(@"lw0717: ROM pool write failed: %@", writeError);
             if (error) *error = writeError;
             return nil;
         }
+        // Another caller created the same content-addressed file first.
+        // Report a dedup hit rather than claiming this call wrote it.
+        copied = NO;
     }
-    if (outCopied) *outCopied = YES;
+    if (outCopied) *outCopied = copied;
     return poolName;
 }
 
@@ -164,14 +205,60 @@ NSString * const LWWQXRomSlotDSP   = @"dsp";
                               originalName:(NSString *)originalName
                                    outCopied:(nullable BOOL *)outCopied
                                        error:(NSError **)error {
+    if (outCopied) *outCopied = NO;
     if (!sourcePath.length) {
         if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:2
                                             userInfo:@{NSLocalizedDescriptionKey: @"ROM source not found"}];
         return nil;
     }
-    NSData *data = [NSData dataWithContentsOfFile:sourcePath options:NSDataReadingMappedIfSafe error:error];
-    if (!data) return nil;
-    return [self registerRomData:data originalName:originalName outCopied:outCopied error:error];
+    NSString *hash = [self sha256OfFileAtPath:sourcePath];
+    if (!hash) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:3
+                                            userInfo:@{NSLocalizedDescriptionKey: @"ROM hash failed"}];
+        return nil;
+    }
+    NSString *ext = originalName.pathExtension.length ? originalName.pathExtension : @"bin";
+    NSString *poolName = [NSString stringWithFormat:@"%@.%@", hash, ext];
+
+    NSString *poolDir = [self ensurePoolDirectory];
+    NSString *dst = [poolDir stringByAppendingPathComponent:poolName];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if ([fm fileExistsAtPath:dst]) {
+        return poolName;  // identical dump already pooled — dedup hit
+    }
+
+    // Copy to a unique temporary file first, then atomically move it into
+    // place.  A direct copy can be interrupted and leave a half-written dump
+    // at the final name; later calls would mistake it for a valid dedup hit.
+    NSString *tmpName = [NSString stringWithFormat:@".%@.%@.%@",
+                         poolName, [NSUUID UUID].UUIDString, kRomPoolTempExtension];
+    NSString *tmpPath = [poolDir stringByAppendingPathComponent:tmpName];
+    NSError *copyError = nil;
+    if (![fm copyItemAtPath:sourcePath toPath:tmpPath error:&copyError]) {
+        [fm removeItemAtPath:tmpPath error:nil];
+        if ([fm fileExistsAtPath:dst]) {
+            // Another caller won the race; the final file is already there.
+            return poolName;
+        }
+        NSLog(@"lw0717: ROM pool copy failed: %@", copyError);
+        if (error) *error = copyError;
+        return nil;
+    }
+
+    NSError *moveError = nil;
+    if (![fm moveItemAtPath:tmpPath toPath:dst error:&moveError]) {
+        [fm removeItemAtPath:tmpPath error:nil];
+        if ([fm fileExistsAtPath:dst]) {
+            // Same race after hashing/copying: treat as a dedup hit.
+            return poolName;
+        }
+        NSLog(@"lw0717: ROM pool move failed: %@", moveError);
+        if (error) *error = moveError;
+        return nil;
+    }
+
+    if (outCopied) *outCopied = YES;
+    return poolName;
 }
 
 /// Slots eligible for pooling per machine, mapped to the archive's private
@@ -258,6 +345,8 @@ NSString * const LWWQXRomSlotDSP   = @"dsp";
 
     NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
     for (NSString *name in fileNames) {
+        // Ignore intermediate files left behind by an interrupted import.
+        if ([name.pathExtension isEqualToString:kRomPoolTempExtension]) continue;
         NSString *path = [poolDir stringByAppendingPathComponent:name];
         BOOL isDir = NO;
         if (![fm fileExistsAtPath:path isDirectory:&isDir] || isDir) continue;

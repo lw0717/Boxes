@@ -11,14 +11,13 @@
 @implementation LWKeyItem
 
 - (instancetype)initWithTitle:(NSString *)title andKeyCode:(NSInteger)keyCode andButtonStyle:(LWKeyButtonStyle)style {
-    if ([self init]) {
+    if (self = [super init]) {
         self.title = title;
         self.keyCode = keyCode;
         self.buttonStyle = style;
         return self;
-    } else {
-        return Nil;
     }
+    return nil;
 }
 
 @end

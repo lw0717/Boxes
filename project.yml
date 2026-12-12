@@ -21,11 +21,17 @@ configs:
   Debug: debug
   Release: release
 
+# Signing is intentionally not stored in pbxproj: Base.xcconfig optionally
+# includes a gitignored Local.xcconfig where each developer can set their own
+# DEVELOPMENT_TEAM.
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
 settingGroups:
   common:
     CODE_SIGN_IDENTITY: "Apple Development"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""
     PROVISIONING_PROFILE_SPECIFIER: ""
     PRODUCT_NAME: "电子盒子"
     MARKETING_VERSION: "3.5"
@@ -135,7 +141,6 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.lw.BoxesTests
       CODE_SIGN_IDENTITY: "Apple Development"
       CODE_SIGN_STYLE: Automatic
-      DEVELOPMENT_TEAM: ""
       IPHONEOS_DEPLOYMENT_TARGET: "15.0"
       TARGETED_DEVICE_FAMILY: "1,2"
       SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"

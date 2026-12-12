@@ -82,6 +82,30 @@
     XCTAssertFalse([archive.toDictionary.allKeys containsObject:@"rom_pool"]);
 }
 
+- (void)testRegisterRomAtPathDeduplicatesByIdentity {
+    NSString *source = [self.base stringByAppendingPathComponent:self.scratchDirName];
+    source = [source stringByAppendingPathComponent:@"firmware.bin"];
+    XCTAssertTrue([[self romDataWithMarker:@"PATH"] writeToFile:source atomically:YES]);
+
+    NSError *error = nil;
+    BOOL copiedFirst = NO;
+    NSString *first = [LWWQXRomPool registerRomAtPath:source
+                                         originalName:@"obj_lu.bin"
+                                            outCopied:&copiedFirst
+                                                error:&error];
+    XCTAssertNotNil(first, @"register failed: %@", error);
+    XCTAssertTrue(copiedFirst);
+    [self.poolFilesToClean addObject:first];
+
+    BOOL copiedSecond = YES;
+    NSString *second = [LWWQXRomPool registerRomAtPath:source
+                                          originalName:@"renamed.bin"
+                                             outCopied:&copiedSecond
+                                                 error:&error];
+    XCTAssertEqualObjects(second, first);
+    XCTAssertFalse(copiedSecond, @"second registration must be a dedup hit");
+}
+
 - (void)testIdenticalRomDeduplicatesToOnePoolFile {
     NSData *rom = [self romDataWithMarker:@"SAME"];
     NSError *error = nil;
@@ -185,6 +209,18 @@
     // Restore manager state so other tests are unaffected.
     if (previous) saved[archive.name] = previous; else [saved removeObjectForKey:archive.name];
     [mgr setValue:saved forKey:@"archives"];
+}
+
+- (void)testPoolEntriesIgnoreInterruptedImportTempFiles {
+    NSString *pool = [self.base stringByAppendingPathComponent:[LWWQXRomPool poolDirectoryName]];
+    NSString *tempName = @".stale-import.tmp";
+    NSString *tempPath = [pool stringByAppendingPathComponent:tempName];
+    XCTAssertTrue([[self romDataWithMarker:@"STALE"] writeToFile:tempPath atomically:YES]);
+    [self.poolFilesToClean addObject:tempName];
+
+    NSArray *names = [[LWWQXRomPool poolEntries] valueForKey:@"name"];
+    XCTAssertFalse([names containsObject:tempName],
+                   @"interrupted-import temp files must not appear as pool entries");
 }
 
 - (void)testRemoveRejectsReferencedRomAndDeletesOrphan {
