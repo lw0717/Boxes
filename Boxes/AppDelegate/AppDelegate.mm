@@ -7,6 +7,7 @@
 //
 
 #import "AppDelegate.h"
+#import <TipStore/TipStore-Swift.h>
 
 @interface AppDelegate ()
 
@@ -18,6 +19,8 @@
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     // Override point for customization after application launch.
     // 全局配置：注册推送、初始化第三方SDK等（不创建window）
+    // 启动 StoreKit 2 交易监听，及时完成遗留的消耗型交易。
+    [LWTipStore shared];
     return YES;
 }
 

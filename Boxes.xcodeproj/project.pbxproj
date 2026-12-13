@@ -23,6 +23,8 @@
 		2A67544AB2E136E520A81F91 /* SceneDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = E3C1832D0E3A3A62D76746EB /* SceneDelegate.mm */; };
 		2AE0FBB5511789AC37985635 /* disassembler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 30129333276A5FFB58580C5D /* disassembler.cpp */; };
 		2D5E9788990E6226680335B6 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B229827BB98369A2C7FC5916 /* AppIcon.icon */; };
+		2FA507383C30D8FAC30D9126 /* LWTipPurchaseState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9365A36EF4B6D5709CAB31 /* LWTipPurchaseState.swift */; };
+		315031F386C1BB0329BB790B /* TipStore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 674E2F2F5E3852EE4D99E7CE /* TipStore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		3478C8CB6CD38DDA879E3BB2 /* LWKeyItem.m in Sources */ = {isa = PBXBuildFile; fileRef = 45D00EEA986AF973B7B2F889 /* LWKeyItem.m */; };
 		36407908D9CAD06C197CBCFD /* LWWQXArchiveManagerViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */; };
 		3984F89D0875A8E6573DA7B8 /* UIColor+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 9945A6EDC6805FB418311882 /* UIColor+LW.m */; };
@@ -31,6 +33,7 @@
 		3EE9655708F2EB6EE2A22CA6 /* key.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1F55AAFCD4F75F33CE9F6CEA /* key.cpp */; };
 		41B8B042EEA158976597BCAA /* rom.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4FEECE68B77AF4DC7A7BC55B /* rom.cpp */; };
 		42BCF720BA63D2271ABCB680 /* LWAutolayout.m in Sources */ = {isa = PBXBuildFile; fileRef = CC723FD908D718FBB36231D2 /* LWAutolayout.m */; };
+		45616FA0AA0F12DEA11A8EDB /* TipStore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 674E2F2F5E3852EE4D99E7CE /* TipStore.framework */; };
 		4B8AE02F3886A265DC77049E /* LWFileTools.m in Sources */ = {isa = PBXBuildFile; fileRef = 515E9455E74252E586D268A6 /* LWFileTools.m */; };
 		50B9C4C4CEB1DEAE5D731C7C /* LWWQXNC1020Machine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1CCF44EB8F154AA16B5F25A4 /* LWWQXNC1020Machine.mm */; };
 		56126FE13267A76D29EBC342 /* LWAboutViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 9B9908A654E8F2DB7837FB02 /* LWAboutViewController.m */; };
@@ -56,6 +59,7 @@
 		7D10544E08A40525CAA26D65 /* unsp_jit_x64.c in Sources */ = {isa = PBXBuildFile; fileRef = 3EC365CB561849A8095CC9F9 /* unsp_jit_x64.c */; };
 		7DC46735F101E2AF50DCE6F5 /* irda_link.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6F564FA22666377261889039 /* irda_link.cpp */; };
 		8705686C28A897F71DEE9037 /* pc1000bus.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 68B96585668D2880717ED36D /* pc1000bus.cpp */; };
+		8A7516D553F919CC3F40A078 /* LWTipViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 41F06C2AE00B9EE3F5C1AEB5 /* LWTipViewController.m */; };
 		903CFE7BA5BCACDCD9E2EDAE /* LWGMUDKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = B31B71EBEDA77E4B60CD3EAC /* LWGMUDKeyboardView.m */; };
 		939C8B5B8F5E1BD716988E03 /* AppDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8951FC51183B6EE545889F66 /* AppDelegate.mm */; };
 		94C69EDBE14D85EA586E2358 /* LWWQXDefaultScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 269DD6AA9CEE4A8B7600F876 /* LWWQXDefaultScreenView.mm */; };
@@ -75,7 +79,9 @@
 		BBCA40E0ADA951F92C52561A /* firmware_stub.c in Sources */ = {isa = PBXBuildFile; fileRef = 00B91D883ED2D92C4C07B2EF /* firmware_stub.c */; };
 		C8A71791349E78A33B30A02F /* nand.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8C499F9CEC52B87653927833 /* nand.cpp */; };
 		C90C1805E8573188054FFC11 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 486754955B659024343F5D70 /* main.m */; };
+		CAD672AEBC7742A167D6FE21 /* LWTipStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE45B654A62C42D296BE039 /* LWTipStore.swift */; };
 		CB7247AD37659C371CF7A6E1 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBDB2B11FBB09A20BBCC8240 /* AVFoundation.framework */; };
+		CC00A3962741D34CE733B802 /* LWTipProduct.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE452D1B78CFFFA5012D19E6 /* LWTipProduct.swift */; };
 		CE425547A97E53D02B751E1A /* LWWQXRomPoolTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A3D8FA66F2C24D7741518E79 /* LWWQXRomPoolTests.m */; };
 		D25D09662AB596A917559A3D /* key_new.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EC7135C280F3B133CE2E5109 /* key_new.cpp */; };
 		D3ED999690BEA214F37928DB /* LWWQXArchiveTests.m in Sources */ = {isa = PBXBuildFile; fileRef = EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */; };
@@ -108,7 +114,28 @@
 			remoteGlobalIDString = 69E66183D56D2134371E6CFE;
 			remoteInfo = Boxes;
 		};
+		F3DE2BD6FD00C4B0E0144E4C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C35D4D12550C0E81955951EF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 81249AF7D42652C560F4A329;
+			remoteInfo = TipStore;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		57410432353DD947EA97A6C7 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				315031F386C1BB0329BB790B /* TipStore.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		007536D4E68D91083A8C4C0C /* LWGridKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGridKeyboardView.h; sourceTree = "<group>"; };
@@ -165,6 +192,7 @@
 		3EB1799D873D6AD773972ECA /* LWWQXMachineBackend+Subclassing.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "LWWQXMachineBackend+Subclassing.h"; sourceTree = "<group>"; };
 		3EC365CB561849A8095CC9F9 /* unsp_jit_x64.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = unsp_jit_x64.c; sourceTree = "<group>"; };
 		41AE19EE6B9D44F8887CD361 /* LWWQXArchiveManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXArchiveManager.h; sourceTree = "<group>"; };
+		41F06C2AE00B9EE3F5C1AEB5 /* LWTipViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWTipViewController.m; sourceTree = "<group>"; };
 		42E2778ECD685BD29E544942 /* MBProgressHUD.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MBProgressHUD.m; sourceTree = "<group>"; };
 		431F3AD985F378636D32F2D4 /* LWKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWKeyboardView.h; sourceTree = "<group>"; };
 		439B0FF34A9821F04FC5D57A /* LWThemeManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWThemeManager.h; sourceTree = "<group>"; };
@@ -193,6 +221,7 @@
 		62376AA485D98D3B3D0D4E8D /* console.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = console.cpp; sourceTree = "<group>"; };
 		62571857D0C8E13025B73B7A /* LWWQXScreenView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXScreenView.h; sourceTree = "<group>"; };
 		62E5010AC2A36D8DE4A89E2F /* LWWQXMachineBackend.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXMachineBackend.h; sourceTree = "<group>"; };
+		674E2F2F5E3852EE4D99E7CE /* TipStore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = TipStore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		68B96585668D2880717ED36D /* pc1000bus.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = pc1000bus.cpp; sourceTree = "<group>"; };
 		693CB5026B3951B6D9700A5C /* nc1020.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = nc1020.cpp; sourceTree = "<group>"; };
 		6A2F08B8BCDE477B529C85FA /* disassembler_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = disassembler_new.cpp; sourceTree = "<group>"; };
@@ -234,6 +263,7 @@
 		9945A6EDC6805FB418311882 /* UIColor+LW.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIColor+LW.m"; sourceTree = "<group>"; };
 		9A82582B031E047309C21DC9 /* nc3000_keymap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = nc3000_keymap.h; sourceTree = "<group>"; };
 		9B9908A654E8F2DB7837FB02 /* LWAboutViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWAboutViewController.m; sourceTree = "<group>"; };
+		9BE45B654A62C42D296BE039 /* LWTipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LWTipStore.swift; sourceTree = "<group>"; };
 		9C480587F712229C3A2F9E45 /* LWM9Dev.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWM9Dev.m; sourceTree = "<group>"; };
 		A22A772A372900EDCA2160DF /* cpu_loop_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cpu_loop_new.cpp; sourceTree = "<group>"; };
 		A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWGMUDNC1020KeyboardView.m; sourceTree = "<group>"; };
@@ -245,6 +275,7 @@
 		A7B77DED70332ED74E65E5D3 /* bin_dec.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bin_dec.h; sourceTree = "<group>"; };
 		AA4E4D0C0CB4CEE1DF4062DA /* LWKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWKeyboardView.m; sourceTree = "<group>"; };
 		AD2B49F7EAA76C586F98BA22 /* LWPracticalKeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWPracticalKeyboardView.m; sourceTree = "<group>"; };
+		AE452D1B78CFFFA5012D19E6 /* LWTipProduct.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LWTipProduct.swift; sourceTree = "<group>"; };
 		AF52A8D6776E5D88FE02AC44 /* LWWQXRootViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXRootViewController.h; sourceTree = "<group>"; };
 		B0CA26ED387FF554417B433D /* LWTableView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWTableView.m; sourceTree = "<group>"; };
 		B1B2288E5B872165C25BDC37 /* LWWQXArchive.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXArchive.h; sourceTree = "<group>"; };
@@ -272,6 +303,7 @@
 		CB6875EE148DF681011E26A3 /* settings.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = settings.cpp; sourceTree = "<group>"; };
 		CC5AE0EAC28E5E1302C85C7E /* key_new.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = key_new.h; sourceTree = "<group>"; };
 		CC723FD908D718FBB36231D2 /* LWAutolayout.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWAutolayout.m; sourceTree = "<group>"; };
+		CE361F9D7050C29230231AFC /* LWTipViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWTipViewController.h; sourceTree = "<group>"; };
 		D272F6B64F69A27D776B6430 /* io.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = io.cpp; sourceTree = "<group>"; };
 		D7488C4098505CAE0CDBC288 /* ram.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = ram.cpp; sourceTree = "<group>"; };
 		D9A79A40599D9AFB3100EA88 /* a1600.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = a1600.h; sourceTree = "<group>"; };
@@ -295,6 +327,7 @@
 		F76A6362A55C8FA1961D502C /* LWGMUDNC1020KeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGMUDNC1020KeyboardView.h; sourceTree = "<group>"; };
 		F9619F5185EBF798CB79518A /* iv_uart.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = iv_uart.h; sourceTree = "<group>"; };
 		FBDB2B11FBB09A20BBCC8240 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		FE9365A36EF4B6D5709CAB31 /* LWTipPurchaseState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LWTipPurchaseState.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -303,6 +336,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CB7247AD37659C371CF7A6E1 /* AVFoundation.framework in Frameworks */,
+				45616FA0AA0F12DEA11A8EDB /* TipStore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -567,6 +601,17 @@
 			path = src_nc3000;
 			sourceTree = "<group>";
 		};
+		90395382531C1C0646E26526 /* TipStore */ = {
+			isa = PBXGroup;
+			children = (
+				AE452D1B78CFFFA5012D19E6 /* LWTipProduct.swift */,
+				FE9365A36EF4B6D5709CAB31 /* LWTipPurchaseState.swift */,
+				9BE45B654A62C42D296BE039 /* LWTipStore.swift */,
+			);
+			name = TipStore;
+			path = Modules/TipStore;
+			sourceTree = "<group>";
+		};
 		94EC72A2C34ED1D0685E5063 /* misc */ = {
 			isa = PBXGroup;
 			children = (
@@ -588,6 +633,7 @@
 			children = (
 				2FA201DED91668E67C5BB091 /* 电子盒子.app */,
 				820A6F4C8B071EC2EF40E02A /* BoxesTests.xctest */,
+				674E2F2F5E3852EE4D99E7CE /* TipStore.framework */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -622,6 +668,8 @@
 				BC28A15157C64431ED5F1B37 /* LWRealMachineDisplayViewController.h */,
 				07B6CB9832BE39A1EFCE6431 /* LWRealMachineDisplayViewController.mm */,
 				87B3C2E2EE14D39D95FE889F /* LWRealMachineKeyPositions.h */,
+				CE361F9D7050C29230231AFC /* LWTipViewController.h */,
+				41F06C2AE00B9EE3F5C1AEB5 /* LWTipViewController.m */,
 				368A343644FBA5B549CE2BE0 /* LWWQXArchiveManagerViewController.h */,
 				8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */,
 				7D4CFA5318BDB24284517E55 /* LWWQXPoolFilePickerViewController.h */,
@@ -641,6 +689,7 @@
 				662BE0FBEA7C079107F7B257 /* BoxesTests */,
 				F3CEA0EAE752A594EA1DB41D /* Config */,
 				656D9E53DDC6ABFE7238C202 /* pics */,
+				90395382531C1C0646E26526 /* TipStore */,
 				685CB92CA1B520795E166570 /* Frameworks */,
 				9AC0B7DEAC17D585A13DDA09 /* Products */,
 			);
@@ -791,10 +840,12 @@
 				C7EECFA67BC176C6605A2B86 /* Sources */,
 				173337C95893CAA4B78A6C9F /* Resources */,
 				4710A56422DFAD1DEFEC69F3 /* Frameworks */,
+				57410432353DD947EA97A6C7 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				F7511038A154167C0E69BA8C /* PBXTargetDependency */,
 			);
 			name = Boxes;
 			packageProductDependencies = (
@@ -802,6 +853,23 @@
 			productName = Boxes;
 			productReference = 2FA201DED91668E67C5BB091 /* 电子盒子.app */;
 			productType = "com.apple.product-type.application";
+		};
+		81249AF7D42652C560F4A329 /* TipStore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 60E69115442715F61C1CB897 /* Build configuration list for PBXNativeTarget "TipStore" */;
+			buildPhases = (
+				7B38669CDCB69C5E1B21446F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TipStore;
+			packageProductDependencies = (
+			);
+			productName = TipStore;
+			productReference = 674E2F2F5E3852EE4D99E7CE /* TipStore.framework */;
+			productType = "com.apple.product-type.framework";
 		};
 /* End PBXNativeTarget section */
 
@@ -816,6 +884,9 @@
 						ProvisioningStyle = Automatic;
 					};
 					69E66183D56D2134371E6CFE = {
+						ProvisioningStyle = Automatic;
+					};
+					81249AF7D42652C560F4A329 = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -835,6 +906,7 @@
 			projectRoot = "";
 			targets = (
 				69E66183D56D2134371E6CFE /* Boxes */,
+				81249AF7D42652C560F4A329 /* TipStore */,
 				19BEF9C32D5BBB1F94412D08 /* BoxesTests */,
 			);
 		};
@@ -855,6 +927,16 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7B38669CDCB69C5E1B21446F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CC00A3962741D34CE733B802 /* LWTipProduct.swift in Sources */,
+				2FA507383C30D8FAC30D9126 /* LWTipPurchaseState.swift in Sources */,
+				CAD672AEBC7742A167D6FE21 /* LWTipStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		8490BA3FF6F45BCBABE7D28B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -894,6 +976,7 @@
 				79260D3D4A662D60CDD40265 /* LWSpecialKeyboardView.m in Sources */,
 				77A24B9BBB63588B96617D4D /* LWTableView.m in Sources */,
 				70C01A4FD7188C483273EA4A /* LWThemeManager.m in Sources */,
+				8A7516D553F919CC3F40A078 /* LWTipViewController.m in Sources */,
 				F8E74B4D8B6BBB4A11997CF3 /* LWWQXArchive.m in Sources */,
 				FD7E52467CD03615BC3D4922 /* LWWQXArchiveManager.mm in Sources */,
 				36407908D9CAD06C197CBCFD /* LWWQXArchiveManagerViewController.mm in Sources */,
@@ -963,6 +1046,11 @@
 			target = 69E66183D56D2134371E6CFE /* Boxes */;
 			targetProxy = DFE8FD76FC1AEADD64D3C8E0 /* PBXContainerItemProxy */;
 		};
+		F7511038A154167C0E69BA8C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 81249AF7D42652C560F4A329 /* TipStore */;
+			targetProxy = F3DE2BD6FD00C4B0E0144E4C /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -1022,6 +1110,70 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
+		};
+		4E238A42B27087025EE3AD0E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				INFOPLIST_FILE = Modules/TipStore/Info.plist;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.lw.TipStore;
+				PRODUCT_MODULE_NAME = TipStore;
+				PRODUCT_NAME = TipStore;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "TipStore-Swift.h";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		698BAD93D669EF94D007B863 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				INFOPLIST_FILE = Modules/TipStore/Info.plist;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.lw.TipStore;
+				PRODUCT_MODULE_NAME = TipStore;
+				PRODUCT_NAME = TipStore;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "TipStore-Swift.h";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
 		};
 		C30E9A7BCAC7E32401F17D3A /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -1246,6 +1398,15 @@
 			buildConfigurations = (
 				F98C8607B9214C18A359810F /* Debug */,
 				E75F07DE396D95EE1E77BA99 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		60E69115442715F61C1CB897 /* Build configuration list for PBXNativeTarget "TipStore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				698BAD93D669EF94D007B863 /* Debug */,
+				4E238A42B27087025EE3AD0E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

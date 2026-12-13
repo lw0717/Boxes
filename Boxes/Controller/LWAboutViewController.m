@@ -11,6 +11,7 @@
 #import "LWThemeManager.h"
 #import "LWWQXRomPool.h"
 #import "LWWQXRomPoolViewController.h"
+#import "LWTipViewController.h"
 
 @interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource>
 
@@ -61,7 +62,7 @@
 }
 
 - (void)setupData {
-    self.headerTitles = @[@"外观", @"存储", @"关于"];
+    self.headerTitles = @[@"外观", @"存储", @"支持", @"关于"];
     self.titles = @[
         @[
             [LWThemeManager titleForMode:LWThemeModeSystem],
@@ -69,6 +70,8 @@
             [LWThemeManager titleForMode:LWThemeModeDark],
         ], @[
             @"ROM 池",
+        ], @[
+            @"支持开发者",
         ], @[
             @"项目简介",
             @"隐私策略",
@@ -160,6 +163,12 @@
     if ([title isEqualToString:@"ROM 池"]) {
         LWWQXRomPoolViewController *poolVC = [[LWWQXRomPoolViewController alloc] init];
         [self.navigationController pushViewController:poolVC animated:YES];
+        return;
+    }
+
+    if ([title isEqualToString:@"支持开发者"]) {
+        LWTipViewController *tipVC = [[LWTipViewController alloc] init];
+        [self.navigationController pushViewController:tipVC animated:YES];
         return;
     }
 

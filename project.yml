@@ -68,6 +68,19 @@ settingGroups:
     GCC_PREPROCESSOR_DEFINITIONS:
       - "$(inherited)"
       - HANDYPSP
+  tipStoreFramework:
+    CODE_SIGN_IDENTITY: "Apple Development"
+    CODE_SIGN_STYLE: Automatic
+    PROVISIONING_PROFILE_SPECIFIER: ""
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    PRODUCT_NAME: TipStore
+    PRODUCT_MODULE_NAME: TipStore
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEFINES_MODULE: YES
+    SWIFT_OBJC_INTERFACE_HEADER_NAME: TipStore-Swift.h
 
 targets:
   Boxes:
@@ -125,10 +138,25 @@ targets:
       groups: [common]
     dependencies:
       - sdk: AVFoundation.framework
+      - target: TipStore
     preBuildScripts: []
     postBuildScripts: []
     # Use the existing Info.plist as-is (do NOT let xcodegen regenerate it —
     # it would drop UIApplicationSceneManifest / ITSAppUsesNonExemptEncryption).
+
+  TipStore:
+    productName: TipStore
+    type: framework
+    platform: iOS
+    sources:
+      - path: Modules/TipStore
+        excludes:
+          - Info.plist
+    settings:
+      groups: [tipStoreFramework]
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lw.TipStore
+        INFOPLIST_FILE: Modules/TipStore/Info.plist
 
   BoxesTests:
     productName: BoxesTests
