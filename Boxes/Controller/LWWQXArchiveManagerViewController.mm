@@ -172,6 +172,16 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    // Ignore taps while a simulator page is already on screen.  A double tap
+    // (or a second selection during the push animation) used to stack two
+    // simulator pages, each with its own backend/runner driving the one
+    // process-global emulator core — that concurrency caused an illegal-opcode
+    // assert crash.  The visible page is always the topViewController.
+    UIViewController *top = self.navigationController.topViewController;
+    if ([top isKindOfClass:[LWWQXRootViewController class]] ||
+        [top isKindOfClass:[LWRealMachineDisplayViewController class]]) {
+        return;
+    }
     NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
     LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:name];
     UIViewController *vc;

@@ -25,6 +25,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)start;
 - (void)stop;
 
+/// Stops every runner that is currently driving the emulator and waits for its
+/// thread to exit.  The NC1020/NC3000 C++ cores are process-global singletons,
+/// so only one runner may run at a time.  Call this before resetting or
+/// reloading the core (initializeCore) to keep stale threads out of the way.
++ (void)stopAllActiveRunners;
+
 @end
 
 NS_ASSUME_NONNULL_END

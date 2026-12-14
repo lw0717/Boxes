@@ -102,6 +102,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
     // transition; setting it here (before the transition starts) makes it snap.
     self.view.backgroundColor = [UIColor colorWithWhite:0.08 alpha:1.0];
 
+    // Stop any runner from a simulator page left on the nav stack before this
+    // page resets/reloads the process-global emulator core.
+    [LWEmulationRunner stopAllActiveRunners];
+
     self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
     [self.backend initializeCore];
 

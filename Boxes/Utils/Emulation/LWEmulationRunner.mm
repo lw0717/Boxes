@@ -9,6 +9,21 @@
 
 static const unsigned long long kNoThreadExited = ~0ULL;
 
+// The NC1020/NC3000 C++ cores are process-global.  Only one runner may drive
+// them at a time.  A weak table tracks live runners; a global lock serialises
+// start/stop across all instances so two simultaneous starts cannot both slip
+// past the "stop the others" step and end up running concurrently.
+static NSHashTable<LWEmulationRunner *> *sLiveRunners;
+static NSLock *sRunnerArbitrationLock;
+
+static void LWInitRunnerRegistry(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        sLiveRunners = [NSHashTable weakObjectsHashTable];
+        sRunnerArbitrationLock = [[NSLock alloc] init];
+    });
+}
+
 @implementation LWEmulationRunner {
     LWWQXMachineBackend *_backend;
     void (^_redrawBlock)(void);
@@ -43,8 +58,12 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 
 - (void)dealloc {
     // Normally the owning view controller stops us first, but invalidate the
-    // generation anyway so a thread cannot outlive its runner.
-    [self stop];
+    // generation anyway so a thread cannot outlive its runner.  A runner that
+    // never started has nothing to stop and no registry entry to remove.
+    LWInitRunnerRegistry();
+    [sRunnerArbitrationLock lock];
+    [self stopNoArbitration];
+    [sRunnerArbitrationLock unlock];
 }
 
 - (BOOL)isRunning {
@@ -66,7 +85,25 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 }
 
 - (void)start {
-    if (_running) return;
+    LWInitRunnerRegistry();
+    [sRunnerArbitrationLock lock];
+    @try {
+        if (_running) return;
+        // Only one runner may drive the process-global emulator core.  Stop any
+        // other live runner (e.g. a simulator page left on the nav stack) and
+        // wait for its thread to exit before taking ownership.
+        for (LWEmulationRunner *other in [sLiveRunners allObjects]) {
+            if (other != self) [other stopNoArbitration];
+        }
+        [self startNoArbitration];
+        [sLiveRunners addObject:self];
+    } @finally {
+        [sRunnerArbitrationLock unlock];
+    }
+}
+
+// Caller holds sRunnerArbitrationLock.
+- (void)startNoArbitration {
     [self waitForLoopThreadExit];
     _running = YES;
 
@@ -85,10 +122,35 @@ static const unsigned long long kNoThreadExited = ~0ULL;
 }
 
 - (void)stop {
+    LWInitRunnerRegistry();
+    [sRunnerArbitrationLock lock];
+    @try {
+        [self stopNoArbitration];
+    } @finally {
+        [sRunnerArbitrationLock unlock];
+    }
+}
+
+// Caller holds sRunnerArbitrationLock (or is dealloc, where no other runner can
+// be arbitrating against us).
+- (void)stopNoArbitration {
     if (!_running) return;
     _running = NO;
     _loopGeneration.fetch_add(1);
     [self waitForLoopThreadExit];
+    [sLiveRunners removeObject:self];
+}
+
++ (void)stopAllActiveRunners {
+    LWInitRunnerRegistry();
+    [sRunnerArbitrationLock lock];
+    @try {
+        for (LWEmulationRunner *runner in [sLiveRunners allObjects]) {
+            [runner stopNoArbitration];
+        }
+    } @finally {
+        [sRunnerArbitrationLock unlock];
+    }
 }
 
 - (void)loopCallback:(NSNumber *)generationArg {

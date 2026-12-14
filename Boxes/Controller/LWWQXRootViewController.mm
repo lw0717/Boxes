@@ -81,6 +81,13 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     _appliedScreenStyle = [self getScreenStyle];
     self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:_appliedScreenStyle machine:self.archive.machine delegate:self];
 
+    // The C++ emulator core is a process-global singleton shared by every
+    // simulator page.  A page left on the nav stack may still have a runner
+    // driving it; stop all runners before resetting/reloading the core so no
+    // stale thread races with Initialize() (which can trip the illegal-opcode
+    // tables while they are being rebuilt).
+    [LWEmulationRunner stopAllActiveRunners];
+
     // Select the machine backend once; all core calls below go through it.
     // The core must NOT be re-initialized on resume — its state lives in
     // process-global C++ objects owned by this backend.
