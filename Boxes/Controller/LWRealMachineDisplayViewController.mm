@@ -16,6 +16,7 @@
 #import "UIColor+LW.h"
 #import "MBProgressHUD+LW.h"
 #import "LWEmulationRunner.h"
+#import "LWHardwareInputController.h"
 
 // Pixel coordinates below refer to pics/NC1020.png and pics/NC3000.png
 // (both 1086 x 1448).  The whole photo is scaled to fit the screen and every
@@ -59,7 +60,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 @end
 
-@interface LWRealMachineDisplayViewController ()
+@interface LWRealMachineDisplayViewController () <LWHardwareInputControllerDelegate>
 {
     BOOL _stoppedForPowerOff;
     CGRect _lcdPixelRect;
@@ -70,6 +71,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 @property (nonatomic, strong) LWWQXArchive *archive;
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
 @property (nonatomic, strong) LWEmulationRunner *emulationRunner;
+@property (nonatomic, strong) LWHardwareInputController *hardwareInput;
 @property (nonatomic, strong) LWAudioOutput *audioOutput;
 @property (nonatomic, strong) UIView *machineView;
 @property (nonatomic, strong) UIImageView *imageView;
@@ -127,6 +129,37 @@ static UIColor *LWRealKeyHighlightColor(void) {
                                                object:nil];
 
     [self startEmulation];
+
+    self.hardwareInput = [[LWHardwareInputController alloc] initWithMachine:self.archive.machine];
+    self.hardwareInput.delegate = self;
+    [self.hardwareInput start];
+}
+
+- (BOOL)canBecomeFirstResponder {
+    return YES;
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self becomeFirstResponder];
+}
+
+- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+    if ([self.hardwareInput handlePressesBegan:presses]) return;
+    [super pressesBegan:presses withEvent:event];
+}
+
+- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+    if ([self.hardwareInput handlePressesEnded:presses]) return;
+    [super pressesEnded:presses withEvent:event];
+}
+
+- (void)hardwareInputController:(LWHardwareInputController *)controller didKeyDown:(NSInteger)keyCode {
+    [self handleEmulatedKeyDown:keyCode];
+}
+
+- (void)hardwareInputController:(LWHardwareInputController *)controller didKeyUp:(NSInteger)keyCode {
+    [self handleEmulatedKeyUp:keyCode];
 }
 
 - (BOOL)prefersStatusBarHidden {
@@ -135,6 +168,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 }
 
 - (void)dealloc {
+    [self.hardwareInput stop];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
@@ -293,8 +327,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (void)toolButtonTapped:(UIButton *)sender {
-    switch (sender.tag) {
+- (void)handleCustomKeyAction:(NSInteger)code {
+    switch (code) {
         case kWQXCustomKeyCodeSave: {
             NSError *error = nil;
             if ([self.backend saveStateWithError:&error]) {
@@ -332,6 +366,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
         default:
             break;
     }
+}
+
+- (void)toolButtonTapped:(UIButton *)sender {
+    [self handleCustomKeyAction:sender.tag];
 }
 
 - (void)addKey:(CGFloat)x y:(CGFloat)y w:(CGFloat)w h:(CGFloat)h code:(NSInteger)code {
@@ -466,23 +504,29 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 #pragma mark - Keys
 
-- (void)keyDown:(UIButton *)sender {
-    if (sender.tag < kWQXCustomKeyCodeBegin) {
+- (void)handleEmulatedKeyDown:(NSInteger)code {
+    if (code < kWQXCustomKeyCodeBegin) {
         // Power key: snapshot the AUTO file before shutdown blanks the LCD.
-        if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)sender.tag machine:self.archive.machine]) {
+        if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)code machine:self.archive.machine]) {
             NSError *error = nil;
             if (![self.backend saveStateAutoWithError:&error]) {
                 NSLog(@"lw0717: power-off auto save failed: %@", error);
             }
         }
-        [self.backend setKey:(uint8_t)sender.tag down:YES];
+        [self.backend setKey:(uint8_t)code down:YES];
     }
 }
 
-- (void)keyUp:(UIButton *)sender {
-    NSInteger code = sender.tag;
+- (void)keyDown:(UIButton *)sender {
+    [self handleEmulatedKeyDown:sender.tag];
+}
+
+- (void)handleEmulatedKeyUp:(NSInteger)code {
     if (code < kWQXCustomKeyCodeBegin) {
         [self.backend setKey:(uint8_t)code down:NO];
+    } else {
+        // F5-F8 / gamepad menu map to the app's custom actions.
+        [self handleCustomKeyAction:code];
     }
     if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)code machine:self.archive.machine]) {
         _stoppedForPowerOff = YES;
@@ -490,6 +534,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
         [self stopEmulationWithSaveState:NO];
         [self.navigationController popViewControllerAnimated:YES];
     }
+}
+
+- (void)keyUp:(UIButton *)sender {
+    [self handleEmulatedKeyUp:sender.tag];
 }
 
 @end

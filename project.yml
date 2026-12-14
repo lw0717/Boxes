@@ -138,6 +138,7 @@ targets:
       groups: [common]
     dependencies:
       - sdk: AVFoundation.framework
+      - sdk: GameController.framework
       - target: TipStore
     preBuildScripts: []
     postBuildScripts: []

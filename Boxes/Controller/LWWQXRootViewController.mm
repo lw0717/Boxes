@@ -20,12 +20,13 @@
 #import "UIColor+LW.h"
 #import "LWAutolayout.h"
 #import "LWEmulationRunner.h"
+#import "LWHardwareInputController.h"
 
 // SceneDelegate posts these on scene active/resign transitions (declared in
 // LWEmulationRunner.h).  Deliberately app-scoped: the emulator lives in the
 // visible simulator page.
 
-@interface LWWQXRootViewController () <LWKeyboardViewDelegate>
+@interface LWWQXRootViewController () <LWKeyboardViewDelegate, LWHardwareInputControllerDelegate>
 {
     // YES only when the user explicitly powered off / popped away; in that case
     // viewWillAppear must NOT restart the emulator.
@@ -47,6 +48,7 @@
 
 @property (nonatomic, strong) LWWQXMachineBackend *backend;
 @property (nonatomic, strong) LWEmulationRunner *emulationRunner;
+@property (nonatomic, strong) LWHardwareInputController *hardwareInput;
 
 @end
 
@@ -61,6 +63,30 @@
 
 - (BOOL)prefersStatusBarHidden {
     return YES;
+}
+
+- (BOOL)canBecomeFirstResponder {
+    return YES;
+}
+
+#pragma mark - Hardware keyboard / gamepad
+- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+    if ([self.hardwareInput handlePressesBegan:presses]) return;
+    [super pressesBegan:presses withEvent:event];
+}
+
+- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+    if ([self.hardwareInput handlePressesEnded:presses]) return;
+    [super pressesEnded:presses withEvent:event];
+}
+
+- (void)hardwareInputController:(LWHardwareInputController *)controller didKeyDown:(NSInteger)keyCode {
+    // The delegate implementation only reads keyCode; nil view is intentional.
+    [self keyboardView:nil didKeydown:keyCode];
+}
+
+- (void)hardwareInputController:(LWHardwareInputController *)controller didKeyUp:(NSInteger)keyCode {
+    [self keyboardView:nil didKeyup:keyCode];
 }
 
 - (void)viewDidLoad {
@@ -102,6 +128,11 @@
     }];
 
     [self startEmulation];
+
+    // iPad 外接键盘 / 手柄：复用屏幕键盘的同一套 keyCode 回调。
+    self.hardwareInput = [[LWHardwareInputController alloc] initWithMachine:self.archive.machine];
+    self.hardwareInput.delegate = self;
+    [self.hardwareInput start];
 
     // Resume/suspend when the scene enters foreground/background.  Without
     // this, viewDidDisappear stops everything and reappearing left a black
@@ -209,6 +240,7 @@
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    [self becomeFirstResponder];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -232,6 +264,7 @@
 }
 
 - (void)dealloc {
+    [self.hardwareInput stop];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 

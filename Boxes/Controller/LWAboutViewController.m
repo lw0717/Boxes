@@ -13,6 +13,7 @@
 #import "LWWQXRomPoolViewController.h"
 #import "LWTipViewController.h"
 #import "LWWQXBackupManager.h"
+#import "LWHardwareInputMapping.h"
 #import "MBProgressHUD+LW.h"
 
 @interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate>
@@ -82,6 +83,7 @@
             @"演示视频",
             @"开源地址",
             @"联系我们",
+            @"外接设备按键",
             @"版本号",
         ],
     ];
@@ -225,6 +227,15 @@
         if (mailURL) {
             [UIApplication.sharedApplication openURL:mailURL options:@{} completionHandler:nil];
         }
+        return;
+    }
+
+    if ([title isEqualToString:@"外接设备按键"]) {
+        UIAlertController *help = [UIAlertController alertControllerWithTitle:@"外接设备按键"
+                                                                     message:[LWHardwareInputMapping helpTextForMachine:0]
+                                                              preferredStyle:UIAlertControllerStyleAlert];
+        [help addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:help animated:YES completion:nil];
         return;
     }
 
