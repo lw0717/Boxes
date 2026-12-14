@@ -58,7 +58,12 @@ uint8_t lcd[3200];                 // 必须 >= 3200：灰阶模式(2bpp)写 320
 wqx::nc3000::CopyLcdBuffer(lcd);   // 常规 1bpp 写前 1600 字节；LWWQXLCDView 按 1bpp 消费前 1600
 ```
 
-按键：`SetKeyMatrix(row, col, down)`（0..7 行 / 0..15 列）。存档：`LoadState/SaveState`。
+按键：`SetKeyMatrix(row, col, down)`（0..7 行 / 0..15 列）。存档：`LoadState/SaveStateAtomic`。
+
+Boxes 专用改动：`src_nc3000/flash_overlay.{h,cpp}` 跟踪固件对 NOR bank / NAND page / info block 的写入，
+只把脏页写入 `<状态文件>.flash` 差异文件（原子写）。启动时主固件 dump 保持只读，再把差异层叠加上去；
+因此用户在机器内下载的内容可以跨退出保留，而 ROM 池中的导入固件不会被 `save_flash()` 覆盖。
+`LoadState()` 会同时恢复对应快照的差异文件。
 桥接层自带 `lcd_buf`/`window` 等宿主全局与 SDL shim，因此核心**不依赖 SDL2**，
 可在 iOS target 中直接编译。
 

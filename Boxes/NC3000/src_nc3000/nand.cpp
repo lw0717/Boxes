@@ -6,6 +6,7 @@
 #include <cstdio>
 #include "nand.h"
 #include "cpu.h"
+#include "flash_overlay.h"
 uint8_t & Peek16(uint16_t addr);
 extern uint8_t* memmap[8];
 extern WqxRom nc2k_rom;
@@ -152,6 +153,14 @@ void write_nand_file(string file){
 const uint8_t* nand_device_page_ptr(uint32_t page){
     if (page >= (uint32_t)(sizeof(nand)/528)) return nullptr;
     return (const uint8_t*)&nand[page][0];
+}
+
+uint8_t* nand_writable_base(){
+    return (uint8_t*)&nand[0][0];
+}
+
+size_t nand_page_count(){
+    return sizeof(nand)/528;
 }
 
 void clear_nand_status(){
@@ -430,6 +439,7 @@ void nand_write(uint8_t value){
                 unsigned int final= pos*528u+ y +512;
 
                 nand_write_assert((final-512)%(528)==0);
+                LWMarkNandDirty(final, 16);
 
                 bool warn=false;
                 for(int i=0;i<16;i++){
@@ -460,6 +470,7 @@ void nand_write(uint8_t value){
                 unsigned int y=low;
                 unsigned int final= pos*528u+ y;
                 nand_write_assert(final%(528)==0);
+                LWMarkNandDirty(final, 528);
                 printf("[nand] program, offset=%x\n",final);
 
                 bool warn=false;
@@ -502,6 +513,7 @@ void nand_write(uint8_t value){
 
                 nand_write_assert(final%(32*528)==0);
                 nand_write_assert(final +32*528 <= sizeof(nand));
+                LWMarkNandDirty(final, 32*528);
                 memset(p+final,0xff,32*528);
             }
             if(value==0x80){

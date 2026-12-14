@@ -8,6 +8,7 @@
 #include "rom.h"
 #include "nor.h"
 #include "nand.h"
+#include "flash_overlay.h"
 #include <SDL2/SDL.h>
 #include <SDL_timer.h>
 #include <cassert>
@@ -16,6 +17,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <vector>
 #include "sound.h"
 
 // --- Save-state container -------------------------------------------------
@@ -30,11 +32,6 @@
 static const uint32_t kLegacyPayloadSize = 115564;
 static const uint8_t  kStateMagic[8] = {'N','C','2','K','S','T','0','1'};
 static const uint32_t kStateVersion  = 1;
-
-static void write_u32_le(FILE *f, uint32_t v) {
-    uint8_t b[4] = {(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)};
-    fwrite(b, 1, 4, f);
-}
 
 static uint32_t read_u32_le(FILE *f) {
     uint8_t b[4] = {0, 0, 0, 0};
@@ -55,26 +52,52 @@ extern WqxRom nc2k_rom;
 
 nc2k_states_t nc2k_states;
 
-void save_state(string file_name){
+// Write through a temporary file so an interrupted save can never leave a
+// truncated snapshot at the final name (the next launch would silently skip
+// it).  Returns false on any write/rename failure so the UI can tell the user.
+static bool write_state_atomically(const string& path, const vector<uint8_t>& bytes){
+    if (path.empty() || bytes.empty()) return false;
+    string tmp = path + ".tmp";
+    FILE* file = fopen(tmp.c_str(), "wb");
+    if (file == NULL) {
+        printf("states file %s open failed!\n", tmp.c_str());
+        return false;
+    }
+    bool ok = fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+    if (ok) ok = fflush(file) == 0;
+    if (fclose(file) != 0) ok = false;
+    if (!ok) {
+        remove(tmp.c_str());
+        return false;
+    }
+    if (rename(tmp.c_str(), path.c_str()) != 0) {
+        remove(tmp.c_str());
+        printf("states rename to %s failed!\n", path.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool save_state(string file_name){
 	if(file_name.empty()) file_name=nc2k_rom.statesPath;
 	else file_name+=".state";
-	FILE* file = fopen(file_name.c_str(), "wb");
-	if (file == NULL) {
-		printf("states file %s open failed, skip saving!\n", nc2k_rom.statesPath.c_str());
-		return;
-	}
 	const size_t payload = &nc2k_states.SAVE_STATE_END - &nc2k_states.SAVE_STATE_BEGIN;
-	// New-format header: magic + version + payload length (explicit little endian).
-	fwrite(kStateMagic, 1, sizeof(kStateMagic), file);
-	write_u32_le(file, kStateVersion);
-	write_u32_le(file, (uint32_t)payload);
-	size_t written = fwrite(&nc2k_states.SAVE_STATE_BEGIN, 1, payload, file);
-	if (written != payload) {
-		printf("state save incomplete: %zu/%zu bytes!\n", written, payload);
+
+	vector<uint8_t> bytes;
+	bytes.reserve(sizeof(kStateMagic) + 8 + payload);
+	bytes.insert(bytes.end(), kStateMagic, kStateMagic + sizeof(kStateMagic));
+	for (uint32_t v : { kStateVersion, (uint32_t)payload }) {
+		bytes.push_back((uint8_t)(v & 0xff));
+		bytes.push_back((uint8_t)((v >> 8) & 0xff));
+		bytes.push_back((uint8_t)((v >> 16) & 0xff));
+		bytes.push_back((uint8_t)((v >> 24) & 0xff));
 	}
-	fflush(file);
-	fclose(file);
-	printf("state saved to file %s!!\n",file_name.c_str());
+	const uint8_t* begin = (const uint8_t*)&nc2k_states.SAVE_STATE_BEGIN;
+	bytes.insert(bytes.end(), begin, begin + payload);
+
+	bool ok = write_state_atomically(file_name, bytes);
+	printf("state saved to %s: %s\n", file_name.c_str(), ok ? "ok" : "FAILED");
+	return ok;
 }
 
 void delete_state(string file_name){
@@ -158,6 +181,10 @@ void LoadNC2k(){
 		read_nand0_file();
 		read_nand_file();
 	}
+
+	// Boxes: layer the per-archive writable flash differences on top of the
+	// pristine dumps.  Must happen before any firmware code runs.
+	if(nc3000mode) LWApplyFlashOverlay();
 
 	init_mem();
 

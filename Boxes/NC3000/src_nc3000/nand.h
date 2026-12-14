@@ -14,3 +14,7 @@ void write_nand_file(string file="");
 void clear_nand_status();
 /* debug: pointer to the emulator's view of a device NAND page (528 bytes) */
 const uint8_t* nand_device_page_ptr(uint32_t page);
+
+/* Boxes flash overlay: writable access to the NAND buffer and its geometry. */
+uint8_t* nand_writable_base();
+size_t nand_page_count();

@@ -17,7 +17,7 @@ void SaveNC2kIfNeed();
 
 void save_flash(string file);
 
-void save_state(string file_name);
+bool save_state(string file_name);
 void delete_state(string file_name);
 void load_state();
 

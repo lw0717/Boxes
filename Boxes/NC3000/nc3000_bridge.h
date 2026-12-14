@@ -79,6 +79,14 @@ bool IsGreyMode();
 // Load / save the emulator state from/to config.state_path.
 void LoadState();
 void SaveState();
+// Same as SaveState(), but writes through a temporary file and also persists
+// the machine's writable flash changes into <state path>.flash.  Returns NO
+// if either file could not be written.
+bool SaveStateAtomic();
+// Persist only the flash overlay (e.g. when powering off without saving state).
+bool SaveCurrentFlashOverlay();
+// Persist the overlay to an explicit path (the auto-resume side-car).
+bool SaveFlashOverlayTo(const std::string& path);
 // Override the state file path used by LoadState/SaveState.  The backend calls
 // this to route auto-resume and manual snapshots to separate files.  An empty
 // path restores the path from the last Configure() call.

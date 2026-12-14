@@ -9,6 +9,7 @@
 #include "spce061_bridge.h"
 #include "sound.h"
 #include "nc3000_keymap.h"
+#include "flash_overlay.h"
 
 #include <cstdio>
 #include <cstring>
@@ -79,6 +80,10 @@ void Initialize(const NC3000Config& config) {
     if (nc2k_rom.statesPath.empty()) {
         nc2k_rom.statesPath = rom_path + ".state";
     }
+    // Boxes: per-archive writable flash lives beside the resume snapshot.
+    // Start a session with a clean dirty map, then LoadNC2k() layers the file
+    // (if any) on top of the imported NOR/NAND dumps.
+    LWBeginFlashSession(nc2k_rom.statesPath + ".flash");
 
     // Resume from the saved state if the user previously saved one.
     {
@@ -138,12 +143,10 @@ void LoadState() {
     if (!g_config.state_path.empty()) {
         nc2k_rom.statesPath = g_config.state_path;
     }
-    // NOTE: only the emulator CPU/RAM state is restored here.  NAND/NOR flash
-    // contents (and the DSP state) are intentionally NOT part of the state
-    // file — the core's save_flash() would overwrite the user's imported ROM
-    // dumps, which we must never do.  Flash modifications therefore do not
-    // survive a save/load; this is a known, accepted limitation.
+    // CPU/RAM state comes from the snapshot; the emulated flash changes are
+    // kept in a separate side-car file so imported NOR/NAND dumps stay pristine.
     load_state();
+    LWApplyFlashOverlayFrom(nc2k_rom.statesPath + ".flash");
     AutoWakeAfterLoadIfNeeded();
 }
 
@@ -151,8 +154,26 @@ void SaveState() {
     if (!g_config.state_path.empty()) {
         nc2k_rom.statesPath = g_config.state_path;
     }
-    // See LoadState(): CPU/RAM state only; flash is left untouched.
     save_state("");
+}
+
+bool SaveStateAtomic() {
+    if (!g_config.state_path.empty()) {
+        nc2k_rom.statesPath = g_config.state_path;
+    }
+    // save_state() appends ".state" to any non-empty argument (legacy CLI
+    // convention).  Pass an empty string so it uses nc2k_rom.statesPath as-is.
+    bool stateOK = save_state("");
+    bool flashOK = LWSaveCurrentFlashOverlay();
+    return stateOK && flashOK;
+}
+
+bool SaveCurrentFlashOverlay() {
+    return LWSaveCurrentFlashOverlay();
+}
+
+bool SaveFlashOverlayTo(const std::string& path) {
+    return LWSaveFlashOverlayTo(path);
 }
 
 void SetStatePath(const std::string& path) {
@@ -160,6 +181,8 @@ void SetStatePath(const std::string& path) {
     // target the manual snapshot while auto-resume keeps using g_config's path.
     nc2k_rom.statesPath = path;
     g_config.state_path = path;
+    // Keep flash side-car in sync without clearing dirty pages already marked.
+    LWSetFlashOverlayPath(path + ".flash");
 }
 
 void Reset() {

@@ -4,6 +4,7 @@
 #include "mem.h"
 #include <cassert>
 #include "nor.h"
+#include "flash_overlay.h"
 
 extern nc2k_states_t nc2k_states;
 extern WqxRom nc2k_rom;
@@ -273,12 +274,16 @@ void write_nor0(uint16_t addr,uint8_t value){
             }
         } else*/ 
         if (fp_type == NOR_CMD::BYTE_PROGRAM) {
-            memmap[addr>>13][addr&0x1fff] &= value;
+            uint8_t* target = &memmap[addr>>13][addr&0x1fff];
+            *target &= value;
+            LWMarkNorDirty(target, 1);
             fp_step = 4;
             if(pc1000mode) reset_nor_status();
             return;
         } else if (fp_type == NOR_CMD::INFO_BYTE_PROGRAM) {
-            nor_info_block[addr & 0xFF] &= value;
+            size_t off = addr & 0xFF;
+            nor_info_block[off] &= value;
+            LWMarkInfoBlockDirty(off, 1);
             fp_step = 4;
             if(pc1000mode) reset_nor_status();
             return;
@@ -302,11 +307,13 @@ void write_nor0(uint16_t addr,uint8_t value){
             printf("[nor] wanna erase all\n");
         	for (uint32_t i=0; i<num_nor_pages; i++) {
                 memset(nor_banks[i], 0xFF, 0x8000);
+                LWMarkNorDirty(nor_banks[i], 0x8000);
             }
             if (fp_type == 5) {
                 //if it's BMASS erase info block in addition erase info block
                 printf("[nor] wanna erase infoblock size 256\n");
                 memset(nor_info_block, 0xFF, 0x100);
+                LWMarkInfoBlockDirty(0, 0x100);
             }
             fp_step = 6;
             if(pc1000mode) reset_nor_status();
@@ -317,10 +324,14 @@ void write_nor0(uint16_t addr,uint8_t value){
                 if(nc2000mode||nc1020mode){
                     printf("[nor] wanna erase size 2048, addr=0x%04x, bs=0x%02x\n",addr, ram_io[0x00]);
                     //memset(bank + (addr - (addr % 0x800) - 0x4000), 0xFF, 0x800);
-                    memset(&memmap[addr>>13][addr&0x1800],0xff,0x800);
+                    uint8_t* legacyTarget = &memmap[addr>>13][addr&0x1800];
+                    memset(legacyTarget, 0xff, 0x800);
+                    LWMarkNorDirty(legacyTarget, 0x800);
                 }else if(pc1000mode||nc3000mode){
                     printf("[nor] wanna erase size 4096, addr=0x%04x, bs=0x%02x\n",addr, ram_io[0x00]);
-                    memset(&memmap[addr>>13][addr&0x1000],0xff,0x1000);
+                    uint8_t* target = &memmap[addr>>13][addr&0x1000];
+                    memset(target, 0xff, 0x1000);
+                    LWMarkNorDirty(target, 0x1000);
                 }else assert(false);
                 fp_step = 6;
                 if(pc1000mode) reset_nor_status();
@@ -330,6 +341,7 @@ void write_nor0(uint16_t addr,uint8_t value){
             if (value == 0x30) {
                 printf("[nor] wanna erase infoblock size 256 B\n");
                 memset(nor_info_block, 0xFF, 0x100);
+                LWMarkInfoBlockDirty(0, 0x100);
                 fp_step = 6;
                 if(pc1000mode) reset_nor_status();
                 return;
