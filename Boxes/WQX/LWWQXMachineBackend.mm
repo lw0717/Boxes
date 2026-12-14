@@ -18,6 +18,14 @@
 // 1bpp LCD payload: 160 rows x 80/8 bytes (NC1020 / NC3000 normal mode).
 static const size_t kWQXLCD1bppBytes = 1600;
 
+static NSString * const LWWQXMachineBackendErrorDomain = @"LWWQXMachineBackend";
+
+static NSError *LWMakeBackendError(NSString *description) {
+    return [NSError errorWithDomain:LWWQXMachineBackendErrorDomain
+                               code:1
+                           userInfo:@{NSLocalizedDescriptionKey: description ?: @"存档写入失败"}];
+}
+
 @interface LWWQXMachineBackend () {
     // The cores keep their state in process-global C++ objects, while the
     // simulation thread drives them and the main thread reads LCD/keyboard
@@ -284,23 +292,65 @@ static const size_t kWQXLCD1bppBytes = 1600;
     }
 }
 
-- (void)saveState {
+- (void)loadAutoState {
+    [_lock lock];
+    @try {
+        memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
+        [self loadAutoStateImpl];
+        _lcdSnapshotValid = NO;
+        _lcdDirty.store(true);
+        [self refreshMachineSleepingStateLocked];
+    } @finally {
+        [_lock unlock];
+    }
+}
+
+- (BOOL)saveStateWithError:(NSError **)error {
     [_lock lock];
     @try {
         // Commit any held key to the core BEFORE serialising, otherwise the
         // save file captures a pressed matrix and the key stays stuck on load.
         [self flushPendingKeyReleases];
-        [self saveStateImpl];
+        BOOL ok = [self saveStateImplWithError:error];
+        if (!ok && error && !*error) *error = LWMakeBackendError(@"手动存档写入失败");
+        return ok;
+    } @finally {
+        [_lock unlock];
+    }
+}
+
+- (void)saveState {
+    NSError *error = nil;
+    if (![self saveStateWithError:&error]) {
+        NSLog(@"lw0717: saveState failed: %@", error);
+    }
+}
+
+- (BOOL)saveStateAutoWithError:(NSError **)error {
+    [_lock lock];
+    @try {
+        [self flushPendingKeyReleases];
+        BOOL ok = [self saveStateAutoImplWithError:error];
+        if (!ok && error && !*error) *error = LWMakeBackendError(@"自动存档写入失败");
+        return ok;
     } @finally {
         [_lock unlock];
     }
 }
 
 - (void)saveStateAuto {
+    NSError *error = nil;
+    if (![self saveStateAutoWithError:&error]) {
+        NSLog(@"lw0717: auto save failed: %@", error);
+    }
+}
+
+- (BOOL)persistFlashWithError:(NSError **)error {
     [_lock lock];
     @try {
-        [self flushPendingKeyReleases];
-        [self saveStateAutoImpl];
+        BOOL ok = [self persistFlashImplWithError:error];
+        if (!ok && error && !*error) *error = LWMakeBackendError(@"机器内闪存保存失败");
+        return ok;
     } @finally {
         [_lock unlock];
     }
@@ -351,6 +401,23 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 - (BOOL)hasSavedStateImpl {
     LWWQXMissingOverride(self, _cmd);
     return NO;
+}
+- (BOOL)saveStateImplWithError:(NSError **)error {
+    (void)error;
+    [self saveStateImpl];
+    return YES;
+}
+- (BOOL)saveStateAutoImplWithError:(NSError **)error {
+    (void)error;
+    [self saveStateAutoImpl];
+    return YES;
+}
+- (void)loadAutoStateImpl {
+    [self loadStateImpl];
+}
+- (BOOL)persistFlashImplWithError:(NSError **)error {
+    (void)error;
+    return YES;
 }
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {
     LWWQXMissingOverride(self, _cmd);

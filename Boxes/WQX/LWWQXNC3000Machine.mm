@@ -21,6 +21,11 @@ static std::string LWAbsolutePath(NSString *base, NSString *relative) {
     return relative.length ? [base stringByAppendingPathComponent:relative].UTF8String : std::string();
 }
 
+static NSError *LWNC3000SaveError(NSString *what) {
+    return [NSError errorWithDomain:@"LWWQXMachineBackend" code:3
+                           userInfo:@{NSLocalizedDescriptionKey: what}];
+}
+
 @implementation LWWQXNC3000Machine {
     BOOL _hasAudio;
 }
@@ -120,16 +125,36 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     wqx::nc3000::LoadState();
 }
 
-- (void)saveStateImpl {
-    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
-    wqx::nc3000::SetStatePath(manual);
-    wqx::nc3000::SaveState();
-}
-
-- (void)saveStateAutoImpl {
+- (void)loadAutoStateImpl {
     std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
     wqx::nc3000::SetStatePath(autoPath);
-    wqx::nc3000::SaveState();
+    wqx::nc3000::LoadState();
+}
+
+- (BOOL)saveStateImplWithError:(NSError **)error {
+    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
+    wqx::nc3000::SetStatePath(manual);
+    if (wqx::nc3000::SaveStateAtomic()) return YES;
+    if (error) *error = LWNC3000SaveError(@"NC3000 手动存档写入失败");
+    return NO;
+}
+
+- (BOOL)saveStateAutoImplWithError:(NSError **)error {
+    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    wqx::nc3000::SetStatePath(autoPath);
+    if (wqx::nc3000::SaveStateAtomic()) return YES;
+    if (error) *error = LWNC3000SaveError(@"NC3000 自动存档写入失败");
+    return NO;
+}
+
+- (BOOL)persistFlashImplWithError:(NSError **)error {
+    // Save dirty NOR/NAND pages without touching the imported dumps.  Always
+    // use the auto-resume side-car so power-off (which writes no state) still
+    // restores the same flash contents on next launch.
+    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    if (wqx::nc3000::SaveFlashOverlayTo(autoPath + ".flash")) return YES;
+    if (error) *error = LWNC3000SaveError(@"NC3000 闪存差异写入失败");
+    return NO;
 }
 
 - (BOOL)hasSavedStateImpl {

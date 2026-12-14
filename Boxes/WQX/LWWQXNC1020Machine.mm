@@ -20,6 +20,11 @@ static std::string LWAbsolutePath(NSString *base, NSString *relative) {
     return relative.length ? [base stringByAppendingPathComponent:relative].UTF8String : std::string();
 }
 
+static NSError *LWNC1020SaveError(NSString *what) {
+    return [NSError errorWithDomain:@"LWWQXMachineBackend" code:2
+                           userInfo:@{NSLocalizedDescriptionKey: what}];
+}
+
 static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     wqx::WqxRom rom;
     NSString *base = [LWFileTools documentDirectoryPath];
@@ -83,18 +88,36 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
            [[NSFileManager defaultManager] fileExistsAtPath:@(path.c_str())];
 }
 
-- (void)saveStateImpl {
-    // Manual Save writes the manual snapshot.
-    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
-    wqx::SetStatesPath(manual.c_str());
-    wqx::SaveNC1020();
+- (void)loadAutoStateImpl {
+    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    wqx::SetStatesPath(autoPath.c_str());
+    wqx::LoadNC1020();
 }
 
-- (void)saveStateAutoImpl {
+- (BOOL)saveStateImplWithError:(NSError **)error {
+    // Manual Save writes the manual snapshot (and the writable NOR backup).
+    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
+    wqx::SetStatesPath(manual.c_str());
+    if (wqx::SaveNC1020Atomic()) return YES;
+    if (error) *error = LWNC1020SaveError(@"NC1020 手动存档写入失败");
+    return NO;
+}
+
+- (BOOL)saveStateAutoImplWithError:(NSError **)error {
     // Auto-resume writes a separate file so it never clobbers the manual one.
     std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
     wqx::SetStatesPath(autoPath.c_str());
-    wqx::SaveNC1020();
+    if (wqx::SaveNC1020Atomic()) return YES;
+    if (error) *error = LWNC1020SaveError(@"NC1020 自动存档写入失败");
+    return NO;
+}
+
+- (BOOL)persistFlashImplWithError:(NSError **)error {
+    // NC1020 keeps its writable NOR backup in a private file; never touch the
+    // state files here (power-off must leave the last saved screen intact).
+    if (wqx::SaveNorAtomic()) return YES;
+    if (error) *error = LWNC1020SaveError(@"NC1020 NOR 备份写入失败");
+    return NO;
 }
 
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {

@@ -36,6 +36,13 @@
 - (void)saveStateImpl;
 - (void)saveStateAutoImpl;
 - (BOOL)hasSavedStateImpl;
+
+// Optional error-aware overrides.  Default implementations delegate to the
+// void hooks above and report success, so existing test backends keep working.
+- (BOOL)saveStateImplWithError:(NSError **)error;
+- (BOOL)saveStateAutoImplWithError:(NSError **)error;
+- (void)loadAutoStateImpl;
+- (BOOL)persistFlashImplWithError:(NSError **)error;
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRateImpl;
 

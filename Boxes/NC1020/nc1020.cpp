@@ -797,6 +797,74 @@ void SaveNC1020(){
 	SaveStates();
 }
 
+// Write through a temporary file and rename, so a crash during a save cannot
+// leave a truncated file that the next launch would silently reject.  The two
+// steps are split because a manual save commits a PAIR of files (NOR backup +
+// state): stage both first, then commit them one after another.
+static bool StageFile(const string& path, const void* data, size_t length, string& outTmp){
+	outTmp.clear();
+	if (path.empty() || !data || length == 0) return false;
+	string tmp = path + ".tmp";
+	FILE* file = fopen(tmp.c_str(), "wb");
+	if (!file) return false;
+	bool ok = fwrite(data, 1, length, file) == length;
+	if (ok) ok = fflush(file) == 0;
+	if (fclose(file) != 0) ok = false;
+	if (!ok) { remove(tmp.c_str()); return false; }
+	outTmp = tmp;
+	return true;
+}
+
+static bool CommitStagedFile(const string& tmp, const string& path){
+	if (tmp.empty() || path.empty()) return false;
+	if (rename(tmp.c_str(), path.c_str()) != 0) {
+		remove(tmp.c_str());
+		return false;
+	}
+	return true;
+}
+
+static bool WriteFileAtomically(const string& path, const void* data, size_t length){
+	string tmp;
+	return StageFile(path, data, length, tmp) && CommitStagedFile(tmp, path);
+}
+
+bool SaveNorAtomic(){
+	uint8_t* temp_buff = (uint8_t*)malloc(NOR_SIZE);
+	if (!temp_buff) return false;
+	ProcessBinary(temp_buff, nor_buff, NOR_SIZE);
+	bool ok = WriteFileAtomically(nc1020_rom.norFlashPath, temp_buff, NOR_SIZE);
+	free(temp_buff);
+	return ok;
+}
+
+bool SaveNC1020Atomic(){
+	// Stage both files before replacing either one.  A failure while writing
+	// the second file must not leave an old state paired with a newer NOR.
+	string norTmp, stateTmp;
+	uint8_t* temp_buff = (uint8_t*)malloc(NOR_SIZE);
+	if (!temp_buff) return false;
+	ProcessBinary(temp_buff, nor_buff, NOR_SIZE);
+	bool stagedNor = StageFile(nc1020_rom.norFlashPath, temp_buff, NOR_SIZE, norTmp);
+	free(temp_buff);
+
+	nc1020_states_t snapshot = nc1020_states;
+	if (snapshot.slept) {
+		snapshot.slept = false;
+		snapshot.should_wake_up = true;
+		snapshot.pending_wake_up = false;
+	}
+	bool stagedState = StageFile(nc1020_rom.statesPath, &snapshot, sizeof(snapshot), stateTmp);
+	if (!stagedNor || !stagedState) {
+		if (!norTmp.empty()) remove(norTmp.c_str());
+		if (!stateTmp.empty()) remove(stateTmp.c_str());
+		return false;
+	}
+	bool norOK = CommitStagedFile(norTmp, nc1020_rom.norFlashPath);
+	bool stateOK = CommitStagedFile(stateTmp, nc1020_rom.statesPath);
+	return norOK && stateOK;
+}
+
 void SetKey(uint8_t key_id, bool down_or_up){
 	uint8_t row = key_id % 8;
 	uint8_t col = key_id / 8;

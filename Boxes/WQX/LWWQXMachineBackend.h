@@ -82,10 +82,21 @@
 - (BOOL)isMachineSleeping;
 /// Manual snapshot: the file written/read by the toolbar Save/Load buttons.
 - (void)loadState;
+/// Restore the auto-resume snapshot (for the "回到上次进度" action).
+- (void)loadAutoState;
 - (void)saveState;
+/// Error-reporting variants used by the UI.  NO means nothing was written;
+/// the error explains which file failed.  The void variants remain for
+/// callers that do not surface errors (and for test backends).
+- (BOOL)saveStateWithError:(NSError **)error;
 /// Auto-resume snapshot: written when the emulator is suspended/covered.
 /// Kept in a separate file so it never overwrites the manual snapshot.
 - (void)saveStateAuto;
+- (BOOL)saveStateAutoWithError:(NSError **)error;
+/// Persist machine-specific writable flash (NC3000 overlay / NC1020 NOR
+/// backup) independently of the snapshot.  Called on power-off as well, so
+/// in-machine downloads survive even when no state file is written.
+- (BOOL)persistFlashWithError:(NSError **)error;
 /// YES when a manual state file exists for this archive yet.
 - (BOOL)hasSavedState;
 /// YES when an auto-resume state file exists for this archive.
