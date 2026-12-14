@@ -10,7 +10,9 @@
 
 @interface LWSpecialKeyboardView : LWGridKeyboardView
 
-/// 0 = NC1020, 1 = NC3000.  `landscape` selects the side-panel row layout.
+/// 0 = NC1020, 1 = NC3000.  Landscape keeps the old 2-column side-panel layout
+/// for both machines.  Portrait shows all seven actions in one row on both
+/// iPhone and iPad.
 - (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine landscape:(BOOL)landscape;
 
 @end

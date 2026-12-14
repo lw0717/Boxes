@@ -70,11 +70,12 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     self.view.backgroundColor = [UIColor colorWithRGB:0x222222];
     self.safeView = [[UIView alloc] initWithFrame:CGRectZero];
     [self.view addSubview:self.safeView];
+    // Inset the emulator surface from the safe area on all four sides.  Keys
+    // sitting flush against the screen edge can miss touches (system edge
+    // gestures / bezel), so keep the whole interactive area 20pt inward.
     [self.safeView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-        make.top.equalTo(self.view.lw_safeAreaLayoutGuide.lw_top ?: self.view.lw_top);
-        make.left.equalTo(self.view.lw_safeAreaLayoutGuide.lw_left ?: self.view.lw_left);
-        make.bottom.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
-        make.right.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
+        make.top.left.bottom.right.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view)
+            .insets(UIEdgeInsetsMake(20.0, 20.0, 20.0, 20.0));
     }];
 
     self.defaultScreenView = YES;
@@ -224,9 +225,8 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
 
     // Use the incoming size, not the current bounds/orientation, which still
-    // describe the old layout during the transition.
-    LWScreenStyle style = (size.width > size.height)
-        ? LWScreenStyleLandscape : LWScreenStylePortrait;
+    // describe the old layout during the transition.  iPad stays portrait.
+    LWScreenStyle style = [self screenStyleForLandscape:(size.width > size.height)];
     _appliedScreenStyle = style;
 
     // 旋转动画过程中同步更新UI
@@ -270,21 +270,27 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
 }
 
 #pragma mark - Private
+/// iPad always uses the portrait layout regardless of how the window is sized
+/// (Split View, stage manager, etc.).  Only iPhone follows the orientation.
+- (LWScreenStyle)screenStyleForLandscape:(BOOL)landscape {
+    if ([UIDevice currentDevice].userInterfaceIdiom != UIUserInterfaceIdiomPhone) {
+        return LWScreenStylePortrait;
+    }
+    return landscape ? LWScreenStyleLandscape : LWScreenStylePortrait;
+}
+
 - (LWScreenStyle)getScreenStyle {
     // Prefer the actual view aspect ratio.  `windowScene.interfaceOrientation`
     // can still be portrait/unknown at launch even though the only supported
     // orientation is landscape, which used to select the portrait layout.
     CGSize size = self.view.bounds.size;
     if (size.width > 0.0 && size.height > 0.0) {
-        return (size.width > size.height)
-            ? LWScreenStyleLandscape : LWScreenStylePortrait;
+        return [self screenStyleForLandscape:(size.width > size.height)];
     }
     UIInterfaceOrientation orientation = self.view.window.windowScene.interfaceOrientation;
-    if (orientation == UIInterfaceOrientationLandscapeLeft ||
-        orientation == UIInterfaceOrientationLandscapeRight) {
-        return LWScreenStyleLandscape;
-    }
-    return LWScreenStylePortrait;
+    BOOL landscape = (orientation == UIInterfaceOrientationLandscapeLeft ||
+                      orientation == UIInterfaceOrientationLandscapeRight);
+    return [self screenStyleForLandscape:landscape];
 }
 
 - (void)orientChange:(NSNotification *)notification {

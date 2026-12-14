@@ -97,14 +97,13 @@
         [self addSubview:function];
         [self addSubview:practical];
 
-        // The function + special areas together used to be one view with half
-        // the practical keyboard's height.  Keep that budget, split by row
-        // count so a view with more rows does not squash the other one.
-        CGFloat functionRows = function.rowCount;
-        CGFloat specialRows = special.rowCount;
-        CGFloat auxRows = MAX(functionRows + specialRows, 1.0);
-        CGFloat functionRatio = 0.5 * functionRows / auxRows;
-        CGFloat specialRatio = 0.5 * specialRows / auxRows;
+        // Every row across the whole keyboard shares one height.  Derive the
+        // unit row height from the practical area (which is bottom-anchored),
+        // then size function/special as unitHeight * their row count.  This way
+        // special + function + practical are all divided into equal-height rows.
+        CGFloat practicalRows = MAX((CGFloat)practical.rowCount, 1.0);
+        CGFloat functionRatio = (CGFloat)function.rowCount / practicalRows;
+        CGFloat specialRatio = (CGFloat)special.rowCount / practicalRows;
 
         [self.lcdView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self);

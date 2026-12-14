@@ -13,9 +13,18 @@
 - (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine landscape:(BOOL)landscape {
     NSMutableArray *rows;
     if (machine == 1) {
-        rows = [self nc3000RowsForLandscape:landscape];
+        // Both orientations use the same role-grouped key order; only the
+        // column count differs to fit the narrow landscape side panel.
+        rows = landscape ? [self nc3000LandscapeRows] : [self nc3000PortraitRows];
     } else {
         rows = landscape ? [self nc1020LandscapeRows] : [self nc1020PortraitRows];
+    }
+    // Every function-area button uses the same style as 英汉 (kWQXKeyButtonFunction),
+    // so the whole area shares one background color in light/dark mode.
+    for (NSMutableArray *row in rows) {
+        for (LWKeyItem *item in row) {
+            item.buttonStyle = kWQXKeyButtonFunction;
+        }
     }
     return [super initWithFrame:frame andRows:rows];
 }
@@ -73,37 +82,58 @@
 
 #pragma mark - NC3000
 
-// Real NC3000 machine keys live in the function area, except ON/OFF which
-// sits in the special area like NC1020.  The reference core gives the
-// top-panel/joystick keys keycode 0x00, so they use WQXNC3000KeyCode
-// (0x40..0x4C) mapped by nc3000_keymap.h.
-- (NSArray *)nc3000Items {
-    return @[
-        [[LWKeyItem alloc] initWithTitle:@"网络" andKeyCode:kWQXNC3000KeyNetwork andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"PDA" andKeyCode:kWQXNC3000KeyPda andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"计算" andKeyCode:kWQXNC3000KeyCalculator andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"时间" andKeyCode:kWQXNC3000KeyTime andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"英汉" andKeyCode:kWQXNC3000KeyEnglishChinese andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"AHD" andKeyCode:kWQXNC3000KeyAhd andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"剑桥" andKeyCode:kWQXNC3000KeyCambridge andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"F1 插入" andKeyCode:0x10 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"F2 删除" andKeyCode:0x11 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"F3 查找" andKeyCode:0x12 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"F4 修改" andKeyCode:0x13 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"报时" andKeyCode:0x14 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"发音" andKeyCode:0x15 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"录音" andKeyCode:kWQXNC3000KeyRecord andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"复读" andKeyCode:kWQXNC3000KeyRepeat andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"发音暂停" andKeyCode:kWQXNC3000KeyPauseVoice andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"红外" andKeyCode:kWQXNC3000KeyInfrared andButtonStyle:kWQXKeyButtonFunction],
-        [[LWKeyItem alloc] initWithTitle:@"跟读" andKeyCode:kWQXNC3000KeyFollowRead andButtonStyle:kWQXKeyButtonFunction]
-    ];
+// NC3000 machine keys (英汉/AHD/…) use WQXNC3000KeyCode (0x40..0x4C) mapped
+// by nc3000_keymap.h; ON/OFF is the exception and lives in the special area.
+
+// Both orientations use the same key order, grouped by role:
+//   1) machine keys: 英汉 AHD 剑桥 PDA 计算 时间 网络
+//   2) sound keys:   发音 录音 复读 发音暂停 跟读 红外 报时
+//   3) F keys:       F1 插入 F2 删除 F3 查找 F4 修改
+- (NSArray *)nc3000GroupedItems {
+    NSMutableArray *machine = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyEnglishChinese, @"英汉", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyAhd, @"AHD", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyCambridge, @"剑桥", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyPda, @"PDA", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyCalculator, @"计算", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyTime, @"时间", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(machine, kWQXNC3000KeyNetwork, @"网络", kWQXKeyButtonFunction);
+
+    NSMutableArray *sound = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(sound, 0x15, @"发音", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(sound, kWQXNC3000KeyRecord, @"录音", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(sound, kWQXNC3000KeyRepeat, @"复读", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(sound, kWQXNC3000KeyPauseVoice, @"发音暂停", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(sound, kWQXNC3000KeyFollowRead, @"跟读", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(sound, kWQXNC3000KeyInfrared, @"红外", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(sound, 0x14, @"报时", kWQXKeyButtonNormal);
+
+    NSMutableArray *function = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(function, 0x10, @"F1 插入", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(function, 0x11, @"F2 删除", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(function, 0x12, @"F3 查找", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(function, 0x13, @"F4 修改", kWQXKeyButtonNormal);
+
+    return @[machine, sound, function];
 }
 
-// The landscape side panel is narrow, so use fewer columns (wider buttons)
-// than in the full-width portrait strip.
-- (NSMutableArray *)nc3000RowsForLandscape:(BOOL)landscape {
-    return [self rowsFromItems:[self nc3000Items] columns:(landscape ? 4 : 6)];
+// Landscape side panel is narrow: keep the portrait group order but lay each
+// group out in 4 columns (wider buttons) and concatenate the resulting rows.
+- (NSMutableArray *)nc3000LandscapeRows {
+    NSMutableArray *rows = [[NSMutableArray alloc] init];
+    for (NSArray *group in [self nc3000GroupedItems]) {
+        [rows addObjectsFromArray:[self rowsFromItems:group columns:4]];
+    }
+    return rows;
+}
+
+// Portrait shows each role group as a single full-width row.
+- (NSMutableArray *)nc3000PortraitRows {
+    NSMutableArray *rows = [[NSMutableArray alloc] init];
+    for (NSArray *group in [self nc3000GroupedItems]) {
+        [rows addObject:[group mutableCopy]];
+    }
+    return rows;
 }
 
 @end
