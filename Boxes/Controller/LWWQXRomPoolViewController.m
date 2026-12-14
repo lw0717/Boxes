@@ -5,6 +5,7 @@
 
 #import "LWWQXRomPoolViewController.h"
 #import "LWWQXRomPool.h"
+#import "LWWQXArchiveManager.h"
 #import "LWAutolayout.h"
 #import "MBProgressHUD+LW.h"
 
@@ -26,6 +27,18 @@
 
     [self setupUI];
     [self reloadEntries];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(romPoolMigrationDidFinish:)
+                                               name:LWWQXArchiveMigrationDidFinishNotification
+                                             object:nil];
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)romPoolMigrationDidFinish:(NSNotification *)notification {
+    [self reloadEntries];
 }
 
 - (void)setupUI {
@@ -42,7 +55,7 @@
     }];
 
     self.emptyLabel = [[UILabel alloc] init];
-    self.emptyLabel.text = @"ROM 池为空\n添加模拟器后，相同的 ROM 会自动共用一份";
+    self.emptyLabel.text = @"ROM 池为空\n添加模拟器并导入固件后，相同的 ROM 会自动共用一份\n\nNC1020：obj_lu.bin、obj_nc1020.fls\nNC3000：nc3000.nor、nc3000.nand（061.dat 可选，用于发音）";
     self.emptyLabel.numberOfLines = 0;
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
     self.emptyLabel.textColor = [UIColor secondaryLabelColor];

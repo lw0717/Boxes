@@ -10,6 +10,7 @@
 #import "LWWQXArchive.h"
 #import "LWWQXMachineBackend.h"
 #import "LWWQXMachineBackend+Subclassing.h"
+#import "LWWQXRomPool.h"
 #import "LWFileTools.h"
 #include <string.h>
 
@@ -125,6 +126,18 @@
                           [archive.statesPath stringByAppendingString:@".flash"]);
     XCTAssertEqualObjects([archive flashOverlayPathForStatePath:archive.autoStatesPath],
                           [archive.autoStatesPath stringByAppendingString:@".flash"]);
+}
+
+- (void)testMigrationCopyIsIndependent {
+    LWWQXArchive *archive = [[LWWQXArchive alloc] initWithName:@"original" directory:@"mig_copy_test"];
+    archive.machine = 1;
+    LWWQXArchive *snapshot = [archive copyForMigration];
+    [snapshot setPoolName:@"pool-name" forSlot:LWWQXRomSlotROM];
+    snapshot.name = @"changed";
+
+    XCTAssertNil([archive poolNameForSlot:LWWQXRomSlotROM]);
+    XCTAssertEqualObjects(archive.name, @"original");
+    XCTAssertEqualObjects([snapshot poolNameForSlot:LWWQXRomSlotROM], @"pool-name");
 }
 
 - (void)testStateDatesFollowFiles {

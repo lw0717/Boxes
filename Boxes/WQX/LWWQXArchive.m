@@ -93,6 +93,10 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
     return self;
 }
 
+- (instancetype)copyForMigration {
+    return [[LWWQXArchive alloc] initWithDictionary:self.toDictionary];
+}
+
 - (instancetype)initWithName:(NSString *)name directory:(NSString *)directory {
     if (self = [super init]) {
         self.name = name;

@@ -13,9 +13,15 @@
 // Pure archive persistence.  No emulator / C++ headers here — all core
 // interaction lives in LWWQXMachineBackend.
 
+/// Posted on the main queue after the background ROM-pool migration finishes.
+/// Observers should reload archive/pool lists.
+extern NSNotificationName const LWWQXArchiveMigrationDidFinishNotification;
+
 @interface LWWQXArchiveManager : NSObject
 
 @property (nonatomic, readonly) NSDictionary *archives;
+/// YES while the one-time ROM-pool migration is running in the background.
+@property (nonatomic, readonly) BOOL migratingRomPool;
 
 + (instancetype)sharedInstance;
 
@@ -32,6 +38,8 @@
 - (BOOL)removeArchiveNamed:(NSString *)name;
 
 - (BOOL)save;
+/// Re-read config.json after a backup restore.  Called on the main queue.
+- (void)reloadFromDisk;
 
 /// One-time migration from the old global NSUserDefaults preferences
 /// (LWSpeedUp / LWAudioMuted) into every existing archive.  Applied on load.

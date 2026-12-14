@@ -59,6 +59,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithName:(NSString *)name directory:(NSString *)directory;
 - (instancetype)initWithDictionary:(NSDictionary *)dict;
+/// Independent copy used by background ROM-pool migration.  Never mutate the
+/// shared archive objects off the main thread.
+- (instancetype)copyForMigration;
 
 - (NSString *)romPath;
 - (NSString *)flsPath;

@@ -13,8 +13,11 @@
 @interface LWWQXArchiveManager ()
 
 @property (nonatomic, strong, readwrite) NSMutableDictionary *archives;
+@property (nonatomic, assign, readwrite) BOOL migratingRomPool;
 
 @end
+
+NSNotificationName const LWWQXArchiveMigrationDidFinishNotification = @"LWWQXArchiveMigrationDidFinishNotification";
 
 static LWWQXArchiveManager *_instance;
 static dispatch_once_t _wqx_once_token;
@@ -32,24 +35,82 @@ static dispatch_once_t _wqx_once_token;
     if (self = [super init]) {
         self.archives = [[NSMutableDictionary alloc] init];
         [self load];
-        // One-time, content-addressed migration: legacy archives carry a
-        // private ROM copy; dedupe them into the shared pool and persist.
-        // Keep the originals until config.json is safely written — deleting
-        // them first would leave old configs pointing at missing files if the
-        // save fails or the app crashes in between.
-        NSArray<NSString *> *redundantPrivatePaths = nil;
-        if ([LWWQXRomPool migrateArchivesToPool:self.archives.allValues
-                                          error:nil
-                            redundantPrivatePaths:&redundantPrivatePaths]) {
-            if ([self save]) {
-                [LWWQXRomPool removeMigratedPrivatePaths:redundantPrivatePaths];
-            } else {
-                NSLog(@"lw0717: ROM migration not saved; keeping private originals");
-            }
-        }
         [self migrateLegacyPreferencesIfNeeded];
+        // One-time ROM-pool migration hashes every legacy dump (NC3000 NAND
+        // can be tens of MB).  Doing it in init blocked the first launch on
+        // the main thread, so run it off-main on independent archive copies
+        // and apply the result here only after config.json is safe to write.
+        // Schedule it AFTER the legacy-preferences migration: that migration
+        // may save config.json, which would otherwise invalidate this batch's
+        // config timestamp check and delay ROM pooling to the next launch.
+        [self scheduleRomPoolMigration];
     }
     return self;
+}
+
+- (void)scheduleRomPoolMigration {
+    NSDictionary *capturedArchives = self.archives;
+    NSString *configPath = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:@"config.json"];
+    NSDate *capturedConfigDate = [[NSFileManager defaultManager] attributesOfItemAtPath:configPath error:nil][NSFileModificationDate];
+    NSMutableArray<LWWQXArchive *> *snapshots = [NSMutableArray array];
+    for (LWWQXArchive *archive in self.archives.allValues) {
+        if ([archive isKindOfClass:[LWWQXArchive class]]) {
+            [snapshots addObject:[archive copyForMigration]];
+        }
+    }
+    if (!snapshots.count) return;
+
+    self.migratingRomPool = YES;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSArray<NSString *> *redundantPaths = nil;
+        BOOL changed = [LWWQXRomPool migrateArchivesToPool:snapshots
+                                                     error:nil
+                                       redundantPrivatePaths:&redundantPaths];
+        if (!changed) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                weakSelf.migratingRomPool = NO;
+                [NSNotificationCenter.defaultCenter postNotificationName:LWWQXArchiveMigrationDidFinishNotification
+                                                                  object:weakSelf];
+            });
+            return;
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            // Tests (and future features) may swap the whole archive set.
+            // Only apply to the set we snapshotted, and never clobber a slot
+            // the user imported manually while migration was running.
+            NSDate *currentConfigDate = [[NSFileManager defaultManager] attributesOfItemAtPath:configPath error:nil][NSFileModificationDate];
+            BOOL configUnchanged = (!capturedConfigDate && !currentConfigDate) ||
+                                   [capturedConfigDate isEqualToDate:currentConfigDate];
+            if (strongSelf.archives == capturedArchives && configUnchanged) {
+                for (LWWQXArchive *snapshot in snapshots) {
+                    LWWQXArchive *live = strongSelf.archives[snapshot.name];
+                    for (NSString *slot in snapshot.romPoolRefs) {
+                        NSString *poolName = snapshot.romPoolRefs[slot];
+                        if (poolName.length && ![live poolNameForSlot:slot]) {
+                            [live setPoolName:poolName forSlot:slot];
+                        }
+                    }
+                }
+                NSArray<NSString *> *paths = [redundantPaths copy];
+                if ([strongSelf save]) {
+                    // Private originals are only removed after config.json is
+                    // safely on disk.  A failure keeps them for the next run.
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                        [LWWQXRomPool removeMigratedPrivatePaths:paths];
+                    });
+                } else {
+                    NSLog(@"lw0717: ROM migration not saved; keeping private originals");
+                }
+            }
+            strongSelf.migratingRomPool = NO;
+            [NSNotificationCenter.defaultCenter postNotificationName:LWWQXArchiveMigrationDidFinishNotification
+                                                              object:strongSelf];
+        });
+    });
 }
 
 - (BOOL)migrateLegacyPreferencesIfNeeded {
@@ -229,6 +290,10 @@ static dispatch_once_t _wqx_once_token;
         NSLog(@"lw0717: archive config write failed: %@", writeError);
     }
     return ok;
+}
+
+- (void)reloadFromDisk {
+    [self load];
 }
 
 - (void)load {

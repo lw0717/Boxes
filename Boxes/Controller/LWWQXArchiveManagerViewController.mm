@@ -14,6 +14,7 @@
 #import "LWTableView.h"
 #import "LWFileTools.h"
 #import "LWWQXArchiveManager.h"
+#import "LWWQXBackupManager.h"
 #import "LWWQXRootViewController.h"
 #import "LWRealMachineDisplayViewController.h"
 
@@ -33,6 +34,26 @@
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
 
     [self setupUI];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(romPoolMigrationDidFinish:)
+                                               name:LWWQXArchiveMigrationDidFinishNotification
+                                             object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(restoreDidFinish:)
+                                               name:LWWQXArchiveBackupDidRestoreNotification
+                                             object:nil];
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)romPoolMigrationDidFinish:(NSNotification *)notification {
+    [self.tableview reloadData];
+}
+
+- (void)restoreDidFinish:(NSNotification *)notification {
+    [self.tableview reloadData];
 }
 
 - (void)viewWillAppear:(BOOL)animated {

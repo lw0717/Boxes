@@ -12,8 +12,10 @@
 #import "LWWQXRomPool.h"
 #import "LWWQXRomPoolViewController.h"
 #import "LWTipViewController.h"
+#import "LWWQXBackupManager.h"
+#import "MBProgressHUD+LW.h"
 
-@interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource>
+@interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate>
 
 @property (nonatomic, strong) UITableView *tableview;
 
@@ -70,6 +72,8 @@
             [LWThemeManager titleForMode:LWThemeModeDark],
         ], @[
             @"ROM 池",
+            @"导出备份",
+            @"导入备份",
         ], @[
             @"支持开发者",
         ], @[
@@ -142,6 +146,16 @@
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
+    if ([title isEqualToString:@"导出备份"]) {
+        cell.detailTextLabel.text = @"固件与存档";
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if ([title isEqualToString:@"导入备份"]) {
+        cell.detailTextLabel.text = @"从 zip 恢复";
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
 
     NSString *value = self.values[title];
     if (value) {
@@ -163,6 +177,38 @@
     if ([title isEqualToString:@"ROM 池"]) {
         LWWQXRomPoolViewController *poolVC = [[LWWQXRomPoolViewController alloc] init];
         [self.navigationController pushViewController:poolVC animated:YES];
+        return;
+    }
+
+    if ([title isEqualToString:@"导出备份"]) {
+        UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+        NSURL *url = [LWWQXBackupManager suggestedBackupURL];
+        [MBProgressHUD lw_showLoading:@"正在打包…" toView:self.view];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            NSError *error = nil;
+            BOOL ok = [LWWQXBackupManager createBackupToURL:url error:&error];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [MBProgressHUD lw_closeLoadingView:self.view];
+                if (!ok) {
+                    [MBProgressHUD lw_showMessageThenHide:(error.localizedDescription ?: @"导出失败")
+                                                    toView:self.view];
+                    return;
+                }
+                UIActivityViewController *activity = [[UIActivityViewController alloc]
+                    initWithActivityItems:@[url] applicationActivities:nil];
+                activity.popoverPresentationController.sourceView = cell;
+                activity.popoverPresentationController.sourceRect = cell.bounds;
+                [self presentViewController:activity animated:YES completion:nil];
+            });
+        });
+        return;
+    }
+
+    if ([title isEqualToString:@"导入备份"]) {
+        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
+            initWithDocumentTypes:@[@"public.zip-archive"] inMode:UIDocumentPickerModeOpen];
+        picker.delegate = self;
+        [self presentViewController:picker animated:YES completion:nil];
         return;
     }
 
@@ -203,6 +249,28 @@
 
 - (void)themeDidChange:(NSNotification *)notification {
     [self.tableview reloadData];
+}
+
+#pragma mark - UIDocumentPickerDelegate
+- (void)documentPicker:(UIDocumentPickerViewController *)controller
+didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    [MBProgressHUD lw_showLoading:@"正在恢复…" toView:self.view];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSError *error = nil;
+        BOOL ok = [LWWQXBackupManager restoreBackupFromURL:url error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (scoped) [url stopAccessingSecurityScopedResource];
+            [MBProgressHUD lw_closeLoadingView:self.view];
+            [MBProgressHUD lw_showMessageThenHide:(ok ? @"已恢复备份" : (error.localizedDescription ?: @"恢复失败"))
+                                            toView:self.view];
+        });
+    });
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
 }
 
 @end
