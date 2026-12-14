@@ -13,7 +13,9 @@
 #import "LWWQXGMUDScreenView.h"
 #import "LWKeyItem.h"
 #import "LWAudioOutput.h"
+#import "LWWQXArchive.h"
 #import "LWWQXArchiveManager.h"
+#import "LWFileTools.h"
 #import "MBProgressHUD+LW.h"
 #import "UIColor+LW.h"
 #import "LWAutolayout.h"
@@ -142,6 +144,14 @@
     if (!self.emulationRunner.running) return;
     [self.emulationRunner stop];
 
+    // Writable machine flash (NC3000 NOR/NAND differences, NC1020 NOR backup)
+    // is persisted on every stop, including explicit power-off.  Otherwise
+    // dictionaries/downloads made inside the emulated machine would vanish.
+    NSError *flashError = nil;
+    if (![self.backend persistFlashWithError:&flashError]) {
+        NSLog(@"lw0717: flash persist failed: %@", flashError);
+    }
+
     [self.audioOutput stop];
     self.audioOutput = nil;
 
@@ -149,7 +159,13 @@
     // overwrites the manual Save/Load snapshot.  Explicit power off must NOT
     // save: the firmware has already blanked the LCD for shutdown.
     if (saveState) {
-        [self.backend saveStateAuto];
+        NSError *error = nil;
+        if (![self.backend saveStateAutoWithError:&error]) {
+            [MBProgressHUD lw_showMessageThenHide:([error.localizedDescription length]
+                                                   ? error.localizedDescription
+                                                   : @"自动存档失败")
+                                           toView:self.safeView];
+        }
     }
 }
 
@@ -339,13 +355,114 @@
 
 #pragma mark - LWKeyboardViewDelegate
 
+- (NSString *)formattedStateDate:(NSDate *)date {
+    if (!date) return @"无";
+    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
+    formatter.dateStyle = NSDateFormatterShortStyle;
+    formatter.timeStyle = NSDateFormatterShortStyle;
+    return [formatter stringFromDate:date];
+}
+
+/// The old 读档 button now opens a small snapshot manager: manual save,
+/// auto-resume progress, or a clean restart of the current machine.
+- (void)showArchiveActionsWithSourceView:(UIView *)sourceView {
+    BOOL hasManual = [self.archive hasManualState];
+    BOOL hasAuto = [self.archive hasAutoState];
+    NSString *message = [NSString stringWithFormat:@"手动存档：%@\n上次进度：%@",
+                         [self formattedStateDate:[self.archive manualStateDate]],
+                         [self formattedStateDate:[self.archive autoStateDate]]];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"存档管理"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    UIAlertAction *manual = [UIAlertAction actionWithTitle:@"读取手动存档"
+                                                    style:UIAlertActionStyleDestructive
+                                                  handler:^(UIAlertAction * _Nonnull action) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self requestLoadState]; });
+    }];
+    manual.enabled = hasManual;
+    UIAlertAction *automatic = [UIAlertAction actionWithTitle:@"回到上次进度"
+                                                       style:UIAlertActionStyleDefault
+                                                     handler:^(UIAlertAction * _Nonnull action) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self confirmLoadAutoState]; });
+    }];
+    automatic.enabled = hasAuto;
+    [sheet addAction:manual];
+    [sheet addAction:automatic];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"重新开始（清除本机进度）"
+                                              style:UIAlertActionStyleDestructive
+                                            handler:^(UIAlertAction * _Nonnull action) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self confirmResetMachine]; });
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    UIPopoverPresentationController *popover = sheet.popoverPresentationController;
+    if (popover) {
+        popover.sourceView = sourceView ?: self.safeView;
+        popover.sourceRect = sourceView ? sourceView.bounds : self.safeView.bounds;
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)confirmLoadAutoState {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"回到上次进度？"
+                                                                   message:@"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"恢复" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [self.backend loadAutoState];
+        [[self.screenView lcdView] setNeedsDisplay];
+        [MBProgressHUD lw_showMessageThenHide:@"已回到上次进度" toView:self.safeView];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)confirmResetMachine {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"重新开始？"
+                                                                   message:@"会清除手动存档、上次进度以及机器内的下载内容，无法撤销。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"重新开始" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [self resetCurrentMachine];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)resetCurrentMachine {
+    [self stopEmulation];
+
+    NSString *base = [LWFileTools documentDirectoryPath];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *relativePaths = @[
+        self.archive.statesPath,
+        self.archive.autoStatesPath,
+        [self.archive flashOverlayPathForStatePath:self.archive.statesPath],
+        [self.archive flashOverlayPathForStatePath:self.archive.autoStatesPath],
+    ];
+    for (NSString *relative in relativePaths) {
+        if (!relative.length) continue;
+        [fm removeItemAtPath:[base stringByAppendingPathComponent:relative] error:nil];
+    }
+    // NC1020's writable NOR backup is seeded from the imported FLS dump.
+    if (self.archive.machine != 1) {
+        NSString *norBackup = [base stringByAppendingPathComponent:self.archive.norFlashPath];
+        [fm removeItemAtPath:norBackup error:nil];
+        NSString *masterFls = [base stringByAppendingPathComponent:self.archive.flsPath];
+        if ([fm fileExistsAtPath:masterFls]) {
+            [fm copyItemAtPath:masterFls toPath:norBackup error:nil];
+        }
+    }
+
+    [self.backend initializeCore];
+    [self startEmulation];
+    [MBProgressHUD lw_showMessageThenHide:@"已重新开始" toView:self.safeView];
+}
+
 - (void)requestLoadState {
     if (![self.backend hasSavedState]) {
         [MBProgressHUD lw_showMessageThenHide:@"没有存档" toView:self.safeView];
         return;
     }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复存档？"
-                                                                   message:@"当前未保存的进度将会丢失。"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"读取手动存档？"
+                                                                   message:@"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
@@ -365,7 +482,10 @@
         // down and blanks the LCD, so re-entering resumes the working screen.
         // The manual snapshot is untouched (auto file is separate).
         if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)keyCode machine:self.archive.machine]) {
-            [self.backend saveStateAuto];
+            NSError *error = nil;
+            if (![self.backend saveStateAutoWithError:&error]) {
+                NSLog(@"lw0717: power-off auto save failed: %@", error);
+            }
         }
         [self.backend setKey:(uint8_t)keyCode down:YES];
     }
@@ -395,12 +515,18 @@
                 [self switchScreenLayout];
                 break;
             case kWQXCustomKeyCodeLoad:
-                [self requestLoadState];
+                [self showArchiveActionsWithSourceView:[self.view viewWithTag:keyCode]];
                 break;
-            case kWQXCustomKeyCodeSave:
-                [self.backend saveState];
-                [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.safeView];
+            case kWQXCustomKeyCodeSave: {
+                NSError *error = nil;
+                if ([self.backend saveStateWithError:&error]) {
+                    [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.safeView];
+                } else {
+                    [MBProgressHUD lw_showMessageThenHide:(error.localizedDescription ?: @"保存失败")
+                                                  toView:self.safeView];
+                }
                 break;
+            }
             case kWQXCustomKeyCodeSeppdup:
                 if ([self setSpeedUpAndPersist:YES]) {
                     [self applyCustomKeyStateTitles];

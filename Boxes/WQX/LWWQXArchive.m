@@ -190,6 +190,24 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
             [base stringByAppendingPathComponent:self.autoStatesPath]];
 }
 
+- (NSDate *)modificationDateForRelativePath:(NSString *)relativePath {
+    if (!relativePath.length) return nil;
+    NSString *absolute = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:relativePath];
+    return [[NSFileManager defaultManager] attributesOfItemAtPath:absolute error:nil][NSFileModificationDate];
+}
+
+- (NSDate *)manualStateDate {
+    return [self modificationDateForRelativePath:self.statesPath];
+}
+
+- (NSDate *)autoStateDate {
+    return [self modificationDateForRelativePath:self.autoStatesPath];
+}
+
+- (NSString *)flashOverlayPathForStatePath:(NSString *)stateRelativePath {
+    return [stateRelativePath stringByAppendingString:@".flash"];
+}
+
 - (NSString *)nandPath {
     return [self pooledPathForSlot:LWWQXRomSlotNAND privateName:self.nandName];
 }

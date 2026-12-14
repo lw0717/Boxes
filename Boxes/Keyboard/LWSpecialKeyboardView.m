@@ -15,7 +15,7 @@
     return @[
         [[LWKeyItem alloc] initWithTitle:@"电源" andKeyCode:powerCode andButtonStyle:kWQXKeyButtonSystem],
         [[LWKeyItem alloc] initWithTitle:@"保存" andKeyCode:kWQXCustomKeyCodeSave andButtonStyle:kWQXKeyButtonSystem],
-        [[LWKeyItem alloc] initWithTitle:@"读档" andKeyCode:kWQXCustomKeyCodeLoad andButtonStyle:kWQXKeyButtonSystem],
+        [[LWKeyItem alloc] initWithTitle:@"存档" andKeyCode:kWQXCustomKeyCodeLoad andButtonStyle:kWQXKeyButtonSystem],
         [[LWKeyItem alloc] initWithTitle:@"原速" andKeyCode:kWQXCustomKeyCodeSpeedReset andButtonStyle:kWQXKeyButtonSystem],
         [[LWKeyItem alloc] initWithTitle:@"加速" andKeyCode:kWQXCustomKeyCodeSeppdup andButtonStyle:kWQXKeyButtonSystem],
         [[LWKeyItem alloc] initWithTitle:@"静音" andKeyCode:kWQXCustomKeyCodeMute andButtonStyle:kWQXKeyButtonSystem],

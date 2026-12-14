@@ -295,10 +295,16 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 - (void)toolButtonTapped:(UIButton *)sender {
     switch (sender.tag) {
-        case kWQXCustomKeyCodeSave:
-            [self.backend saveState];
-            [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.view];
+        case kWQXCustomKeyCodeSave: {
+            NSError *error = nil;
+            if ([self.backend saveStateWithError:&error]) {
+                [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.view];
+            } else {
+                [MBProgressHUD lw_showMessageThenHide:(error.localizedDescription ?: @"保存失败")
+                                              toView:self.view];
+            }
             break;
+        }
         case kWQXCustomKeyCodeLoad:
             [self requestLoadState];
             break;
@@ -405,6 +411,11 @@ static UIColor *LWRealKeyHighlightColor(void) {
     if (!self.emulationRunner.running) return;
     [self.emulationRunner stop];
 
+    NSError *flashError = nil;
+    if (![self.backend persistFlashWithError:&flashError]) {
+        NSLog(@"lw0717: flash persist failed: %@", flashError);
+    }
+
     [self.audioOutput stop];
     self.audioOutput = nil;
 
@@ -412,7 +423,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
     // overwrites the manual Save/Load snapshot.  Explicit power-off must not
     // save: the firmware has already blanked the LCD for shutdown.
     if (saveState) {
-        [self.backend saveStateAuto];
+        NSError *error = nil;
+        if (![self.backend saveStateAutoWithError:&error]) {
+            NSLog(@"lw0717: auto save failed: %@", error);
+        }
     }
 }
 
@@ -456,7 +470,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
     if (sender.tag < kWQXCustomKeyCodeBegin) {
         // Power key: snapshot the AUTO file before shutdown blanks the LCD.
         if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)sender.tag machine:self.archive.machine]) {
-            [self.backend saveStateAuto];
+            NSError *error = nil;
+            if (![self.backend saveStateAutoWithError:&error]) {
+                NSLog(@"lw0717: power-off auto save failed: %@", error);
+            }
         }
         [self.backend setKey:(uint8_t)sender.tag down:YES];
     }

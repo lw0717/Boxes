@@ -70,6 +70,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)hasManualState;
 /// YES when an auto-resume state file exists.
 - (BOOL)hasAutoState;
+/// Modification dates used by the in-app snapshot list.
+- (nullable NSDate *)manualStateDate;
+- (nullable NSDate *)autoStateDate;
+/// NC3000 keeps writable flash differences beside each snapshot.
+- (NSString *)flashOverlayPathForStatePath:(NSString *)stateRelativePath;
 - (NSString *)nandPath;
 - (NSString *)nand0Path;
 - (NSString *)dspFirmwarePath;
