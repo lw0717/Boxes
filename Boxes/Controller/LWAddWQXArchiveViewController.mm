@@ -250,21 +250,29 @@
     return cell;
 }
 
+#pragma mark - UIScrollViewDelegate
+// Dropping the keyboard as soon as the list starts scrolling keeps the whole
+// table visible and avoids the keyboard covering rows while dragging.
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
+    [self.view endEditing:YES];
+}
+
+#pragma mark - UITableViewDelegate
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (indexPath.section == 0) {
         if (indexPath.row == 0) {
             [self.textField becomeFirstResponder];
         } else if (indexPath.row == 2) {
-            [self.textField resignFirstResponder];
+            // Don't resign the text field here: dismissing the keyboard adds a
+            // visible delay when toggling a switch while the name is being
+            // typed.  The user may want to keep typing right after toggling.
             [self.realMachineSwitch setOn:!self.realMachineSwitch.isOn animated:YES];
             [self realMachineDisplayChanged:self.realMachineSwitch];
         } else if (indexPath.row == 3) {
-            [self.textField resignFirstResponder];
             [self.speedUpSwitch setOn:!self.speedUpSwitch.isOn animated:YES];
             [self speedUpChanged:self.speedUpSwitch];
         } else if (indexPath.row == 4) {
-            [self.textField resignFirstResponder];
             [self.mutedSwitch setOn:!self.mutedSwitch.isOn animated:YES];
             [self mutedChanged:self.mutedSwitch];
         }
