@@ -226,7 +226,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
         make.bottom.equalTo(self.toolbar).offset(-4.0);
     }];
 
-    UIView *safe = self.view.lw_safeAreaLayoutGuide ?: self.view;
+    // The guide is a UILayoutGuide, not a UIView; the DSL accepts either.
+    id safe = self.view.lw_safeAreaLayoutGuide ?: self.view;
     [self.toolbar lw_remakeConstraints:^(LWConstraintMaker *make) {
         if (landscape) {
             make.left.equalTo(safe).offset(8.0);

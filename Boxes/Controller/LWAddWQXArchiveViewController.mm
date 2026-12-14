@@ -139,10 +139,16 @@
         [MBProgressHUD lw_showMessageThenHide:self.archive.machine == 1 ? @"请先选择 NAND 文件" : @"请先选择 fls 文件" toView:self.view];
         return;
     }
+    BOOL saved = NO;
     if (self.originalName.length) {
-        [[LWWQXArchiveManager sharedInstance] updateArchive:self.archive oldName:self.originalName];
+        saved = [[LWWQXArchiveManager sharedInstance] updateArchive:self.archive
+                                                           oldName:self.originalName];
     } else {
-        [[LWWQXArchiveManager sharedInstance] addArchive:self.archive];
+        saved = [[LWWQXArchiveManager sharedInstance] addArchive:self.archive];
+    }
+    if (!saved) {
+        [MBProgressHUD lw_showMessageThenHide:@"保存失败，请重试" toView:self.view];
+        return;
     }
     [self.navigationController popViewControllerAnimated:YES];
 }

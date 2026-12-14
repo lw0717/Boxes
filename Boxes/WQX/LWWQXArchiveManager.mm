@@ -34,8 +34,18 @@ static dispatch_once_t _wqx_once_token;
         [self load];
         // One-time, content-addressed migration: legacy archives carry a
         // private ROM copy; dedupe them into the shared pool and persist.
-        if ([LWWQXRomPool migrateArchivesToPool:self.archives.allValues error:nil]) {
-            [self save];
+        // Keep the originals until config.json is safely written — deleting
+        // them first would leave old configs pointing at missing files if the
+        // save fails or the app crashes in between.
+        NSArray<NSString *> *redundantPrivatePaths = nil;
+        if ([LWWQXRomPool migrateArchivesToPool:self.archives.allValues
+                                          error:nil
+                            redundantPrivatePaths:&redundantPrivatePaths]) {
+            if ([self save]) {
+                [LWWQXRomPool removeMigratedPrivatePaths:redundantPrivatePaths];
+            } else {
+                NSLog(@"lw0717: ROM migration not saved; keeping private originals");
+            }
         }
         [self migrateLegacyPreferencesIfNeeded];
     }
@@ -109,6 +119,15 @@ static dispatch_once_t _wqx_once_token;
         if (other.flsPath.length) [otherPrivateRels addObject:other.flsPath];
     }
 
+    // Persist the removal BEFORE touching files.  If config.json cannot be
+    // written, restore the in-memory entry and leave every file in place;
+    // otherwise the next launch would load an archive whose saves are gone.
+    [_archives removeObjectForKey:name];
+    if (![self save]) {
+        _archives[name] = archive;
+        return NO;
+    }
+
     for (NSString *rel in privateRels) {
         if ([otherPrivateRels containsObject:rel]) continue;  // shared with a survivor
         NSString *abs = [base stringByAppendingPathComponent:rel];
@@ -124,7 +143,6 @@ static dispatch_once_t _wqx_once_token;
     NSString *dirAbs = [base stringByAppendingPathComponent:archive.directory ?: @""];
     BOOL dirStillUsed = NO;
     for (LWWQXArchive *other in _archives.allValues) {
-        if (other == archive) continue;
         if ([other.directory isEqualToString:archive.directory]) {
             dirStillUsed = YES;
             break;
@@ -140,26 +158,42 @@ static dispatch_once_t _wqx_once_token;
         }
     }
 
-    [_archives removeObjectForKey:name];
-    return [self save];
+    return YES;
 }
 
-- (void)addArchive:(LWWQXArchive *)archive {
-    if ([_archives objectForKey:archive.name] == Nil) {
+- (BOOL)addArchive:(LWWQXArchive *)archive {
+    if (!archive.name.length) return NO;
+
+    BOOL inserted = (_archives[archive.name] == nil);
+    if (inserted) {
         [_archives setObject:archive forKey:archive.name];
     }
-    [self save];
+    if ([self save]) return YES;
+
+    if (inserted) {
+        [_archives removeObjectForKey:archive.name];
+    }
+    return NO;
 }
 
-- (void)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName {
-    if (!archive.name.length) {
-        return;
-    }
+- (BOOL)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName {
+    if (!archive.name.length) return NO;
+
+    NSString *previousKey = oldName.length ? oldName : archive.name;
+    LWWQXArchive *previous = _archives[previousKey];
     if (oldName.length && ![oldName isEqualToString:archive.name]) {
         [_archives removeObjectForKey:oldName];
     }
     [_archives setObject:archive forKey:archive.name];
-    [self save];
+
+    if ([self save]) return YES;
+
+    // Roll back in-memory state so a retry cannot leave a stale old key.
+    [_archives removeObjectForKey:archive.name];
+    if (previous) {
+        _archives[previousKey] = previous;
+    }
+    return NO;
 }
 
 - (BOOL)save {

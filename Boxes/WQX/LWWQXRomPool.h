@@ -68,10 +68,23 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotDSP;     // NC3000 061.dat (speec
                                        error:(NSError **)error;
 
 /// Migrate every archive still pointing at a private ROM into the pool.
-/// Updates each archive's romPoolName in place.  The original private ROM
-/// file is removed only after a successful copy.  Returns YES if any archive
-/// was changed so the caller can persist config.json.
+/// Updates each archive's romPoolName in place and immediately removes the
+/// now-redundant private ROM files.  Prefer the variant below when the caller
+/// still needs to persist config.json; returns YES if any archive changed.
 + (BOOL)migrateArchivesToPool:(NSArray<LWWQXArchive *> *)archives error:(NSError **)error;
+
+/// Same migration, but does NOT delete private files.  `outPrivatePaths`
+/// receives absolute paths that became redundant.  The caller MUST persist the
+/// updated archive refs first, then call removeMigratedPrivatePaths:.  Keeping
+/// the originals until save succeeds avoids pointing config.json at deleted
+/// files after a crash or write failure.
++ (BOOL)migrateArchivesToPool:(NSArray<LWWQXArchive *> *)archives
+                        error:(NSError **)error
+          redundantPrivatePaths:(NSArray<NSString *> * _Nullable __autoreleasing * _Nullable)outPrivatePaths;
+
+/// Delete private firmware files that became redundant after a successful
+/// migration.  Safe to call with nil/empty paths.
++ (void)removeMigratedPrivatePaths:(NSArray<NSString *> *)paths;
 
 /// Snapshot of the pool for the management UI.  Returns an array of dicts,
 /// one per pool file, sorted by name:

@@ -251,7 +251,9 @@ static const size_t kWQXLCD1bppBytes = 1600;
         // Clear only if nothing changed after the caller's copy; otherwise a
         // newer change would be swallowed by this acknowledgement.  Sleep is
         // part of the displayed state even though it is outside the LCD bytes.
-        BOOL currentSleeping = [self isMachineSleepingImpl] ? YES : NO;
+        // Compare against the cached value shown by the UI: during power-off
+        // the raw core may report sleep while _powerOffRequested suppresses it.
+        BOOL currentSleeping = [self isMachineSleeping] ? YES : NO;
         if (currentGrey == greyMode &&
             currentSleeping == machineSleeping &&
             memcmp(current, buffer, bytes) == 0) {

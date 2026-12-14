@@ -55,7 +55,7 @@
     [self.view addSubview:self.emptyLabel];
     [self.emptyLabel lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.center.equalTo(self.view);
-        make.left.right.equalTo(self.view).offset(24);
+        make.left.right.equalTo(self.view).inset(24);
     }];
 
     self.entries = [LWWQXRomPool availableEntriesForSlot:self.slot machine:self.machine];

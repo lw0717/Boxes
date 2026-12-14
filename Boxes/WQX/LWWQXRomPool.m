@@ -277,13 +277,25 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 }
 
 + (BOOL)migrateArchivesToPool:(NSArray<LWWQXArchive *> *)archives error:(NSError **)error {
+    NSArray<NSString *> *redundant = nil;
+    BOOL changed = [self migrateArchivesToPool:archives
+                                         error:error
+                           redundantPrivatePaths:&redundant];
+    [self removeMigratedPrivatePaths:redundant];
+    return changed;
+}
+
++ (BOOL)migrateArchivesToPool:(NSArray<LWWQXArchive *> *)archives
+                        error:(NSError **)error
+          redundantPrivatePaths:(NSArray<NSString *> * _Nullable __autoreleasing * _Nullable)outPrivatePaths {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *base = [LWFileTools documentDirectoryPath];
     // A private firmware file can be referenced by more than one legacy
-    // archive (old copies used a shared directory).  Only delete it once
-    // every archive that pointed at it has been migrated successfully.
+    // archive (old copies used a shared directory).  Only report it as
+    // redundant once every archive that pointed at it has been migrated.
     NSMutableDictionary<NSString *, NSNumber *> *refCount = [NSMutableDictionary dictionary];
     NSMutableDictionary<NSString *, NSNumber *> *migratedCount = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *redundant = [NSMutableArray array];
     BOOL changed = NO;
 
     for (LWWQXArchive *archive in archives) {
@@ -320,17 +332,24 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         }
     }
 
-    // Remove private firmware copies that are no longer referenced by any archive.
     for (NSString *privateAbs in refCount) {
         if (refCount[privateAbs].unsignedIntegerValue ==
             migratedCount[privateAbs].unsignedIntegerValue) {
-            NSError *removeError = nil;
-            if (![fm removeItemAtPath:privateAbs error:&removeError]) {
-                NSLog(@"lw0717: failed to remove migrated private ROM %@: %@", privateAbs, removeError);
-            }
+            [redundant addObject:privateAbs];
         }
     }
+    if (outPrivatePaths) *outPrivatePaths = [redundant copy];
     return changed;
+}
+
++ (void)removeMigratedPrivatePaths:(NSArray<NSString *> *)paths {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *privateAbs in paths ?: @[]) {
+        NSError *removeError = nil;
+        if (![fm removeItemAtPath:privateAbs error:&removeError]) {
+            NSLog(@"lw0717: failed to remove migrated private ROM %@: %@", privateAbs, removeError);
+        }
+    }
 }
 
 + (NSArray<NSDictionary *> *)poolEntries {

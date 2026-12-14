@@ -21,9 +21,11 @@
 
 - (LWWQXArchive *)archiveWithName:(NSString *)name;
 
-- (void)addArchive:(LWWQXArchive *)archive;
-/// 保存编辑结果；名字变更时同时迁移 config.json 的 key。
-- (void)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName;
+/// Returns NO if config.json could not be written; the in-memory change is
+/// rolled back so the caller can keep the editor open and retry.
+- (BOOL)addArchive:(LWWQXArchive *)archive;
+/// 保存编辑结果；名字变更时同时迁移 config.json 的 key。失败时回滚内存状态。
+- (BOOL)updateArchive:(LWWQXArchive *)archive oldName:(NSString *)oldName;
 /// Remove an archive from config and delete its private save/flash files.
 /// Shared ROM-pool firmware is never deleted (other archives may use it).
 /// Returns NO only if config.json could not be written.
