@@ -432,10 +432,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
     id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
     if (coordinator) {
         [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
-            [nav.navigationBar setHidden:YES];
+            [nav setNavigationBarHidden:YES animated:NO];
         } completion:nil];
     } else {
-        [nav.navigationBar setHidden:YES];
+        [nav setNavigationBarHidden:YES animated:NO];
     }
     if (!_stoppedForPowerOff) [self startEmulation];
 }

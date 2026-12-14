@@ -27,7 +27,7 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    [self.navigationController.navigationBar setHidden:NO];
+    [self.navigationController setNavigationBarHidden:NO animated:NO];
     self.title = @"模拟器";
     self.view.backgroundColor = [UIColor systemBackgroundColor];
     self.navigationController.navigationBar.tintColor = [UIColor labelColor];
@@ -38,16 +38,26 @@
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     // Restore the bar in step with the pop transition from a full-screen
-    // emulator, so it slides back in instead of snapping.  Directly on a plain
-    // appearance (no coordinator), e.g. the initial launch.
+    // emulator.  Use the controller API rather than setting UIView.hidden on
+    // the bar, so UINavigationController's internal hidden state stays in sync.
     UINavigationController *nav = self.navigationController;
     id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
     if (coordinator) {
         [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
-            [nav.navigationBar setHidden:NO];
-        } completion:nil];
+            [nav setNavigationBarHidden:NO animated:NO];
+        } completion:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
+            // The emulator hides the status bar, so on pop the 20pt status bar
+            // only comes back after the transition.  Refresh appearance and
+            // force the nav controller to re-layout its bar; otherwise the bar
+            // stays at y=0 and the title appears shifted up by one status bar.
+            [self setNeedsStatusBarAppearanceUpdate];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [nav.view setNeedsLayout];
+                [nav.view layoutIfNeeded];
+            });
+        }];
     } else {
-        [nav.navigationBar setHidden:NO];
+        [nav setNavigationBarHidden:NO animated:NO];
     }
     [self.tableview reloadData];
 }

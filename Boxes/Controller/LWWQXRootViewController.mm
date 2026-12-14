@@ -173,10 +173,10 @@ static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotif
     id<UIViewControllerTransitionCoordinator> coordinator = self.transitionCoordinator;
     if (coordinator) {
         [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
-            [nav.navigationBar setHidden:YES];
+            [nav setNavigationBarHidden:YES animated:NO];
         } completion:nil];
     } else {
-        [nav.navigationBar setHidden:YES];
+        [nav setNavigationBarHidden:YES animated:NO];
     }
     // Resume only if we were suspended by covering/leaving — never after the
     // user explicitly powered off (that path already popped this VC).
