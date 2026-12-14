@@ -119,11 +119,11 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleResume:)
-                                                 name:@"LWEmulatorResumeNotification"
+                                                 name:LWEmulatorResumeNotification
                                                object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleSuspend:)
-                                                 name:@"LWEmulatorSuspendNotification"
+                                                 name:LWEmulatorSuspendNotification
                                                object:nil];
 
     [self startEmulation];

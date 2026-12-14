@@ -19,11 +19,9 @@
 #import "LWAutolayout.h"
 #import "LWEmulationRunner.h"
 
-// Posted by SceneDelegate on scene foreground/background transitions so the
-// running emulator can suspend/resume.  Deliberately app-scoped (the emulator
-// lives in the visible RootVC).
-static NSString * const LWEmulatorResumeNotification = @"LWEmulatorResumeNotification";
-static NSString * const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotification";
+// SceneDelegate posts these on scene active/resign transitions (declared in
+// LWEmulationRunner.h).  Deliberately app-scoped: the emulator lives in the
+// visible simulator page.
 
 @interface LWWQXRootViewController () <LWKeyboardViewDelegate>
 {

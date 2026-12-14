@@ -7,6 +7,9 @@
 #import "LWWQXMachineBackend.h"
 #include <atomic>
 
+NSNotificationName const LWEmulatorResumeNotification = @"LWEmulatorResumeNotification";
+NSNotificationName const LWEmulatorSuspendNotification = @"LWEmulatorSuspendNotification";
+
 static const unsigned long long kNoThreadExited = ~0ULL;
 
 // The NC1020/NC3000 C++ cores are process-global.  Only one runner may drive

@@ -14,6 +14,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Posted by SceneDelegate on scene active/resign transitions.  The visible
+/// simulator page uses these to suspend/resume the shared emulation core.
+extern NSNotificationName const LWEmulatorResumeNotification;
+extern NSNotificationName const LWEmulatorSuspendNotification;
+
 @interface LWEmulationRunner : NSObject
 
 - (instancetype)initWithBackend:(LWWQXMachineBackend *)backend
