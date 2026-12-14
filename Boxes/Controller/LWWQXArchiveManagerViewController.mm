@@ -116,13 +116,17 @@
 }
 
 - (nonnull UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(nonnull NSIndexPath *)indexPath {
-    static NSString * const cellReuseIdentifier = @"ArchiveCell";
+    static NSString * const cellReuseIdentifier = @"ArchiveSubtitleCell";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:cellReuseIdentifier];
     if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:cellReuseIdentifier];
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellReuseIdentifier];
     }
     NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
     cell.textLabel.text = name;
+    // Subtitle shows the emulator model (0 = NC1020, 1 = NC3000).
+    LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:name];
+    NSString *model = (archive && archive.machine == 1) ? @"NC3000" : @"NC1020";
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"型号: %@", model];
     cell.accessoryType = UITableViewCellAccessoryNone;
 
     // Per-emulator edit button. Tapping it does not trigger didSelectRowAtIndexPath,
