@@ -12,6 +12,13 @@
 #import "LWSpecialKeyboardView.h"
 #import "LWAutolayout.h"
 
+// Key rows stay within a comfortable tap range on every device.  The LCD is
+// never stretched: it keeps its 2:1 pixel aspect and any surplus/deficit is
+// absorbed as margin (bottom / left-right), not by distorting the screen.
+static const CGFloat kLWKeyRowMinHeight = 44.0;
+static const CGFloat kLWKeyRowMaxHeight = 72.0;
+static const CGFloat kLWKeyboardGap = 5.0;
+
 @interface LWKeyboardSet : NSObject
 @property (nonatomic, strong) LWFunctionKeyboardView *function;
 @property (nonatomic, strong) LWSpecialKeyboardView *special;
@@ -34,6 +41,15 @@
 @property (nonatomic, strong, readonly) LWFunctionKeyboardView *functionKeyboardView;
 @property (nonatomic, strong, readonly) LWSpecialKeyboardView *specialKeyboardView;
 @property (nonatomic, strong, readonly) LWPracticalKeyboardView *practicalKeyboardView;
+
+// Portrait-only height constraints.  Kept as references so layout can clamp
+// the shared row height; landscape uses its own proportional constraints.
+@property (nonatomic, strong) NSLayoutConstraint *lcdHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *lcdAspectConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *specialHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *functionHeightConstraint;
+@property (nonatomic, strong) NSLayoutConstraint *practicalHeightConstraint;
+@property (nonatomic, assign) CGSize lastMetricSize;
 
 @end
 
@@ -78,8 +94,40 @@
     [self applyLayoutForStyle:style];
 }
 
+- (NSLayoutConstraint *)lw_heightConstraintForView:(UIView *)view {
+    NSLayoutConstraint *constraint = [NSLayoutConstraint constraintWithItem:view
+                                                                  attribute:NSLayoutAttributeHeight
+                                                                  relatedBy:NSLayoutRelationEqual
+                                                                     toItem:nil
+                                                                  attribute:NSLayoutAttributeNotAnAttribute
+                                                                 multiplier:1.0
+                                                                   constant:0.0];
+    constraint.active = YES;
+    return constraint;
+}
+
 - (void)applyLayoutForStyle:(LWScreenStyle)style {
+    // Drop adjustable constraints from the previous style before the views
+    // are detached; otherwise stale constraints survive the re-parenting.
+    self.lcdAspectConstraint.active = NO;
+    self.lcdHeightConstraint.active = NO;
+    self.specialHeightConstraint.active = NO;
+    self.functionHeightConstraint.active = NO;
+    self.practicalHeightConstraint.active = NO;
+    self.lcdAspectConstraint = nil;
+    self.lcdHeightConstraint = nil;
+    self.specialHeightConstraint = nil;
+    self.functionHeightConstraint = nil;
+    self.practicalHeightConstraint = nil;
+    self.lastMetricSize = CGSizeZero;
+
+    // lcdView is shared across both styles; drop its old make-based constraints
+    // so the previous style's ratio constraint cannot fight the new one.
+    [self.lcdView lw_uninstallConstraints];
     for (LWKeyboardSet *cached in @[self.landscapeKeys, self.portraitKeys]) {
+        [cached.function lw_uninstallConstraints];
+        [cached.special lw_uninstallConstraints];
+        [cached.practical lw_uninstallConstraints];
         [cached.function removeFromSuperview];
         [cached.special removeFromSuperview];
         [cached.practical removeFromSuperview];
@@ -97,36 +145,44 @@
         [self addSubview:function];
         [self addSubview:practical];
 
-        // Every row across the whole keyboard shares one height.  Derive the
-        // unit row height from the practical area (which is bottom-anchored),
-        // then size function/special as unitHeight * their row count.  This way
-        // special + function + practical are all divided into equal-height rows.
-        CGFloat practicalRows = MAX((CGFloat)practical.rowCount, 1.0);
-        CGFloat functionRatio = (CGFloat)function.rowCount / practicalRows;
-        CGFloat specialRatio = (CGFloat)special.rowCount / practicalRows;
-
+        // Key rows share one height, clamped into a comfortable tap range.
+        // The LCD is never distorted: it holds a 2:1 aspect, shrinking (and
+        // centring, leaving side margins) only when the rows need the room.
+        // The practical area is NOT pinned to the bottom, so surplus space
+        // stays as a bottom margin instead of stretching the keys.
         [self.lcdView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.width.equalTo(self);
-            make.height.equalTo(self.lcdView.lw_width).multipliedBy(0.5);
-            make.left.equalTo(self);
             make.top.equalTo(self);
+            make.centerX.equalTo(self);
         }];
-        [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.width.equalTo(self);
-            make.height.equalTo(practical.lw_height).multipliedBy(functionRatio);
-            make.left.equalTo(self);
-            make.top.equalTo(special.lw_bottom).offset(5.0);
-        }];
+        self.lcdAspectConstraint = [NSLayoutConstraint constraintWithItem:self.lcdView
+                                                                 attribute:NSLayoutAttributeWidth
+                                                                 relatedBy:NSLayoutRelationEqual
+                                                                    toItem:self.lcdView
+                                                                 attribute:NSLayoutAttributeHeight
+                                                                multiplier:2.0
+                                                                  constant:0.0];
+        self.lcdAspectConstraint.active = YES;
+        self.lcdHeightConstraint = [self lw_heightConstraintForView:self.lcdView];
+
         [special lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self);
-            make.height.equalTo(practical.lw_height).multipliedBy(specialRatio);
             make.left.equalTo(self);
-            make.top.equalTo(self.lcdView.lw_bottom).offset(5.0);
+            make.top.equalTo(self.lcdView.lw_bottom).offset(kLWKeyboardGap);
         }];
+        self.specialHeightConstraint = [self lw_heightConstraintForView:special];
+
+        [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+            make.width.equalTo(self);
+            make.left.equalTo(self);
+            make.top.equalTo(special.lw_bottom).offset(kLWKeyboardGap);
+        }];
+        self.functionHeightConstraint = [self lw_heightConstraintForView:function];
+
         [practical lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.top.equalTo(function.lw_bottom).offset(5.0);
-            make.left.right.bottom.equalTo(self);
+            make.top.equalTo(function.lw_bottom).offset(kLWKeyboardGap);
+            make.left.right.equalTo(self);
         }];
+        self.practicalHeightConstraint = [self lw_heightConstraintForView:practical];
     } else {
         [self addSubview:special];
         [self addSubview:self.lcdView];
@@ -157,6 +213,50 @@
     }
 }
 
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self updatePortraitMetricsIfNeeded];
+}
+
+/// Recompute the clamped row height from the real bounds.  Bounds are not
+/// final in viewDidLoad/init, so this runs from layoutSubviews and whenever
+/// the style changes.  Results are cached by bounds to avoid a layout loop.
+- (void)updatePortraitMetricsIfNeeded {
+    if (self.style != LWScreenStylePortrait || !self.lcdHeightConstraint) {
+        return;
+    }
+    CGSize size = self.bounds.size;
+    if (size.width <= 0.0 || size.height <= 0.0 || CGSizeEqualToSize(size, self.lastMetricSize)) {
+        return;
+    }
+    self.lastMetricSize = size;
+
+    CGFloat specialRows = MAX((CGFloat)self.portraitKeys.special.rowCount, 1.0);
+    CGFloat functionRows = MAX((CGFloat)self.portraitKeys.function.rowCount, 1.0);
+    CGFloat practicalRows = MAX((CGFloat)self.portraitKeys.practical.rowCount, 1.0);
+    CGFloat totalRows = specialRows + functionRows + practicalRows;
+
+    // Height left for the keys after an ideal full-width LCD (2:1).  Clamp the
+    // shared row height so small screens stay tappable and tall screens don't
+    // grow giant keys — any surplus becomes a bottom margin.
+    CGFloat gaps = 3.0 * kLWKeyboardGap;
+    CGFloat idealLcdHeight = size.width * 0.5;
+    CGFloat idealRowHeight = (size.height - idealLcdHeight - gaps) / totalRows;
+    CGFloat rowHeight = MIN(MAX(idealRowHeight, kLWKeyRowMinHeight), kLWKeyRowMaxHeight);
+    CGFloat keysHeight = rowHeight * totalRows;
+
+    // Give the LCD whatever is left, never more than full-width 2:1.  If the
+    // clamped keys need more room than that, the LCD shrinks proportionally
+    // (aspect constraint keeps 2:1, centre X leaves equal side margins).
+    CGFloat lcdHeight = MIN(idealLcdHeight, size.height - keysHeight - gaps);
+    lcdHeight = MAX(lcdHeight, 0.0);
+
+    self.lcdHeightConstraint.constant = lcdHeight;
+    self.specialHeightConstraint.constant = rowHeight * specialRows;
+    self.functionHeightConstraint.constant = rowHeight * functionRows;
+    self.practicalHeightConstraint.constant = rowHeight * practicalRows;
+}
+
 - (void)setStyle:(LWScreenStyle)style {
     if (_style == style) {
         return;
@@ -165,6 +265,7 @@
     // Both keyboard sets were built once in setupViewWithStyle:; only the
     // constraint layout changes here.
     [self applyLayoutForStyle:style];
+    [self setNeedsLayout];
 }
 
 @end
