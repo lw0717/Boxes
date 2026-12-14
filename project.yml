@@ -2,7 +2,7 @@
 # Xcode project.  Regenerate with:
 #     xcodegen generate
 # (Previously the project was maintained by CocoaPods + hand-edited pbxproj
-# patch scripts; those are being retired.)
+# patch scripts; both have been removed.)
 #
 # NOTE: CocoaPods was removed.  MBProgressHUD is vendored as local source under
 # Boxes/Utils/MBProgressHUD/ (see its LICENSE).

@@ -15,6 +15,7 @@
 #import "LWFileTools.h"
 #import "LWWQXArchiveManager.h"
 #import "LWWQXBackupManager.h"
+#import "LWFirstLaunchGuide.h"
 #import "LWWQXRootViewController.h"
 #import "LWRealMachineDisplayViewController.h"
 
@@ -81,6 +82,25 @@
         [nav setNavigationBarHidden:NO animated:NO];
     }
     [self.tableview reloadData];
+    [self maybeShowFirstLaunchGuide];
+}
+
+- (void)maybeShowFirstLaunchGuide {
+    NSUInteger count = [LWWQXArchiveManager sharedInstance].archives.count;
+    if (![LWFirstLaunchGuide needsShowWithArchiveCount:count defaults:NSUserDefaults.standardUserDefaults]) return;
+
+    UIAlertController *guide = [UIAlertController alertControllerWithTitle:@"第一次使用？"
+                                                                   message:[LWFirstLaunchGuide message]
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [guide addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        [LWFirstLaunchGuide markShownInDefaults:NSUserDefaults.standardUserDefaults];
+    }]];
+    [guide addAction:[UIAlertAction actionWithTitle:@"去添加" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        [LWFirstLaunchGuide markShownInDefaults:NSUserDefaults.standardUserDefaults];
+        LWAddWQXArchiveViewController *addVC = [[LWAddWQXArchiveViewController alloc] init];
+        [self.navigationController pushViewController:addVC animated:YES];
+    }]];
+    [self presentViewController:guide animated:YES completion:nil];
 }
 
 - (void)setupUI {

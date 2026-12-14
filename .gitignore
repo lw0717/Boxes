@@ -27,12 +27,6 @@ roms/
 #
 # gitignore contributors: remember to update Global/Xcode.gitignore, Objective-C.gitignore & Swift.gitignore
 
-# Jekyll with GitBook
-Gemfile.lock
-_site/
-_posts/
-.jekyll-cache/
-
 ## User settings
 xcuserdata/
 
