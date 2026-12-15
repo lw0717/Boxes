@@ -435,9 +435,18 @@
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+/// NC3000 keeps writable flash in per-snapshot sidecars, so loading a state
+/// restores in-machine flash together with CPU/RAM.  NC1020's NOR backup is a
+/// single shared file that does not roll back on load, so don't promise it.
+- (NSString *)loadStateWarningMessage {
+    return self.archive.machine == 1
+        ? @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
+        : @"当前未保存的进度将会丢失。";
+}
+
 - (void)confirmLoadAutoState {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"回到上次进度？"
-                                                                   message:@"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
+                                                                   message:[self loadStateWarningMessage]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"恢复" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
@@ -495,7 +504,7 @@
         return;
     }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"读取手动存档？"
-                                                                   message:@"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
+                                                                   message:[self loadStateWarningMessage]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {

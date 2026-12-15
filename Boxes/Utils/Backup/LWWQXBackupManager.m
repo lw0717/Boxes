@@ -101,7 +101,7 @@ static NSArray<NSString *> *LWRelativeFilesInDirectory(NSURL *directory) {
 static void LWAppendLocalHeader(NSMutableData *zip, NSData *name, uint32_t crc, uint32_t size) {
     LWAppendU32(zip, 0x04034b50);
     LWAppendU16(zip, 20);   // version needed
-    LWAppendU16(zip, 0);    // flags
+    LWAppendU16(zip, 0x0800); // flags: bit 11 = UTF-8 file name
     LWAppendU16(zip, 0);    // stored
     LWAppendU16(zip, 0);    // DOS time
     LWAppendU16(zip, 0x21); // DOS date 1980-01-01
@@ -117,7 +117,7 @@ static void LWAppendCentralHeader(NSMutableData *zip, NSData *name, uint32_t crc
     LWAppendU32(zip, 0x02014b50);
     LWAppendU16(zip, 20);   // version made by
     LWAppendU16(zip, 20);   // version needed
-    LWAppendU16(zip, 0);
+    LWAppendU16(zip, 0x0800); // flags: bit 11 = UTF-8 file name
     LWAppendU16(zip, 0);    // stored
     LWAppendU16(zip, 0);
     LWAppendU16(zip, 0x21);
