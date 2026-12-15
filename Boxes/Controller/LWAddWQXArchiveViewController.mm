@@ -14,6 +14,7 @@
 #import "LWWQXArchiveManager.h"
 #import "LWWQXRomPool.h"
 #import "LWWQXPoolFilePickerViewController.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #define AddCellReuseIdentifier @"AddCellReuseIdentifier"
 
@@ -166,8 +167,7 @@
 #pragma mark - Private
 - (UIDocumentPickerViewController *)documentPickerVC {
     if (_documentPickerVC == nil) {
-        self.documentPickerVC = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.data"]
-                                                                                       inMode:UIDocumentPickerModeOpen];
+        self.documentPickerVC = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]];
         _documentPickerVC.delegate = self;
         _documentPickerVC.modalPresentationStyle = UIModalPresentationFormSheet;
     }

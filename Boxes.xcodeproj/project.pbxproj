@@ -46,6 +46,7 @@
 		5BEA86C183A02A446E1F663D /* LWWQXMachineBackend.mm in Sources */ = {isa = PBXBuildFile; fileRef = 55F15F8CAF75ABFA23687DA6 /* LWWQXMachineBackend.mm */; };
 		5DA0568F0D8E7D28B482F7D5 /* mem.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 279CDA61C15322DAF496D813 /* mem.cpp */; };
 		607CA66C81EFB0D5C7813BB9 /* LWFirstLaunchGuide.m in Sources */ = {isa = PBXBuildFile; fileRef = 7A803F7BF5B4E68519755FED /* LWFirstLaunchGuide.m */; };
+		6144CA95959D0D3622792963 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9D8364CD0AA4943E2BA3E578 /* UniformTypeIdentifiers.framework */; };
 		6A78498E04154007F487C71B /* LWKeyboardView.m in Sources */ = {isa = PBXBuildFile; fileRef = AA4E4D0C0CB4CEE1DF4062DA /* LWKeyboardView.m */; };
 		6BF929CFA6E24FB91AFD51C4 /* LWAudioOutput.mm in Sources */ = {isa = PBXBuildFile; fileRef = 71CE2E9389D8FDECC4423407 /* LWAudioOutput.mm */; };
 		6C344D5D633053318C312C27 /* UIButton+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 17A7D8D289F678509026F7C8 /* UIButton+LW.m */; };
@@ -288,6 +289,7 @@
 		9B9908A654E8F2DB7837FB02 /* LWAboutViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWAboutViewController.m; sourceTree = "<group>"; };
 		9BE45B654A62C42D296BE039 /* LWTipStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LWTipStore.swift; sourceTree = "<group>"; };
 		9C480587F712229C3A2F9E45 /* LWM9Dev.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWM9Dev.m; sourceTree = "<group>"; };
+		9D8364CD0AA4943E2BA3E578 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
 		A19B25048B7B542020411E61 /* LWWQXFlashOverlayTests.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = LWWQXFlashOverlayTests.mm; sourceTree = "<group>"; };
 		A22A772A372900EDCA2160DF /* cpu_loop_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = cpu_loop_new.cpp; sourceTree = "<group>"; };
 		A38D53ECD3DA7538BF4D4FE7 /* LWGMUDNC1020KeyboardView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWGMUDNC1020KeyboardView.m; sourceTree = "<group>"; };
@@ -364,6 +366,7 @@
 			files = (
 				CB7247AD37659C371CF7A6E1 /* AVFoundation.framework in Frameworks */,
 				A05FE7FAA794A44A224A3AAE /* GameController.framework in Frameworks */,
+				6144CA95959D0D3622792963 /* UniformTypeIdentifiers.framework in Frameworks */,
 				45616FA0AA0F12DEA11A8EDB /* TipStore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -481,6 +484,7 @@
 			children = (
 				FBDB2B11FBB09A20BBCC8240 /* AVFoundation.framework */,
 				51306BB8AF49EDE277083AE6 /* GameController.framework */,
+				9D8364CD0AA4943E2BA3E578 /* UniformTypeIdentifiers.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";

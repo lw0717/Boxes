@@ -15,6 +15,7 @@
 #import "LWWQXBackupManager.h"
 #import "LWHardwareInputMapping.h"
 #import "MBProgressHUD+LW.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate>
 
@@ -205,7 +206,7 @@
 
     if ([title isEqualToString:@"导入备份"]) {
         UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-            initWithDocumentTypes:@[@"public.zip-archive"] inMode:UIDocumentPickerModeOpen];
+            initForOpeningContentTypes:@[UTTypeZIP]];
         picker.delegate = self;
         [self presentViewController:picker animated:YES completion:nil];
         return;

@@ -139,6 +139,7 @@ targets:
     dependencies:
       - sdk: AVFoundation.framework
       - sdk: GameController.framework
+      - sdk: UniformTypeIdentifiers.framework
       - target: TipStore
     preBuildScripts: []
     postBuildScripts: []
