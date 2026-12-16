@@ -170,6 +170,7 @@ static const CGFloat kLWKeyboardGap = 5.0;
             make.top.equalTo(self.lcdView.lw_bottom).offset(kLWKeyboardGap);
         }];
         self.specialHeightConstraint = [self lw_heightConstraintForView:special];
+        self.specialHeightConstraint.constant = kLWKeyRowMinHeight * MAX((CGFloat)special.rowCount, 1.0);
 
         [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self);
@@ -177,12 +178,17 @@ static const CGFloat kLWKeyboardGap = 5.0;
             make.top.equalTo(special.lw_bottom).offset(kLWKeyboardGap);
         }];
         self.functionHeightConstraint = [self lw_heightConstraintForView:function];
+        self.functionHeightConstraint.constant = kLWKeyRowMinHeight * MAX((CGFloat)function.rowCount, 1.0);
 
         [practical lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.top.equalTo(function.lw_bottom).offset(kLWKeyboardGap);
             make.left.right.equalTo(self);
         }];
         self.practicalHeightConstraint = [self lw_heightConstraintForView:practical];
+        self.practicalHeightConstraint.constant = kLWKeyRowMinHeight * MAX((CGFloat)practical.rowCount, 1.0);
+        // Non-zero seeds matter: the first layout pass runs before
+        // updatePortraitMetricsIfNeeded, and a 0-height keyboard conflicts
+        // with the stack views' internal 3pt row spacing.
     } else {
         [self addSubview:special];
         [self addSubview:self.lcdView];

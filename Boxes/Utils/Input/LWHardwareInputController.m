@@ -112,16 +112,30 @@
 }
 
 // KVC keeps compatibility with both extended and legacy (deprecated) profile
-// objects without emitting deprecation warnings at compile time.
+// objects without emitting deprecation warnings at compile time.  Newer
+// simulators may connect system controllers whose profiles no longer expose
+// legacy keys (e.g. "menuButton"); KVC throws NSUndefinedKeyException for
+// those, so a missing key must be treated as "no such control" instead of
+// crashing the app.
+- (id)valueForKeyPathSafely:(NSString *)keyPath onObject:(id)object {
+    if (!object || !keyPath) return nil;
+    @try {
+        return [object valueForKeyPath:keyPath];
+    } @catch (NSException *exception) {
+        if ([exception.name isEqualToString:NSUndefinedKeyException]) return nil;
+        @throw;
+    }
+}
+
 - (GCControllerButtonInput *)buttonInPad:(id)pad keyPath:(NSString *)keyPath {
-    return [pad valueForKeyPath:keyPath];
+    return [self valueForKeyPathSafely:keyPath onObject:pad];
 }
 
 - (void)configureController:(GCController *)controller {
     if ([self.controllers containsObject:controller]) return;
     [self.controllers addObject:controller];
 
-    id pad = controller.extendedGamepad ?: [controller valueForKey:@"gamepad"];
+    id pad = controller.extendedGamepad ?: [self valueForKeyPathSafely:@"gamepad" onObject:controller];
     if (!pad) return;
     [self bindButton:[self buttonInPad:pad keyPath:@"dpad.up"] name:@"dpad.up"];
     [self bindButton:[self buttonInPad:pad keyPath:@"dpad.down"] name:@"dpad.down"];
@@ -134,7 +148,7 @@
     [self bindButton:[self buttonInPad:pad keyPath:@"leftShoulder"] name:@"shoulder.l"];
     [self bindButton:[self buttonInPad:pad keyPath:@"rightShoulder"] name:@"shoulder.r"];
 
-    GCControllerButtonInput *menu = [controller valueForKey:@"menuButton"];
+    GCControllerButtonInput *menu = [self valueForKeyPathSafely:@"menuButton" onObject:controller];
     if ([menu isKindOfClass:[GCControllerButtonInput class]]) {
         [self bindButton:menu name:@"button.menu"];
     }
@@ -164,7 +178,7 @@
 }
 
 - (void)clearHandlersOnController:(GCController *)controller {
-    id pad = controller.extendedGamepad ?: [controller valueForKey:@"gamepad"];
+    id pad = controller.extendedGamepad ?: [self valueForKeyPathSafely:@"gamepad" onObject:controller];
     // Never build an NSArray literal from KVC results: a controller may lack
     // some buttons (or the profile itself), and a nil element throws.
     NSMutableArray<GCControllerButtonInput *> *buttons = [NSMutableArray array];
@@ -175,7 +189,7 @@
         if (button) [buttons addObject:button];
     }
     for (GCControllerButtonInput *button in buttons) button.valueChangedHandler = nil;
-    GCControllerButtonInput *menu = [controller valueForKey:@"menuButton"];
+    GCControllerButtonInput *menu = [self valueForKeyPathSafely:@"menuButton" onObject:controller];
     if ([menu isKindOfClass:[GCControllerButtonInput class]]) menu.valueChangedHandler = nil;
 }
 
