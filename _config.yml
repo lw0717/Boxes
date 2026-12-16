@@ -4,7 +4,7 @@ longtitle:        ""
 author:           lw0717
 email:            boxes.app@outlook.com
 description: >
-  Boxes.
+  电子盒子（Boxes）——运行于 iOS / iPadOS 的文曲星 NC1020 / NC3000 模拟器。
 
 version:          1.0
 gitbook_version:  3.2.3
