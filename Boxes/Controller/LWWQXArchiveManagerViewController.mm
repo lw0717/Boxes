@@ -82,12 +82,20 @@
         [nav setNavigationBarHidden:NO animated:NO];
     }
     [self.tableview reloadData];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    // Present only after the controller is in the window hierarchy.  Doing it
+    // in viewWillAppear leaves it detached, which logs a warning and may
+    // become a hard exception.
     [self maybeShowFirstLaunchGuide];
 }
 
 - (void)maybeShowFirstLaunchGuide {
     NSUInteger count = [LWWQXArchiveManager sharedInstance].archives.count;
     if (![LWFirstLaunchGuide needsShowWithArchiveCount:count defaults:NSUserDefaults.standardUserDefaults]) return;
+    if (self.presentedViewController) return;
 
     UIAlertController *guide = [UIAlertController alertControllerWithTitle:@"第一次使用？"
                                                                    message:[LWFirstLaunchGuide message]

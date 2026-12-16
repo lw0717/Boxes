@@ -301,7 +301,11 @@ static dispatch_once_t _wqx_once_token;
     NSError *readError = nil;
     NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:&readError];
     if (data.length == 0) {
-        if (readError) NSLog(@"lw0717: archive config read failed: %@", readError);
+        // A missing config.json is the normal first-launch state, not a
+        // failure; only surface genuine read errors (permissions, I/O, ...).
+        if (readError && readError.code != NSFileReadNoSuchFileError) {
+            NSLog(@"lw0717: archive config read failed: %@", readError);
+        }
         return;
     }
     NSError *jsonError = nil;
