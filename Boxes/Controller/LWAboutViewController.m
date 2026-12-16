@@ -89,7 +89,7 @@
     self.values = @{
         @"项目简介": @"https://boxes.lw0717.com",
         @"隐私策略": @"https://boxes.lw0717.com/privacy.html",
-        @"演示视频": @"https://www.bilibili.com/video/BV1kt421w7Pb/",
+        @"演示视频": @"https://www.bilibili.com/video/BV1gpmSztEqC/",
         @"开源地址": @"https://github.com/lw0717/Boxes",
         @"联系我们": @"boxes.app@outlook.com",
         @"版本号" : [NSString stringWithFormat:@"%@.%@", info[@"CFBundleShortVersionString"], info[@"CFBundleVersion"]],
