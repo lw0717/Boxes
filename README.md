@@ -14,6 +14,17 @@ NC3000 相关代码整条链为 GPL（核心 GPL-3.0、DSP GPL-2.0-or-later）�
 
 ROM 与固件均不包含在本仓库，请自行从真机 dump：NC1020 需要 `obj_lu.bin` / `obj_nc1020.fls`，NC3000 需要 `nc3000.nor` / `nc3000.nand`（`nand0` 可选）与 `061.dat`。NC3000 无 `061.dat` 时静音，显示与按键不受影响。
 
+## 开源许可
+
+本项目整体以 **GPL-3.0** 开源发布，策略如下：
+
+- **许可证链**：NC3000 核心（`Boxes/NC3000/src_nc3000/`）及其上游 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) 为 GPL-3.0；SPCE061A 语音 DSP（`Boxes/NC3000/spce061a/`，含 MAME µ'nSP 部分）为 GPL-2.0-**or-later**，可升级到 v3，两者兼容。第三方组件 MBProgressHUD 为 MIT，可与 GPL-3.0 共存。
+- **为什么整体是 GPL-3.0**：上述 GPL 代码以 vendored 源码方式静态链接进 App，构成衍生作品，依 copyleft 必须整体以 GPL-3.0 发布，不能改用更宽松的许可；DSP 的 `or-later` 条款允许升到 v3，故统一到 v3 是自洽且最保守的选择。
+- **合规落地**：许可证全文随包（`Boxes/NC3000/LICENSE.GPL-3.0.txt`、`SPCE061A-LICENSE.GPL-2.0.txt` 及子目录 `LICENSE`）；上游仓库与精确 commit 可追溯；对 vendored 源码的工具链兼容性补丁逐条标注；ROM / 固件（含 `061.dat`）一律用户自备、不入库，避免版权风险与 GPL 分发包污染。
+- **上游溯源与补丁清单**：见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
+- **未决事项**：App Store 分发与 GPL-3.0 的兼容性由项目方自行评估，详见 [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)。
+- **后续机型**：BBK4980 调研沿用同一策略（GPL 核心 vendored + 桥接 + ROM 自备），见 [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)。
+
 ## 项目生成与构建
 
 Xcode 工程由 [XcodeGen](https://github.com/yonaskolb/XcodeGen) 的 `project.yml` 管理，
