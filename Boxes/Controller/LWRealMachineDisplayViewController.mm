@@ -254,6 +254,12 @@ static UIColor *LWRealKeyHighlightColor(void) {
     self.toolbarStack = stack;
     [self.toolbar addSubview:stack];
     [self applyToolbarStateTitles];
+
+    // Install the constraints now instead of waiting for the first
+    // -viewDidLayoutSubviews.  Until then the stack is frame-based with a
+    // zero-width frame, so UIKit's encapsulated-layout width of 0 conflicts
+    // with fillEqually + spacing and logs an unsatisfiable-constraints warning.
+    [self updateToolbarLayoutForBounds:self.view.bounds];
 }
 
 /// Lay the action strip out for the current orientation.  Landscape keeps the
@@ -261,7 +267,12 @@ static UIColor *LWRealKeyHighlightColor(void) {
 /// portrait moves it to a horizontal strip above the photo so it no longer
 /// covers the display area, which fills the width in portrait.
 - (void)updateToolbarLayoutForBounds:(CGRect)bounds {
-    BOOL landscape = CGRectGetWidth(bounds) >= CGRectGetHeight(bounds);
+    // In -viewDidLoad the view bounds may still be CGRectZero; 0 >= 0 would
+    // wrongly select landscape.  Treat an unset size as portrait and let
+    // -viewDidLayoutSubviews correct it once the real bounds are known.
+    CGFloat width = CGRectGetWidth(bounds);
+    CGFloat height = CGRectGetHeight(bounds);
+    BOOL landscape = width > 0.0 && height > 0.0 && width >= height;
     if (_toolbarLandscape == (landscape ? 1 : 0)) return;
     _toolbarLandscape = landscape ? 1 : 0;
 
