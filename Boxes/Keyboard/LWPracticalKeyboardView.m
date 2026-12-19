@@ -21,58 +21,16 @@
 
 #pragma mark - BBK4980
 
-// 4980 keycodes come from the vendored core's `_key` enum. Unlike NC1020,
-// digits are SEPARATE keycodes (0x08-0x0f = 1..8, 0x30 = 9, 0x31 = 0), not
-// overlaid on the letter keys. Each keycode gets its own button so no input
-// is unreachable. 0x00 power lives in the special area; 0x01-0x07 and
-// 0x2a-0x2d live in the function area.
+// 4980 practical (general) area mirrors the real machine's rows 2-6. Row 1
+// (开关-发音, 0x00-0x07) lives in the function area; 电源 (0x00) also stays in
+// the special area as a system control. Digits are separate keycodes from the
+// letters (0x08-0x0f = 1..8, 0x30 = 9, 0x31 = 0), and 查找/插入/修改/删除
+// (0x2a-0x2d) are real bottom-row keys here rather than F-keys.
 - (NSMutableArray *)bk4980Rows {
     NSMutableArray *rows = [[NSMutableArray alloc] init];
     NSMutableArray *row;
 
-    // Letters (QWERTY): 0x10-0x17, 0x32(O), 0x33(P)
-    row = [[NSMutableArray alloc] init];
-    ADD_ITEM_TO_ROW(row, 0x10, @"Q", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x11, @"W", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x12, @"E", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x13, @"R", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x14, @"T", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x15, @"Y", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x16, @"U", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x17, @"I", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x32, @"O", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x33, @"P", kWQXKeyButtonNormal);
-    [rows addObject:row];
-
-    // Letters (ASDF): 0x18-0x1f, 0x34(L), plus Enter 0x2f
-    row = [[NSMutableArray alloc] init];
-    ADD_ITEM_TO_ROW(row, 0x18, @"A", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x19, @"S", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x1a, @"D", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x1b, @"F", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x1c, @"G", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x1d, @"H", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x1e, @"J", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x1f, @"K", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x34, @"L", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x2f, @"回车", kWQXKeyButtonPrimary);
-    [rows addObject:row];
-
-    // Letters (ZXCVBNM) + 中英/帮助/输入法
-    row = [[NSMutableArray alloc] init];
-    ADD_ITEM_TO_ROW(row, 0x21, @"Z", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x22, @"X", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x23, @"C", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x24, @"V", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x25, @"B", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x26, @"N", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x27, @"M", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x28, @"中英", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x29, @"帮助", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x20, @"输入法", kWQXKeyButtonNormal);
-    [rows addObject:row];
-
-    // Digits: 1-8 = 0x08-0x0f, 9 = 0x30, 0 = 0x31
+    // Row 2 — digits: 1-8 = 0x08-0x0f, 9 = 0x30, 0 = 0x31
     row = [[NSMutableArray alloc] init];
     ADD_ITEM_TO_ROW(row, 0x08, @"1", kWQXKeyButtonNumber);
     ADD_ITEM_TO_ROW(row, 0x09, @"2", kWQXKeyButtonNumber);
@@ -86,16 +44,62 @@
     ADD_ITEM_TO_ROW(row, 0x31, @"0", kWQXKeyButtonNumber);
     [rows addObject:row];
 
-    // Space / arrows / page keys / exit
+    // Row 3 — QWERTY: 0x10-0x17, 0x32(O), 0x33(P) + 空格 0x36
     row = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(row, 0x10, @"Q", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x11, @"W", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x12, @"E", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x13, @"R", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x14, @"T", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x15, @"Y", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x16, @"U", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x17, @"I", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x32, @"O", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x33, @"P", kWQXKeyButtonNormal);
     ADD_ITEM_TO_ROW(row, 0x36, @"空格", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x37, @"←", kWQXKeyButtonPrimary);
+    [rows addObject:row];
+
+    // Row 4 — ASDF: 0x18-0x1f, 0x34(L) + 上 0x35 / PgUp 0x3a
+    row = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(row, 0x18, @"A", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x19, @"S", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x1a, @"D", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x1b, @"F", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x1c, @"G", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x1d, @"H", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x1e, @"J", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x1f, @"K", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x34, @"L", kWQXKeyButtonNormal);
     ADD_ITEM_TO_ROW(row, 0x35, @"↑", kWQXKeyButtonPrimary);
-    ADD_ITEM_TO_ROW(row, 0x38, @"↓", kWQXKeyButtonPrimary);
-    ADD_ITEM_TO_ROW(row, 0x39, @"→", kWQXKeyButtonPrimary);
     ADD_ITEM_TO_ROW(row, 0x3a, @"PgUp", kWQXKeyButtonNormal);
-    ADD_ITEM_TO_ROW(row, 0x3b, @"PgDn", kWQXKeyButtonNormal);
+    [rows addObject:row];
+
+    // Row 5 — 输入法 0x20 + ZXCVBNM 0x21-0x27 + 左 0x37 / 右 0x39
+    row = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(row, 0x20, @"输入法", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x21, @"Z", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x22, @"X", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x23, @"C", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x24, @"V", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x25, @"B", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x26, @"N", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x27, @"M", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x37, @"←", kWQXKeyButtonPrimary);
+    ADD_ITEM_TO_ROW(row, 0x39, @"→", kWQXKeyButtonPrimary);
+    [rows addObject:row];
+
+    // Row 6 — 中英/帮助/查找/插入/修改/删除/跳出/输入 + 下 0x38 / PgDn 0x3b
+    row = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(row, 0x28, @"中英", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x29, @"帮助", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x2a, @"查找", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x2b, @"插入", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x2c, @"修改", kWQXKeyButtonNormal);
+    ADD_ITEM_TO_ROW(row, 0x2d, @"删除", kWQXKeyButtonNormal);
     ADD_ITEM_TO_ROW(row, 0x2e, @"跳出", kWQXKeyButtonPrimary);
+    ADD_ITEM_TO_ROW(row, 0x2f, @"输入", kWQXKeyButtonPrimary);
+    ADD_ITEM_TO_ROW(row, 0x38, @"↓", kWQXKeyButtonPrimary);
+    ADD_ITEM_TO_ROW(row, 0x3b, @"PgDn", kWQXKeyButtonNormal);
     [rows addObject:row];
     return rows;
 }

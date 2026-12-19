@@ -84,10 +84,14 @@
 
 #pragma mark - BBK4980
 
-// 4980 top machine keys use the core's 0x00-0x07 keycodes. ON/OFF (0x00)
-// lives in the special area like the other machines.
+// 4980 function area = the real machine's first row: the eight colored keys
+// 开关 through 发音 (core keycodes 0x00-0x07). ON/OFF (0x00) is included here
+// instead of living only in the special area, matching the physical layout.
+// F1-F4 (查找/插入/修改/删除, 0x2a-0x2d) are actual keys on the machine's
+// bottom row and belong to the practical (general) area, not this one.
 - (NSArray *)bk4980MachineItems {
     NSMutableArray *items = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(items, 0x00, @"开关", kWQXKeyButtonFunction);
     ADD_ITEM_TO_ROW(items, 0x01, @"目录", kWQXKeyButtonFunction);
     ADD_ITEM_TO_ROW(items, 0x02, @"双解", kWQXKeyButtonFunction);
     ADD_ITEM_TO_ROW(items, 0x03, @"十万", kWQXKeyButtonFunction);
@@ -98,26 +102,14 @@
     return items;
 }
 
-// F keys map to the 4980 dictionary/search functions.
-- (NSArray *)bk4980FunctionKeyItems {
-    NSMutableArray *items = [[NSMutableArray alloc] init];
-    ADD_ITEM_TO_ROW(items, 0x2a, @"F1 查找", kWQXKeyButtonFunction);
-    ADD_ITEM_TO_ROW(items, 0x2b, @"F2 插入", kWQXKeyButtonFunction);
-    ADD_ITEM_TO_ROW(items, 0x2c, @"F3 修改", kWQXKeyButtonFunction);
-    ADD_ITEM_TO_ROW(items, 0x2d, @"F4 删除", kWQXKeyButtonFunction);
-    return items;
-}
-
+// Portrait: one full-width row of eight, like the real machine.
 - (NSMutableArray *)bk4980PortraitRows {
-    NSMutableArray *rows = [self rowsFromItems:[self bk4980MachineItems] columns:7];
-    [rows addObjectsFromArray:[self rowsFromItems:[self bk4980FunctionKeyItems] columns:4]];
-    return rows;
+    return [self rowsFromItems:[self bk4980MachineItems] columns:8];
 }
 
+// Landscape side panel is narrow: two columns of four.
 - (NSMutableArray *)bk4980LandscapeRows {
-    NSMutableArray *rows = [self rowsFromItems:[self bk4980MachineItems] columns:2];
-    [rows addObjectsFromArray:[self rowsFromItems:[self bk4980FunctionKeyItems] columns:2]];
-    return rows;
+    return [self rowsFromItems:[self bk4980MachineItems] columns:2];
 }
 
 #pragma mark - NC3000
