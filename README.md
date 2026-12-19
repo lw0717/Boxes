@@ -23,7 +23,7 @@ ROM 与固件均不包含在本仓库，请自行从真机 dump：NC1020 需要 
 - **合规落地**：许可证全文随包（`Boxes/NC3000/LICENSE.GPL-3.0.txt`、`SPCE061A-LICENSE.GPL-2.0.txt` 及子目录 `LICENSE`）；上游仓库与精确 commit 可追溯；对 vendored 源码的工具链兼容性补丁逐条标注；ROM / 固件（含 `061.dat`）一律用户自备、不入库，避免版权风险与 GPL 分发包污染。
 - **上游溯源与补丁清单**：见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
 - **未决事项**：App Store 分发与 GPL-3.0 的兼容性由项目方自行评估，详见 [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)。
-- **后续机型**：BBK4980 调研沿用同一策略（GPL 核心 vendored + 桥接 + ROM 自备），见 [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)；关于「能否裁掉 ROM 做独立 gam 程序」的评估见 [`docs/BBK4980_ROM裁剪可行性调研.md`](docs/BBK4980_ROM裁剪可行性调研.md)（结论：不建议）。
+- **后续机型**：BBK4980 调研沿用同一策略（GPL 核心 vendored + 桥接 + ROM 自备），见 [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)。
 
 ## 项目生成与构建
 
