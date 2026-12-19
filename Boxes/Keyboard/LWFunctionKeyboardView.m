@@ -12,7 +12,9 @@
 
 - (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine landscape:(BOOL)landscape {
     NSMutableArray *rows;
-    if (machine == 1) {
+    if (machine == 2) {
+        rows = landscape ? [self bk4980LandscapeRows] : [self bk4980PortraitRows];
+    } else if (machine == 1) {
         // Both orientations use the same role-grouped key order; only the
         // column count differs to fit the narrow landscape side panel.
         rows = landscape ? [self nc3000LandscapeRows] : [self nc3000PortraitRows];
@@ -77,6 +79,44 @@
 - (NSMutableArray *)nc1020LandscapeRows {
     NSMutableArray *rows = [self rowsFromItems:[self nc1020MachineItems] columns:2];
     [rows addObjectsFromArray:[self rowsFromItems:[self nc1020FunctionKeyItems] columns:2]];
+    return rows;
+}
+
+#pragma mark - BBK4980
+
+// 4980 top machine keys use the core's 0x00-0x07 keycodes. ON/OFF (0x00)
+// lives in the special area like the other machines.
+- (NSArray *)bk4980MachineItems {
+    NSMutableArray *items = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(items, 0x01, @"目录", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x02, @"双解", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x03, @"十万", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x04, @"汉英", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x05, @"对话", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x06, @"下载", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x07, @"发音", kWQXKeyButtonFunction);
+    return items;
+}
+
+// F keys map to the 4980 dictionary/search functions.
+- (NSArray *)bk4980FunctionKeyItems {
+    NSMutableArray *items = [[NSMutableArray alloc] init];
+    ADD_ITEM_TO_ROW(items, 0x2a, @"F1 查找", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x2b, @"F2 插入", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x2c, @"F3 修改", kWQXKeyButtonFunction);
+    ADD_ITEM_TO_ROW(items, 0x2d, @"F4 删除", kWQXKeyButtonFunction);
+    return items;
+}
+
+- (NSMutableArray *)bk4980PortraitRows {
+    NSMutableArray *rows = [self rowsFromItems:[self bk4980MachineItems] columns:7];
+    [rows addObjectsFromArray:[self rowsFromItems:[self bk4980FunctionKeyItems] columns:4]];
+    return rows;
+}
+
+- (NSMutableArray *)bk4980LandscapeRows {
+    NSMutableArray *rows = [self rowsFromItems:[self bk4980MachineItems] columns:2];
+    [rows addObjectsFromArray:[self rowsFromItems:[self bk4980FunctionKeyItems] columns:2]];
     return rows;
 }
 

@@ -56,6 +56,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *nandName;
 @property (nonatomic, copy) NSString *nand0Name;
 @property (nonatomic, copy) NSString *dspFirmwareName;
+/// BBK4980 only: optional .gam game/data file loaded on core init.
+@property (nonatomic, copy, nullable) NSString *gamName;
 
 - (instancetype)initWithName:(NSString *)name directory:(NSString *)directory;
 - (instancetype)initWithDictionary:(NSDictionary *)dict;
@@ -66,6 +68,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)romPath;
 - (NSString *)flsPath;
 - (NSString *)norFlashPath;
+/// BBK4980 (machine==2): font ROM 8.BIN / system ROM E.BIN.
+- (NSString *)bk8Path;
+- (NSString *)bkEPath;
+- (nullable NSString *)gamPath;
 - (NSString *)statesPath;
 /// Path of the auto-resume state file (derived from statesName if unset).
 - (NSString *)autoStatesPath;

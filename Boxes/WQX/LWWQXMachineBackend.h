@@ -37,6 +37,10 @@
 /// Whether a real 061.dat DSP firmware was loaded (NC3000 only).
 @property (nonatomic, readonly) BOOL hasAudio;
 
+/// Native LCD pixel size. 160x80 for NC1020/NC3000, 159x96 for BBK4980.
+/// The LCD view uses this to build its pixel buffer and image mask.
+- (CGSize)lcdPixelSize;
+
 /// Load dumps / inject firmware and reset the core.  Call once before the loop.
 - (void)initializeCore;
 

@@ -11,12 +11,20 @@
 #import "LWWQXMachineBackend+Subclassing.h"
 #import "LWWQXNC1020Machine.h"
 #import "LWWQXNC3000Machine.h"
+#import "LWWQXBK4980Machine.h"
 #import "LWWQXArchive.h"
+#import <CoreGraphics/CoreGraphics.h>
 #include <string.h>
 #include <atomic>
 
-// 1bpp LCD payload: 160 rows x 80/8 bytes (NC1020 / NC3000 normal mode).
+// 1bpp LCD payload for NC1020 / NC3000 normal mode (160x80). BBK4980 is
+// 159x96 = 1920 bytes and overrides -lcd1bppBytesImpl.
 static const size_t kWQXLCD1bppBytes = 1600;
+
+static size_t LW1bppBytes(LWWQXMachineBackend *backend) {
+    size_t n = [backend lcd1bppBytesImpl];
+    return n > 0 ? n : kWQXLCD1bppBytes;
+}
 
 static NSString * const LWWQXMachineBackendErrorDomain = @"LWWQXMachineBackend";
 
@@ -71,6 +79,10 @@ static NSError *LWMakeBackendError(NSString *description) {
 
 + (instancetype)machineWithArchive:(LWWQXArchive *)archive {
     // The only `machine` branch in the whole app.
+    // 0 = NC1020, 1 = NC3000, 2 = BBK4980.
+    if (archive.machine == 2) {
+        return [[LWWQXBK4980Machine alloc] initWithArchive:archive];
+    }
     if (archive.machine == 1) {
         return [[LWWQXNC3000Machine alloc] initWithArchive:archive];
     }
@@ -79,6 +91,8 @@ static NSError *LWMakeBackendError(NSString *description) {
 
 + (BOOL)isPowerKeyCode:(uint8_t)code machine:(NSInteger)machine {
     // NC1020 power is 0x0F; on NC3000 0x0F is 发音暂停 and ON/OFF is 0x44.
+    // BBK4980 power is keycode 0x00 (KEY_ON_OFF in the gam4980 core).
+    if (machine == 2) return (code == 0x00);
     return machine == 1 ? (code == 0x44) : (code == 0x0F);
 }
 
@@ -102,6 +116,10 @@ static NSError *LWMakeBackendError(NSString *description) {
 
 - (BOOL)hasAudio {
     return [self hasAudioImpl];
+}
+
+- (CGSize)lcdPixelSize {
+    return [self lcdPixelSizeImpl];
 }
 
 // Refresh the cached sleep flag after core work that can change it.  Callers
@@ -186,7 +204,7 @@ static NSError *LWMakeBackendError(NSString *description) {
         uint8_t current[LWWQX_LCD_MAX_BYTES];
         BOOL grey = NO;
         if ([self copyLcdBufferImpl:current greyMode:&grey]) {
-            size_t bytes = grey ? LWWQX_LCD_MAX_BYTES : kWQXLCD1bppBytes;
+            size_t bytes = grey ? LWWQX_LCD_MAX_BYTES : LW1bppBytes(self);
             if (!_lcdSnapshotValid || grey != _lcdSnapshotGrey ||
                 memcmp(current, _lcdSnapshot, bytes) != 0) {
                 memcpy(_lcdSnapshot, current, bytes);
@@ -255,7 +273,7 @@ static NSError *LWMakeBackendError(NSString *description) {
         uint8_t current[LWWQX_LCD_MAX_BYTES];
         BOOL currentGrey = NO;
         if (![self copyLcdBufferImpl:current greyMode:&currentGrey]) return;
-        size_t bytes = currentGrey ? LWWQX_LCD_MAX_BYTES : kWQXLCD1bppBytes;
+        size_t bytes = currentGrey ? LWWQX_LCD_MAX_BYTES : LW1bppBytes(self);
         // Clear only if nothing changed after the caller's copy; otherwise a
         // newer change would be swallowed by this acknowledgement.  Sleep is
         // part of the displayed state even though it is outside the LCD bytes.
@@ -387,6 +405,12 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 // Test backends and machines without a sleep concept can leave this unset.
 - (BOOL)isMachineSleepingImpl {
     return NO;
+}
+- (size_t)lcd1bppBytesImpl {
+    return kWQXLCD1bppBytes;
+}
+- (CGSize)lcdPixelSizeImpl {
+    return CGSizeMake(160, 80);
 }
 - (void)initializeCoreImpl { LWWQXMissingOverride(self, _cmd); }
 - (void)runTimeSliceImpl:(size_t)milliseconds { LWWQXMissingOverride(self, _cmd); }

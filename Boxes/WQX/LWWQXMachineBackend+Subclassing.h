@@ -28,6 +28,12 @@
 /// backends and machines that have no sleep state.
 - (BOOL)hasAudioImpl;
 - (BOOL)isMachineSleepingImpl;
+
+/// Number of bytes in a 1bpp LCD snapshot. Defaults to 1600 (160x80).
+/// BBK4980 overrides with 1920 (159x96 -> 20 bytes/row * 96).
+- (size_t)lcd1bppBytesImpl;
+/// Native LCD pixel size. Defaults to 160x80; BBK4980 overrides with 159x96.
+- (CGSize)lcdPixelSizeImpl;
 - (void)initializeCoreImpl;
 - (void)runTimeSliceImpl:(size_t)milliseconds;
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down;

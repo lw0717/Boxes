@@ -11,6 +11,7 @@ Config/Local.xcconfig
 # WQX ROM dumps: never commit or bundle these in the App Store build.
 # Users import their own dumps through the document picker.
 roms/
+ROM/
 *.bin
 *.nor
 *.nand

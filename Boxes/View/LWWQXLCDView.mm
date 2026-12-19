@@ -19,7 +19,6 @@
 // 4 灰阶），drawRect 按 IsGreyMode 解码全部 3200 字节铺满 160x80；
 // 1bpp 模式只写/解码前 1600 字节。按最大写入量分配避免灰阶下堆越界。
 #define WQX_LCD_CAPACITY LWWQX_LCD_MAX_BYTES
-#define IOS_LCD_BUFF_SIZE 1600*8
 
 // NC3000 grey palette from the reference core (white -> black).  Alpha is
 // inverted so a darker LCD level is more opaque, matching the 1bpp path.
@@ -46,14 +45,56 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     CGImageRef _lcdImage;
     UIImage *_lcdUIImage;
     UIColor *_backgroundColor;
+    // Native LCD geometry from the backend. 160x80 (NC1020/NC3000) by default;
+    // BBK4980 is 159x96. Derived buffers/masks are rebuilt when it changes.
+    NSUInteger _pixelW, _pixelH;
+    NSUInteger _lcd1bppBytes;   // ceil(_pixelW/8) * _pixelH
+    NSUInteger _rawCapacity;    // grey 2bpp bytes or _lcd1bppBytes
+    NSUInteger _iosCapacity;    // padded alpha bytes (_iosStride * _pixelH)
+    NSUInteger _iosStride;      // byte-aligned alpha row stride (160)
+}
+
+// (Re)allocate the raw/alpha buffers and rebuild the CGImage mask for the
+// current backend geometry. Called from initVars and from setBackend:.
+- (void)rebuildGeometryForWidth:(NSUInteger)w height:(NSUInteger)h {
+    if (w == 0 || h == 0) { w = LCD_WIDTH; h = LCD_HEIGHT; }
+    _pixelW = w;
+    _pixelH = h;
+    // 1bpp rows are byte-aligned: 159 px -> 20 bytes/row -> 160 alpha bytes
+    // after 8x expansion. The alpha buffer and CGImage row stride MUST use the
+    // padded 160, not 159, or each row overflows into the next and the picture
+    // shifts/garbles (seen on BBK4980).
+    NSUInteger rowBytes = (w + 7) / 8;
+    NSUInteger alphaStride = rowBytes * 8;  // 160 for both 160x80 and 159x96
+    _lcd1bppBytes = rowBytes * h;
+    // NC3000 grey always uses the fixed 3200-byte capacity (160x80 2bpp).
+    _rawCapacity = MAX(WQX_LCD_CAPACITY, _lcd1bppBytes);
+    _iosCapacity = alphaStride * h;  // padded alpha bytes
+    _iosStride = alphaStride;
+
+    free(_wqcLcdBuffer);
+    free(_lastWqcBuffer);
+    free(_iosLcdBuffer);
+    _wqcLcdBuffer = (uint8_t *)calloc(_rawCapacity, 1);
+    _lastWqcBuffer = (uint8_t *)calloc(_rawCapacity, 1);
+    _iosLcdBuffer = (uint8_t *)calloc(_iosCapacity, 1);
+
+    if (_lcdImage) { CGImageRelease(_lcdImage); _lcdImage = NULL; }
+    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, _iosLcdBuffer,
+                                                              _iosCapacity, NULL);
+    // A CGImageMask maps sample 0 -> transparent and 0xFF -> opaque, which is
+    // the OPPOSITE of the old CGBitmapContextImage(kCGImageAlphaOnly) path this
+    // replaced. Decode [1,0] restores the original polarity for both 1bpp and
+    // NC3000 4-grey data.
+    const CGFloat decode[2] = { 1.0, 0.0 };
+    _lcdImage = CGImageMaskCreate((size_t)_pixelW, (size_t)_pixelH, 8, 8,
+                                  (size_t)_iosStride, provider, decode, false);
+    CGDataProviderRelease(provider);
+    _lcdUIImage = [UIImage imageWithCGImage:_lcdImage];
+    _lastDrawValid = NO;
 }
 
 - (void)initVars {
-    _wqcLcdBuffer = (uint8_t *)malloc(WQX_LCD_CAPACITY);
-    _lastWqcBuffer = (uint8_t *)malloc(WQX_LCD_CAPACITY);
-    _iosLcdBuffer = (uint8_t *)malloc(IOS_LCD_BUFF_SIZE);
-    memset(_lastWqcBuffer, 0, WQX_LCD_CAPACITY);
-
     for (int byte = 0; byte < 256; ++byte) {
         for (int j = 0; j < 8; ++j) {
             _alpha1bpp[byte * 8 + j] = (byte & (1 << (7 - j))) ? 0xFF : 0x00;
@@ -63,26 +104,10 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
             _alpha2bpp[byte * 4 + j] = kGreyAlpha[value];
         }
     }
-
-    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, _iosLcdBuffer,
-                                                              IOS_LCD_BUFF_SIZE, NULL);
-    // A CGImageMask maps sample 0 -> transparent and 0xFF -> opaque, which is
-    // the OPPOSITE of the old CGBitmapContextImage(kCGImageAlphaOnly) path this
-    // replaced.  Without the decode table below, sourceOut punches out lit
-    // pixels instead of blank ones and the whole LCD renders inverted (black
-    // background instead of grey).  Decode [1,0] restores the original polarity
-    // for both 1bpp and NC3000 4-grey data.
-    const CGFloat decode[2] = { 1.0, 0.0 };
-    _lcdImage = CGImageMaskCreate(LCD_WIDTH, LCD_HEIGHT, 8, 8, LCD_WIDTH,
-                                  provider, decode, false);
-    CGDataProviderRelease(provider);
-    _lcdUIImage = [UIImage imageWithCGImage:_lcdImage];
+    [self rebuildGeometryForWidth:LCD_WIDTH height:LCD_HEIGHT];
 
     _backgroundColor = [UIColor lcdBackgroundColor];
-    // The view always paints its own background over the full bounds.
     self.opaque = YES;
-    // A skipped frame must not leave a stale, stretched bitmap after rotation
-    // or a size change.
     self.contentMode = UIViewContentModeRedraw;
 }
 
@@ -107,7 +132,8 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 - (void)setBackend:(LWWQXMachineBackend *)backend {
     if (_backend != backend) {
         _backend = backend;
-        _lastDrawValid = NO;
+        CGSize px = backend ? [backend lcdPixelSize] : CGSizeMake(LCD_WIDTH, LCD_HEIGHT);
+        [self rebuildGeometryForWidth:(NSUInteger)px.width height:(NSUInteger)px.height];
         _lastMachineSleeping = NO;
     }
 }
@@ -229,7 +255,7 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
                                   machineSleeping:sleeping];
 
     CGSize size = self.bounds.size;
-    size_t rawBytes = greyMode ? WQX_LCD_CAPACITY : WQX_LCD_BUFF_SIZE;
+    size_t rawBytes = greyMode ? WQX_LCD_CAPACITY : _lcd1bppBytes;
     // The emulation loop only asks for a redraw when the backend reports a
     // change, but still compare the copied buffer so redundant decode and
     // CoreGraphics work is skipped.  layer.contents is checked so a discarded
@@ -245,19 +271,21 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
     if (greyMode) {
         // NC3000 4-grey mode: 3200 bytes, 2 bits per pixel (4 pixels/byte).
         // 3200 * 4 = 12800 = 160*80 alpha bytes, filling the whole screen.
-        for (int i = 0; i < WQX_LCD_CAPACITY; ++i) {
+        NSUInteger greyBytes = MIN((NSUInteger)WQX_LCD_CAPACITY, _iosCapacity / 4);
+        for (NSUInteger i = 0; i < greyBytes; ++i) {
             memcpy(_iosLcdBuffer + i * 4, _alpha2bpp + _wqcLcdBuffer[i] * 4, 4);
         }
     } else {
-        // Normal 1bpp: 1600 bytes, 8 pixels/byte.
-        for (int i = 0; i < WQX_LCD_BUFF_SIZE; ++i) {
+        // 1bpp: 8 pixels/byte. Use the geometry-derived byte count so the
+        // BBK4980's 159x96 (20 bytes/row * 96 = 1920) decodes fully.
+        for (NSUInteger i = 0; i < _lcd1bppBytes; ++i) {
             memcpy(_iosLcdBuffer + i * 8, _alpha1bpp + _wqcLcdBuffer[i] * 8, 8);
         }
     }
 
-    // Erases first column pixels of the lcd buffer.
-    for (int i = 0; i < LCD_HEIGHT; i++) {
-        _iosLcdBuffer[i * LCD_WIDTH] = 0;
+    // Erases first column pixels of the lcd buffer (row stride is padded).
+    for (NSUInteger i = 0; i < _pixelH; i++) {
+        _iosLcdBuffer[i * _iosStride] = 0;
     }
 
     memcpy(_lastWqcBuffer, _wqcLcdBuffer, rawBytes);

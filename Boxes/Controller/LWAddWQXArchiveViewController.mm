@@ -31,6 +31,7 @@
 
 @property (nonatomic, assign) BOOL addRom;
 @property (nonatomic, assign) BOOL addSecond;
+@property (nonatomic, assign) BOOL addGam;
 @property (nonatomic, assign) BOOL addNand0;
 @property (nonatomic, assign) BOOL addDsp;
 @property (nonatomic, assign) NSInteger selectedFileSlot;
@@ -85,10 +86,12 @@
 - (void)syncFileSelectionFlags {
     NSString *basePath = [LWFileTools documentDirectoryPath];
     BOOL isDirectory = NO;
-    NSString *romPath = self.archive.romPath;
-    NSString *secondPath = self.archive.machine == 1 ? self.archive.nandPath : self.archive.flsPath;
+    NSInteger m = self.archive.machine;
+    NSString *romPath = m == 2 ? self.archive.bk8Path : self.archive.romPath;
+    NSString *secondPath = m == 1 ? self.archive.nandPath : (m == 2 ? self.archive.bkEPath : self.archive.flsPath);
     self.addRom = romPath.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:romPath] isDirectory:&isDirectory];
     self.addSecond = secondPath.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:secondPath] isDirectory:&isDirectory];
+    self.addGam = m == 2 && self.archive.gamPath.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:self.archive.gamPath] isDirectory:&isDirectory];
     self.addNand0 = self.archive.nand0Name.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:self.archive.nand0Path] isDirectory:&isDirectory];
     self.addDsp = self.archive.dspFirmwareName.length > 0 && [LWFileTools fileExistsAtPath:[basePath stringByAppendingPathComponent:self.archive.dspFirmwarePath] isDirectory:&isDirectory];
 }
@@ -126,18 +129,31 @@
         return;
     }
     self.archive.name = name;
+    // No 4980 real-machine photo exists — always use the virtual keyboard.
+    if (self.archive.machine == 2) self.archive.realMachineDisplay = NO;
     BOOL isDirectory = NO;
     NSString *documentPath = [LWFileTools documentDirectoryPath];
-    NSString *romPath = [documentPath stringByAppendingPathComponent:self.archive.romPath];
-    if (![LWFileTools fileExistsAtPath:romPath isDirectory:&isDirectory]) {
-        [MBProgressHUD lw_showMessageThenHide:self.archive.machine == 1 ? @"请先选择 NOR 文件" : @"请先选择 Rom 文件" toView:self.view];
+    NSInteger m = self.archive.machine;
+    NSString *firstPath, *secondPath, *firstTip, *secondTip;
+    if (m == 2) {
+        firstPath = [documentPath stringByAppendingPathComponent:self.archive.bk8Path];
+        secondPath = [documentPath stringByAppendingPathComponent:self.archive.bkEPath];
+        firstTip = @"请先选择 8.BIN 字体 ROM";
+        secondTip = @"请先选择 E.BIN 系统 ROM";
+    } else {
+        firstPath = [documentPath stringByAppendingPathComponent:self.archive.romPath];
+        firstTip = m == 1 ? @"请先选择 NOR 文件" : @"请先选择 Rom 文件";
+        secondPath = m == 1
+            ? [documentPath stringByAppendingPathComponent:self.archive.nandPath]
+            : [documentPath stringByAppendingPathComponent:self.archive.flsPath];
+        secondTip = m == 1 ? @"请先选择 NAND 文件" : @"请先选择 fls 文件";
+    }
+    if (![LWFileTools fileExistsAtPath:firstPath isDirectory:&isDirectory]) {
+        [MBProgressHUD lw_showMessageThenHide:firstTip toView:self.view];
         return;
     }
-    NSString *secondPath = self.archive.machine == 1
-        ? [documentPath stringByAppendingPathComponent:self.archive.nandPath]
-        : [documentPath stringByAppendingPathComponent:self.archive.flsPath];
     if (![LWFileTools fileExistsAtPath:secondPath isDirectory:&isDirectory]) {
-        [MBProgressHUD lw_showMessageThenHide:self.archive.machine == 1 ? @"请先选择 NAND 文件" : @"请先选择 fls 文件" toView:self.view];
+        [MBProgressHUD lw_showMessageThenHide:secondTip toView:self.view];
         return;
     }
     BOOL saved = NO;
@@ -181,7 +197,11 @@
 
 - (NSInteger)tableView:(nonnull UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (section == 0) return 5;
-    if (section == 1) return self.archive.machine == 1 ? 4 : 2;
+    if (section == 1) {
+        if (self.archive.machine == 1) return 4;
+        if (self.archive.machine == 2) return 3;  // 8.BIN / E.BIN / .gam(optional)
+        return 2;
+    }
     return 0;
 }
 
@@ -206,7 +226,7 @@
         } else if (indexPath.row == 1) {
             cell.textLabel.text = @"机型";
             if (self.machineControl == nil) {
-                self.machineControl = [[UISegmentedControl alloc] initWithItems:@[@"NC1020", @"NC3000"]];
+                self.machineControl = [[UISegmentedControl alloc] initWithItems:@[@"NC1020", @"NC3000", @"4980"]];
                 [self.machineControl addTarget:self action:@selector(machineChanged:) forControlEvents:UIControlEventValueChanged];
             }
             self.machineControl.selectedSegmentIndex = self.archive.machine;
@@ -219,7 +239,9 @@
                 self.realMachineSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
                 [self.realMachineSwitch addTarget:self action:@selector(realMachineDisplayChanged:) forControlEvents:UIControlEventValueChanged];
             }
-            self.realMachineSwitch.on = self.archive.realMachineDisplay;
+            // 4980 has no real-machine photo; force the virtual keyboard path.
+            self.realMachineSwitch.on = (self.archive.machine == 2) ? NO : self.archive.realMachineDisplay;
+            self.realMachineSwitch.enabled = (self.archive.machine != 2);
             cell.accessoryView = self.realMachineSwitch;
         } else if (indexPath.row == 3) {
             cell.textLabel.text = @"默认加速";
@@ -240,14 +262,21 @@
         }
     } else if (indexPath.section == 1) {
         if (indexPath.row == 0) {
-            cell.textLabel.text = self.archive.machine == 1 ? @"NOR 文件 (*.nor)" : @"bin 文件 (*.bin)";
+            if (self.archive.machine == 2) cell.textLabel.text = @"8.BIN 字体 ROM";
+            else cell.textLabel.text = self.archive.machine == 1 ? @"NOR 文件 (*.nor)" : @"bin 文件 (*.bin)";
             cell.detailTextLabel.text = self.addRom ? @"已选择" : @"选择";
         } else if (indexPath.row == 1) {
-            cell.textLabel.text = self.archive.machine == 1 ? @"NAND 文件 (*.nand)" : @"fls 文件 (*.fls)";
+            if (self.archive.machine == 2) cell.textLabel.text = @"E.BIN 系统 ROM";
+            else cell.textLabel.text = self.archive.machine == 1 ? @"NAND 文件 (*.nand)" : @"fls 文件 (*.fls)";
             cell.detailTextLabel.text = self.addSecond ? @"已选择" : @"选择";
         } else if (indexPath.row == 2) {
-            cell.textLabel.text = @"nand0 文件（可选）";
-            cell.detailTextLabel.text = self.addNand0 ? @"已选择" : @"选择";
+            if (self.archive.machine == 2) {
+                cell.textLabel.text = @"游戏资料 .gam（可选）";
+                cell.detailTextLabel.text = self.addGam ? @"已选择" : @"选择";
+            } else {
+                cell.textLabel.text = @"nand0 文件（可选）";
+                cell.detailTextLabel.text = self.addNand0 ? @"已选择" : @"选择";
+            }
         } else if (indexPath.row == 3) {
             cell.textLabel.text = @"061 固件（可选，发音）";
             cell.detailTextLabel.text = self.addDsp ? @"已选择" : @"选择";
@@ -315,6 +344,12 @@
 /// Map a file-section row to a pool slot.  Returns nil for the NC1020 fls row,
 /// which is writable flash and never lives in the pool.
 - (nullable NSString *)poolSlotForFileRow:(NSInteger)row {
+    if (self.archive.machine == 2) {
+        if (row == 0) return LWWQXRomSlotBK8;
+        if (row == 1) return LWWQXRomSlotBKE;
+        if (row == 2) return LWWQXRomSlotGAM;
+        return nil;
+    }
     if (self.archive.machine == 1) {
         switch (row) {
             case 0: return LWWQXRomSlotROM;
@@ -336,6 +371,7 @@
         return;
     }
     [self.archive setPoolName:poolName forSlot:slot];
+    if ([slot isEqualToString:LWWQXRomSlotGAM]) self.archive.gamName = poolName;
     [self markSlotSelected:self.selectedFileSlot];
     [self.tableview reloadData];
     [self.navigationController popViewControllerAnimated:YES];
@@ -354,7 +390,7 @@
     switch (row) {
         case 0: self.addRom = YES; break;
         case 1: self.addSecond = YES; break;
-        case 2: self.addNand0 = YES; break;
+        case 2: if (self.archive.machine == 2) self.addGam = YES; else self.addNand0 = YES; break;
         case 3: self.addDsp = YES; break;
     }
 }
@@ -390,6 +426,7 @@
         self.archive.nandName = restored.nandName;
         self.archive.nand0Name = restored.nand0Name;
         self.archive.dspFirmwareName = restored.dspFirmwareName;
+        self.archive.gamName = restored.gamName;
     } else if (self.archive.machine == 1) {
         self.archive.romName = @"nc3000.nor";
         self.archive.romPoolRefs = [NSMutableDictionary dictionary];
@@ -397,6 +434,11 @@
         self.archive.nand0Name = @"nc3000.nand0";
         self.archive.dspFirmwareName = @"061.dat";
         self.archive.statesName = @"archive_nc3000.sts";
+        self.archive.gamName = nil;
+    } else if (self.archive.machine == 2) {
+        self.archive.romPoolRefs = [NSMutableDictionary dictionary];
+        self.archive.statesName = @"archive_4980.sts";
+        self.archive.gamName = nil;  // don't inherit a game from another machine
     } else {
         self.archive.romName = @"obj_lu.bin";
         self.archive.romPoolRefs = [NSMutableDictionary dictionary];
@@ -432,6 +474,19 @@
         NSString *basePath = [LWFileTools documentDirectoryPath];
         BOOL ok = NO;
         BOOL isNC3000 = self.archive.machine == 1;
+        BOOL isBK4980 = self.archive.machine == 2;
+
+        // BBK4980 font/system ROMs must be exactly 2 MiB. A wrong file would
+        // otherwise be imported and the core would read garbage past EOF.
+        if (isBK4980 && (self.selectedFileSlot == 0 || self.selectedFileSlot == 1)) {
+            const NSUInteger expected = 0x200000;
+            if (fileData.length != expected) {
+                NSLog(@"lw0717: BK4980 ROM size mismatch slot=%zd got=%lu expected=%lu",
+                      (long)self.selectedFileSlot, (unsigned long)fileData.length,
+                      (unsigned long)expected);
+                return;
+            }
+        }
 
         // Firmware that is immutable during emulation is registered by content
         // hash in the global pool so identical dumps share one file.  NC1020
@@ -440,7 +495,11 @@
         // state files stay private to the archive.
         NSString *poolSlot = nil;
         NSString *poolLogicalName = nil;
-        if (self.selectedFileSlot == 0) {
+        if (isBK4980) {
+            if (self.selectedFileSlot == 0) { poolSlot = LWWQXRomSlotBK8; poolLogicalName = @"8.BIN"; }
+            else if (self.selectedFileSlot == 1) { poolSlot = LWWQXRomSlotBKE; poolLogicalName = @"E.BIN"; }
+            else if (self.selectedFileSlot == 2) { poolSlot = LWWQXRomSlotGAM; poolLogicalName = sourceURL.lastPathComponent; }
+        } else if (self.selectedFileSlot == 0) {
             poolSlot = LWWQXRomSlotROM;
             poolLogicalName = self.archive.romName;
         } else if (isNC3000 && self.selectedFileSlot == 1) {
@@ -462,6 +521,7 @@
                                                           error:&poolError];
             if (poolName) {
                 [self.archive setPoolName:poolName forSlot:poolSlot];
+                if ([poolSlot isEqualToString:LWWQXRomSlotGAM]) self.archive.gamName = poolName;
                 ok = YES;
             } else {
                 NSLog(@"lw0717: firmware import to pool failed (%@): %@", poolSlot, poolError);
@@ -485,7 +545,9 @@
 
         if (self.selectedFileSlot == 0) self.addRom = YES;
         else if (self.selectedFileSlot == 1) self.addSecond = YES;
-        else if (self.selectedFileSlot == 2) self.addNand0 = YES;
+        else if (self.selectedFileSlot == 2) {
+            if (self.archive.machine == 2) self.addGam = YES; else self.addNand0 = YES;
+        }
         else if (self.selectedFileSlot == 3) self.addDsp = YES;
         [self.tableview reloadData];
         imported = YES;

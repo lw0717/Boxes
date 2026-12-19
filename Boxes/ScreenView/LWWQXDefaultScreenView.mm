@@ -19,6 +19,12 @@ static const CGFloat kLWKeyRowMinHeight = 44.0;
 static const CGFloat kLWKeyRowMaxHeight = 72.0;
 static const CGFloat kLWKeyboardGap = 5.0;
 
+/// LCD width/height aspect for a machine. NC1020/NC3000 are 160x80 (2:1);
+/// BBK4980 is 159x96 (~1.656). Used to keep the emulated screen undistorted.
+static CGFloat LWLcdAspectForMachine(NSInteger machine) {
+    return machine == 2 ? (159.0 / 96.0) : 2.0;
+}
+
 @interface LWKeyboardSet : NSObject
 @property (nonatomic, strong) LWFunctionKeyboardView *function;
 @property (nonatomic, strong) LWSpecialKeyboardView *special;
@@ -167,7 +173,7 @@ static const CGFloat kLWKeyboardGap = 5.0;
                                                                  relatedBy:NSLayoutRelationEqual
                                                                     toItem:self.lcdView
                                                                  attribute:NSLayoutAttributeHeight
-                                                                multiplier:2.0
+                                                                multiplier:LWLcdAspectForMachine(self.machine)
                                                                   constant:0.0];
         self.lcdAspectConstraint.active = YES;
         self.lcdHeightConstraint = [self lw_heightConstraintForView:self.lcdView];
@@ -203,9 +209,10 @@ static const CGFloat kLWKeyboardGap = 5.0;
             make.width.equalTo(function);
             make.height.equalTo(self.lcdView);
         }];
+        CGFloat invAspect = 1.0 / LWLcdAspectForMachine(self.machine);
         [self.lcdView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.width.equalTo(self).multipliedBy(0.5);
-            make.height.equalTo(self.lcdView.lw_width).multipliedBy(0.5);
+            make.height.equalTo(self.lcdView.lw_width).multipliedBy(invAspect);
             make.left.equalTo(special.lw_right).offset(5.0);
             make.top.equalTo(self);
         }];
@@ -248,7 +255,7 @@ static const CGFloat kLWKeyboardGap = 5.0;
     // shared row height so small screens stay tappable and tall screens don't
     // grow giant keys — any surplus becomes a bottom margin.
     CGFloat gaps = 3.0 * kLWKeyboardGap;
-    CGFloat idealLcdHeight = size.width * 0.5;
+    CGFloat idealLcdHeight = size.width / LWLcdAspectForMachine(self.machine);
     CGFloat idealRowHeight = (size.height - idealLcdHeight - gaps) / totalRows;
     CGFloat rowHeight = MIN(MAX(idealRowHeight, kLWKeyRowMinHeight), kLWKeyRowMaxHeight);
     CGFloat keysHeight = rowHeight * totalRows;

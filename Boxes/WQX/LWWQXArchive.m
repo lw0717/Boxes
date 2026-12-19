@@ -83,6 +83,7 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
         self.nandName = LWConfigString(dict, @"nand", self.nandName);
         self.nand0Name = LWConfigString(dict, @"nand0", self.nand0Name);
         self.dspFirmwareName = LWConfigString(dict, @"dsp", self.dspFirmwareName);
+        self.gamName = LWConfigString(dict, @"gam", nil);
         NSNumber *realDisplay = LWConfigNumber(dict, @"real_machine_display");
         if (realDisplay != nil) self.realMachineDisplay = realDisplay.boolValue;
         NSNumber *speed = LWConfigNumber(dict, @"speed_up");
@@ -160,6 +161,21 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
 
 - (NSString *)norFlashPath {
     return [self.directory stringByAppendingPathComponent:self.norFlashName];
+}
+
+// BBK4980 font/system ROM. Stored in the shared pool under dedicated slots;
+// legacy/private copies fall back to <directory>/8.BIN and E.BIN.
+- (NSString *)bk8Path {
+    return [self pooledPathForSlot:LWWQXRomSlotBK8 privateName:@"8.BIN"];
+}
+
+- (NSString *)bkEPath {
+    return [self pooledPathForSlot:LWWQXRomSlotBKE privateName:@"E.BIN"];
+}
+
+// BBK4980 optional .gam game/data file, loaded into flash on core init.
+- (NSString *)gamPath {
+    return [self pooledPathForSlot:LWWQXRomSlotGAM privateName:self.gamName];
 }
 
 - (NSString *)statesPath {
@@ -248,6 +264,7 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
     [dict setValue:self.nandName ?: @"" forKey:@"nand"];
     [dict setValue:self.nand0Name ?: @"" forKey:@"nand0"];
     [dict setValue:self.dspFirmwareName ?: @"" forKey:@"dsp"];
+    [dict setValue:self.gamName ?: @"" forKey:@"gam"];
     [dict setValue:@(self.realMachineDisplay) forKey:@"real_machine_display"];
     [dict setValue:@(self.speedUp) forKey:@"speed_up"];
     [dict setValue:@(self.muted) forKey:@"muted"];

@@ -155,7 +155,8 @@
 
     // Rebuild the screen if it was torn down by a previous disappear.
     if (!self.screenView) {
-        self.screenView = self.defaultScreenView
+        BOOL useDefault = self.defaultScreenView || self.archive.machine == 2;
+        self.screenView = useDefault
             ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self]
             : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
@@ -303,6 +304,8 @@
 }
 
 - (void)switchScreenLayout {
+    // BBK4980 has no GMUD-specific key mapping; keep it on the default layout.
+    if (self.archive.machine == 2) return;
     self.defaultScreenView = !self.defaultScreenView;
     if (self.defaultScreenView) {
         self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
@@ -484,7 +487,8 @@
         [fm removeItemAtPath:[base stringByAppendingPathComponent:relative] error:nil];
     }
     // NC1020's writable NOR backup is seeded from the imported FLS dump.
-    if (self.archive.machine != 1) {
+    // BBK4980 (machine==2) has no writable FLS/NOR slot.
+    if (self.archive.machine == 0) {
         NSString *norBackup = [base stringByAppendingPathComponent:self.archive.norFlashPath];
         [fm removeItemAtPath:norBackup error:nil];
         NSString *masterFls = [base stringByAppendingPathComponent:self.archive.flsPath];

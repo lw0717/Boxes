@@ -13,6 +13,9 @@ NSString * const LWWQXRomSlotROM   = @"rom";
 NSString * const LWWQXRomSlotNAND  = @"nand";
 NSString * const LWWQXRomSlotNAND0 = @"nand0";
 NSString * const LWWQXRomSlotDSP   = @"dsp";
+NSString * const LWWQXRomSlotBK8   = @"bk8";
+NSString * const LWWQXRomSlotBKE   = @"bkE";
+NSString * const LWWQXRomSlotGAM   = @"gam";
 
 // Intermediate files used by registerRomAtPath:.  They are hidden from the
 // pool UI so a crash between copy and rename does not surface as an orphan
@@ -69,6 +72,9 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 /// Human-readable firmware type.  The slot a file is referenced from is the
 /// most reliable signal; unreferenced (orphan) files fall back to extension.
 + (NSString *)firmwareKindForPoolName:(NSString *)name slots:(nullable NSSet<NSString *> *)slots {
+    if ([slots containsObject:LWWQXRomSlotBK8]) return @"4980 8.BIN 字体 ROM";
+    if ([slots containsObject:LWWQXRomSlotBKE]) return @"4980 E.BIN 系统 ROM";
+    if ([slots containsObject:LWWQXRomSlotGAM]) return @"4980 游戏资料 (.gam)";
     if ([slots containsObject:LWWQXRomSlotNAND]) return @"NC3000 NAND 系统固件";
     if ([slots containsObject:LWWQXRomSlotNAND0]) return @"NC3000 NAND0 合成区";
     if ([slots containsObject:LWWQXRomSlotDSP]) return @"061 发音固件";
@@ -87,6 +93,12 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 }
 
 + (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(NSInteger)machine {
+    if (machine == 2) {  // BBK4980: two ROM dumps + optional .gam
+        if ([slot isEqualToString:LWWQXRomSlotBK8]) return @[@"bin"];
+        if ([slot isEqualToString:LWWQXRomSlotBKE]) return @[@"bin"];
+        if ([slot isEqualToString:LWWQXRomSlotGAM]) return @[@"gam"];
+        return @[];
+    }
     if ([slot isEqualToString:LWWQXRomSlotROM]) {
         return machine == 1 ? @[@"nor"] : @[@"bin"];
     }
@@ -271,6 +283,12 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
             LWWQXRomSlotNAND0: archive.nand0Name ?: @"",
             LWWQXRomSlotDSP: archive.dspFirmwareName ?: @"",
         };
+    }
+    if (archive.machine == 2) {
+        // BBK4980 firmware is imported straight into the pool; no private
+        // copies to migrate. Returning the gam slot would mislabel .gam as a
+        // private ROM, so use an empty map.
+        return @{};
     }
     // NC1020: only the immutable ROM is shared; fls/NOR-RAM/states stay private.
     return @{ LWWQXRomSlotROM: archive.romName ?: @"" };

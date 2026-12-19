@@ -24,6 +24,9 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotROM;     // NC1020 obj_lu.bin / N
 FOUNDATION_EXPORT NSString * const LWWQXRomSlotNAND;    // NC3000 nc3000.nand (firmware body)
 FOUNDATION_EXPORT NSString * const LWWQXRomSlotNAND0;   // NC3000 nc3000.nand0 (emulator synth area)
 FOUNDATION_EXPORT NSString * const LWWQXRomSlotDSP;     // NC3000 061.dat (speech DSP firmware)
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotBK8;     // BBK4980 8.BIN (font ROM)
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotBKE;     // BBK4980 E.BIN (system ROM)
+FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/data file
 
 @interface LWWQXRomPool : NSObject
 

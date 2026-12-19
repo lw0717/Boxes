@@ -1,0 +1,101 @@
+// Bridge for the vendored gam4980 libretro core.
+//
+// The vendored core is kept byte-for-byte identical to upstream. This bridge
+// acts as a minimal libretro host: it installs callback stubs, points the core
+// at a ROM directory, and exposes the same API shape as nc1020.h so Boxes can
+// drive 4980 through LWWQXMachineBackend.
+//
+// Only C++11 is required.
+
+#ifndef WQX_BBK4980_BRIDGE_H
+#define WQX_BBK4980_BRIDGE_H
+
+#include <cstddef>
+#include <cstdint>
+
+namespace wqx {
+namespace bk4980 {
+
+// 4980 LCD is 159x96 1bpp; the core renders RGB565 with pitch (159+1)*2.
+static const int LCD_WIDTH  = 159;
+static const int LCD_HEIGHT = 96;
+// 1 byte per 8 pixels, rows padded to whole bytes: 20 bytes * 96 rows.
+static const int LCD_BUFFER_SIZE = 20 * 96;
+
+struct BK4980Config {
+    // Directory that contains gam4980/8.BIN and gam4980/E.BIN.
+    // The core appends "/gam4980" and opens "<romdir>/gam4980/{8,E}.BIN".
+    const char *system_dir;
+
+    // Optional: explicit font/system ROM file paths. When both are non-null,
+    // the bridge stages them into a private temp system dir as gam4980/8.BIN
+    // and gam4980/E.BIN, and ignores `system_dir`. This lets the App point
+    // directly at files in its Documents/rom_pool without copying archives.
+    const char *font_rom_path = nullptr;   // 8.BIN
+    const char *system_rom_path = nullptr; // E.BIN
+
+    BK4980Config() : system_dir(nullptr) {}
+};
+
+// Install libretro callback stubs, then call retro_init(). Loads 8.BIN/E.BIN
+// from <system_dir>/gam4980/ and runs the core's initialization loop.
+// Returns false if system_dir is null (the core calls SHUTDOWN on missing ROM;
+// the bridge reports that through ShutdownRequested()).
+bool Initialize(const BK4980Config &cfg);
+
+// Advance one 1/60s video frame (core runs at fixed 60fps timing).
+void RunTimeSlice();
+
+// Advance n frames.
+void RunFrames(int frames);
+
+// Advance approximately ms milliseconds (rounds to whole frames).
+void RunTimeSliceMs(int ms);
+
+// Inject a 4980 keycode (0x01..0x3f, see the enum in libretro.c) as a key
+// press. The core maps keycode -> keycode-in-RAM and raises the key IRQ.
+void SetKey(uint8_t code);
+
+// Load a .gam game/data file into the core's flash and jump to its entry.
+// This is the libretro retro_load_game() path (sys_load). Must be called
+// after Initialize(). Core rejects files larger than 0x1e0000 (1920 KiB).
+// Returns false on null/oversized data or before Initialize().
+bool LoadGameFromData(const uint8_t *data, size_t size);
+bool LoadGameFromFile(const char *path);
+
+// Copy the current LCD as 1bpp, row-major, MSB-first, 20 bytes per row.
+// A set bit means lit (black dot), matching the PGM convention used by the
+// nc3000 bridge. Returns false before Initialize().
+bool CopyLcdBuffer(uint8_t out[LCD_BUFFER_SIZE]);
+
+// Save/load full emulator state (RAM + CPU + bank registers + flash cmd).
+// Size is stable; query via StateSize().
+size_t StateSize();
+bool SaveState(void *dst, size_t size);
+bool LoadState(const void *src, size_t size);
+
+// File-level state helpers for the App backend (writes/reads StateSize()
+// bytes). Both use an atomic temp-file + rename on save.
+bool SaveStateToFile(const char *path);
+bool LoadStateFromFile(const char *path);
+
+// The core has no audio output callback wired up (confirmed by source
+// inspection). Kept for API parity with nc1020.h; always returns 0 / false.
+size_t ReadAudio(int16_t *dst, size_t frames);
+bool HasAudio();
+
+// Remove the temp dir created by staging (if any). Safe to call repeatedly;
+// the next Initialize() also cleans up. Call from the backend's dealloc so a
+// final staged ROM dir does not survive process exit.
+void CleanupStagedRomFiles();
+
+// True if the core requested libretro SHUTDOWN (e.g. missing ROM).
+bool ShutdownRequested();
+
+// Number of retro_run() frames executed since Initialize().
+uint64_t FrameCount();
+
+}  // namespace bk4980
+}  // namespace wqx
+
+#endif  // WQX_BBK4980_BRIDGE_H

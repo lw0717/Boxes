@@ -104,6 +104,13 @@ targets:
           - "**/*.ps1"
           - "**/*.git*"     # .gitignore / .git files
           - "**/LICENSE*"
+          - "**/COPYING"
+          # BBK4980: CLI smoke test has its own main(); license/header are not built.
+          - "BBK4980/bridge_test.cpp"
+          - "BBK4980/README.md"
+          # s6502.c is #included by libretro.c (needs its macros); never build
+          # it as a standalone translation unit.
+          - "BBK4980/src/s6502.c"
           - "**/CMakeLists.txt"
           - "**/Pods*"
           # NC3000: GUI/test/tool sources (need real SDL2 or have own main()).
