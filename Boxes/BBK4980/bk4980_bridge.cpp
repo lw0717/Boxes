@@ -10,7 +10,9 @@
 
 #include "src/libretro.h"
 
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -18,6 +20,9 @@
 #if defined(__APPLE__) || defined(__linux__)
 #include <unistd.h>
 #include <sys/stat.h>
+#endif
+#if defined(_WIN32)
+#include <direct.h>
 #endif
 
 namespace wqx {
@@ -68,20 +73,52 @@ static bool CopyFile(const char *src, const char *dst) {
     return ok;
 }
 
+// Pick a writable root for the staging dir. On iOS devices /tmp is not writable
+// from inside the app sandbox (mkdtemp returns NULL), while TMPDIR points at the
+// app's own temp directory (with a trailing slash). On the Simulator/macOS both
+// work; prefer TMPDIR there too so behaviour is identical on device and
+// simulator. The returned path has no trailing slash.
+static std::string StagingRoot() {
+#if defined(__APPLE__) || defined(__linux__)
+    const char *tmpdir = std::getenv("TMPDIR");
+    if (tmpdir && *tmpdir) {
+        std::string root(tmpdir);
+        while (root.size() > 1 && root[root.size() - 1] == '/')
+            root.erase(root.size() - 1);
+        return root;
+    }
+#endif
+    return "/tmp";
+}
+
+// Create a directory, treating "already exists" as success.
+static bool MakeDirIfMissing(const char *path) {
+#if defined(_WIN32)
+    if (::_mkdir(path) == 0) return true;
+#else
+    if (::mkdir(path, 0700) == 0) return true;
+#endif
+    return errno == EEXIST;
+}
+
 // Build <tmp>/<unique>/gam4980/ containing 8.BIN + E.BIN copied from
 // explicit paths. Returns the temp system dir, or nullptr on failure.
 static const char *StageRomFiles(const char *font, const char *systemRom) {
     CleanupStagedRomFiles();  // drop the previous staging dir before making a new one
-    char tmpl[] = "/tmp/bbk4980_sys_XXXXXX";
+    std::string tmpl = StagingRoot() + "/bbk4980_sys_XXXXXX";
 #if defined(__APPLE__) || defined(__linux__)
-    char *dir = mkdtemp(tmpl);
+    char *dir = mkdtemp(&tmpl[0]);
     if (!dir) return nullptr;
     g_staged_system_dir = dir;
     std::string romdir = g_staged_system_dir + "/gam4980";
-    if (::mkdir(romdir.c_str(), 0700) != 0) return nullptr;
+    if (!MakeDirIfMissing(romdir.c_str())) return nullptr;
 #else
-    g_staged_system_dir = "/tmp/bbk4980_sys_stage";
+    // No mkdtemp on this platform: use a fixed dir and (re)create both levels.
+    g_staged_system_dir = StagingRoot() + "/bbk4980_sys_stage";
     std::string romdir = g_staged_system_dir + "/gam4980";
+    if (!MakeDirIfMissing(g_staged_system_dir.c_str()) ||
+        !MakeDirIfMissing(romdir.c_str()))
+        return nullptr;
 #endif
     if (!CopyFile(font, (romdir + "/8.BIN").c_str()) ||
         !CopyFile(systemRom, (romdir + "/E.BIN").c_str()))
