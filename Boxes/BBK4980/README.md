@@ -1,8 +1,8 @@
 # BBK4980 — vendored gam4980 参考核心
 
 本目录 vendored 步步高 A 系列（4980/4988）电子词典的 libretro 参考核心 `gam4980`，
-用于在 Boxes 中新增「步步高 朗文 4980」机型。对应调研见
-`docs/BBK4980_模拟器可行性调研.md`。
+用于在 Boxes 中提供「步步高 朗文 4980」机型。对应调研与实施记录见
+[`docs/BBK4980_模拟器可行性调研.md`](../../docs/BBK4980_模拟器可行性调研.md)。
 
 ## 来源
 
@@ -41,6 +41,12 @@
 当前本地那份是社区流通的 **4988 ROM**（SHA1 `8.BIN`=`dddb2d3b…`、
 `E.BIN`=`159b7e65…`），仅用于验证核心可用，不是 4980 真机 ROM。
 
+App 中导入的 ROM 会由 bridge 暂存到临时目录再交给核心读取。`StagingRoot()` 优先取
+`getenv("TMPDIR")`（iOS 真机 / 模拟器的 App 私有 tmp，可写），`/tmp` 仅作 fallback；
+早期写死 `/tmp` 的方案在 iOS 真机沙盒下 `mkdtemp` 返回 NULL，导致初始化失败、LCD 全白
+（模拟器上因 macOS 全局 `/tmp` 可写而不复现）。`CleanupStagedRomFiles()` 负责清理，
+避免反复初始化泄漏临时 ROM 副本。
+
 ## .gam 游戏（不能脱离固件单独运行）
 
 `8.BIN`/`E.BIN` 是系统固件，`*.gam` 是游戏/资料，二者独立。bridge 提供
@@ -53,6 +59,40 @@ bank 值）判断 4980/4988，且依赖 `sys_init()` 跑完的固件初始化循
 `.gam` 能正常进游戏（已验证伏魔记完美版 v1.0 标题画面）。
 
 本地 `.gam` 样本放在 `ROM/BBK4980/games/`（被 gitignore 忽略，不入库）。
+
+## 存档：state + flash sidecar
+
+核心 `sys_state`（`src/libretro.c:1336-1343`）只序列化 RAM / CPU / bank / flash 命令，
+**不含整块 `sys.flash[0x200000]`**；而伏魔记等游戏的进度写在 flash 里。因此单个 state
+文件不足以保住游戏进度，App 的一次完整快照是 **state 文件 + `.flash` sidecar**：
+
+- `SaveFlashToFile/LoadFlashFromFile`：整块 2MB flash 存取；加载时先读进暂存 buffer，
+  读满才拷回 live flash，短读不会半覆盖。
+- `SaveSnapshotAtomic(statePath, flashPath)`：两个文件都先写 `.tmp`，都 stage 成功后
+  依次 rename 提交；任一 stage 失败会清理 tmp 且目标保持原样（仿 NC1020 `SaveNC1020Atomic`，
+  但两步 rename 不是跨文件事务）。
+- 后端 save/auto 调 `SaveSnapshotAtomic`；load 先恢复 state 再叠 flash；启动时自动恢复
+  auto 快照（回退 manual，旧存档缺 sidecar 时 best-effort）。`persistFlashImpl` 为 no-op，
+  flash 随快照一起写，避免断电时重复写造成「新 flash + 旧 CPU/RAM」错配。
+- 两个文件都在 archive 的 privateRels 中，备份 / 删除 / 重置自动覆盖。
+
+## Bridge API 与 headless 测试
+
+`bk4980_bridge.h` 暴露与 `nc1020.h` 同形状的 C++ API：`Initialize`/`RunTimeSlice`/
+`RunFrames`/`RunTimeSliceMs`/`SetKey`/`CopyLcdBuffer`/`LoadState`/`SaveState`/
+`SaveStateToFile`/`LoadStateFromFile`/`LoadGameFromData`/`LoadGameFromFile`/
+`SaveFlashToFile`/`LoadFlashFromFile`/`SaveSnapshotAtomic`/`ReadAudio`/`HasAudio`/
+`CleanupStagedRomFiles`。vendored 核心源码保持原样，libretro 宿主依赖由 bridge 以回调
+stub 满足。
+
+```bash
+bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_test
+/tmp/bbk4980_bridge_test <systemdir> 60 /tmp/out.pbm  # 60 帧（1 秒）159×96 PBM
+/tmp/bbk4980_bridge_test --keymap <systemdir>         # 注入 0x01-0x3b，59/59 核对
+/tmp/bbk4980_bridge_test --game <systemdir> <gam-path> <frames> <out.pbm>
+/tmp/bbk4980_bridge_test --savetest <systemdir> <gam-path> <workdir>
+# 进度往返、原子写失败隔离、截断 flash 被拒且不污染 live flash
+```
 
 ## 发音
 

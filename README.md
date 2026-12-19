@@ -1,29 +1,45 @@
 # Boxes（电子盒子）
 
-文曲星 NC1020 / NC3000 模拟器（iOS / iPadOS，当前版本 3.5(17)）。支持双机型、存档 / 还原、加速、深浅色外观；iPad 支持外接键盘 / 手柄按键映射（设置页「外接设备按键」有说明），NC3000 按实物布局区分键盘，发音需自备 `061.dat` 固件。存档界面可查看手动存档 / 上次进度的时间，并支持重新开始；NC3000 机器内写入的闪存内容以差异文件保存在各存档旁，不会改动导入的固件。
+文曲星 NC1020 / NC3000、步步高 4980/4988 模拟器（iOS / iPadOS，当前版本 3.5(17)）。支持三机型、存档 / 还原、加速、深浅色外观；iPad 支持外接键盘 / 手柄按键映射（设置页「外接设备按键」有说明），NC3000 按实物布局区分键盘，4980 有专属 60 键布局与 159×96 屏幕。NC3000 发音需自备 `061.dat` 固件；4980 的开源核心未模拟语音芯片，始终静音。存档界面可查看手动存档 / 上次进度的时间，并支持重新开始；机器内写入的闪存内容以旁文件保存在各存档旁（NC3000 为差异层、4980 为整块 flash sidecar），不会改动导入的固件。
 
 ## 代码来源
 
 | 部分 | 上游 | 说明 |
 |---|---|---|
-| App 与 NC1020 模拟器核心 | [rainyx/NC1020](https://github.com/rainyx/NC1020) | 本项目的 NC1020 逻辑 fork 自该仓库 |
+| NC1020 模拟器核心 | [rainyx/NC1020](https://github.com/rainyx/NC1020) | `Boxes/NC1020/nc1020.cpp/.h` fork 自该仓库 |
 | NC3000 模拟器核心 | [yao90s/WQX-NC3000-Emulator](https://github.com/yao90s/WQX-NC3000-Emulator) | `Boxes/NC3000/src_nc3000/`，vendored 于 commit `3865a5f`；上游内核基于 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) |
 | SPCE061A（凌阳 µ'nSP）语音 DSP | [yao90s/WQX-SPCE061-Emulator](https://github.com/yao90s/WQX-SPCE061-Emulator) | `Boxes/NC3000/spce061a/`，vendored 于 commit `0298359` |
+| BBK4980 模拟器核心 | [iyzsong/gam4980](https://codeberg.org/iyzsong/gam4980)（原始上游） | `Boxes/BBK4980/src/`，vendored 自 ThisBoringWorld 镜像 `main` commit `eeaa531`，核心源码未修改 |
 
-NC3000 相关代码整条链为 GPL（核心 GPL-3.0、DSP GPL-2.0-or-later），本项目按 GPL-3.0 衍生作品处理；许可证与上游补丁说明见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
+NC3000 相关代码整条链为 GPL（核心 GPL-3.0、DSP GPL-2.0-or-later），BBK4980 的 gam4980 核心为 GPL-3.0-or-later；本项目按 GPL-3.0 衍生作品处理。许可证与上游补丁说明见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md) 与 [`Boxes/BBK4980/README.md`](Boxes/BBK4980/README.md)。
 
-ROM 与固件均不包含在本仓库，请自行从真机 dump：NC1020 需要 `obj_lu.bin` / `obj_nc1020.fls`，NC3000 需要 `nc3000.nor` / `nc3000.nand`（`nand0` 可选）与 `061.dat`。NC3000 无 `061.dat` 时静音，显示与按键不受影响。
+ROM 与固件均不包含在本仓库，请自行从真机 dump：
+
+| 机型 | 必需文件 | 可选文件 |
+|---|---|---|
+| NC1020 | `obj_lu.bin`、`obj_nc1020.fls` | — |
+| NC3000 | `nc3000.nor`、`nc3000.nand` | `nand0`、`061.dat`（发音） |
+| 4980/4988 | `8.BIN`、`E.BIN`（各 2MB） | `.gam` 游戏/资料（如伏魔记） |
+
+NC3000 无 `061.dat` 时静音，显示与按键不受影响；4980 核心没有音频输出路径，始终静音。当前本地验证用的是社区流通的 **4988** ROM，并非 4980 真机 ROM。
 
 ## 开源许可
 
 本项目整体以 **GPL-3.0** 开源发布，策略如下：
 
-- **许可证链**：NC3000 核心（`Boxes/NC3000/src_nc3000/`）及其上游 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) 为 GPL-3.0；SPCE061A 语音 DSP（`Boxes/NC3000/spce061a/`，含 MAME µ'nSP 部分）为 GPL-2.0-**or-later**，可升级到 v3，两者兼容。第三方组件 MBProgressHUD 为 MIT，可与 GPL-3.0 共存。
+- **许可证链**：NC3000 核心（`Boxes/NC3000/src_nc3000/`）及其上游 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) 为 GPL-3.0；SPCE061A 语音 DSP（`Boxes/NC3000/spce061a/`，含 MAME µ'nSP 部分）为 GPL-2.0-**or-later**，可升级到 v3；BBK4980 核心（`Boxes/BBK4980/src/`）为 GPL-3.0-or-later，均与 GPL-3.0 兼容。第三方组件 MBProgressHUD 为 MIT，可与 GPL-3.0 共存。
 - **为什么整体是 GPL-3.0**：上述 GPL 代码以 vendored 源码方式静态链接进 App，构成衍生作品，依 copyleft 必须整体以 GPL-3.0 发布，不能改用更宽松的许可；DSP 的 `or-later` 条款允许升到 v3，故统一到 v3 是自洽且最保守的选择。
-- **合规落地**：许可证全文随包（`Boxes/NC3000/LICENSE.GPL-3.0.txt`、`SPCE061A-LICENSE.GPL-2.0.txt` 及子目录 `LICENSE`）；上游仓库与精确 commit 可追溯；对 vendored 源码的工具链兼容性补丁逐条标注；ROM / 固件（含 `061.dat`）一律用户自备、不入库，避免版权风险与 GPL 分发包污染。
-- **上游溯源与补丁清单**：见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
+- **合规落地**：许可证全文随包（`Boxes/NC3000/LICENSE.GPL-3.0.txt`、`SPCE061A-LICENSE.GPL-2.0.txt`、`Boxes/BBK4980/COPYING` 及子目录 `LICENSE`）；上游仓库与精确 commit 可追溯；对 vendored 源码的工具链兼容性补丁逐条标注；ROM / 固件（含 `061.dat`）与 `.gam` 一律用户自备、不入库，避免版权风险与 GPL 分发包污染。
+- **上游溯源与补丁清单**：见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md) 与 [`Boxes/BBK4980/README.md`](Boxes/BBK4980/README.md)。
 - **未决事项**：App Store 分发与 GPL-3.0 的兼容性由项目方自行评估，详见 [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)。
-- **后续机型**：BBK4980 调研沿用同一策略（GPL 核心 vendored + 桥接 + ROM 自备），见 [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)。
+- **机型进展**：BBK4980 已作为第三机型接入（阶段 A/B 完成，真机验证通过），调研与实施记录见 [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)。
+
+## 文档索引
+
+- [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)：分支收敛历史、machine backend 架构与已知限制。
+- [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)：4980 核心选型、PoC、App 接入、`.gam` 加载与存档修复。
+- [`docs/NC1020_fls_必要性评估.md`](docs/NC1020_fls_必要性评估.md)：NC1020 `fls` 必选的实测依据与取舍。
+- [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md) / [`Boxes/BBK4980/README.md`](Boxes/BBK4980/README.md)：两份 GPL vendored 核心的来源、许可证与桥接说明。
 
 ## 项目生成与构建
 
@@ -43,9 +59,20 @@ xcodebuild -project Boxes.xcodeproj -scheme Boxes \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
+不需 App 环境的 headless 验证（ROM 自备，放到 `<systemdir>/gam4980/`）：
+
+```bash
+bash tools/build_bbk4980_ref.sh                        # 输出默认的 /tmp/bbk4980_bridge_test
+/tmp/bbk4980_bridge_test <systemdir> 60 /tmp/out.pbm   # 跑 1 秒输出 159×96 PBM
+/tmp/bbk4980_bridge_test --keymap <systemdir>          # 59 个 keycode 注入核对
+/tmp/bbk4980_bridge_test --savetest <systemdir> <gam-path> <workdir>  # 进度与原子写回归
+```
+
+NC3000 参考核心的 headless / 桥接冒烟测试见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
+
 修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。签名团队不写在 `project.yml` / `pbxproj` 里：如需真机签名，复制 `Config/Local.xcconfig.example` 为 `Config/Local.xcconfig` 并填入自己的 `DEVELOPMENT_TEAM`。`Config/Local.xcconfig` 已被 gitignore，仓库中只保留空的 Base 配置。
 
-设置页「存储」分组提供备份导出 / 导入：导出会把整个 Documents 目录（模拟器配置、存档、NC3000 闪存差异、ROM 池）打成未压缩 zip 通过系统分享面板发出；导入会校验 zip 结构、合并文件并重新加载列表，不会删除备份中不存在的现有文件。备份包含你导入的固件，体积可能很大。
+设置页「存储」分组提供备份导出 / 导入：导出会把整个 Documents 目录（模拟器配置、存档、NC3000 闪存差异、4980 flash sidecar、ROM 池）打成未压缩 zip 通过系统分享面板发出；导入会校验 zip 结构、合并文件并重新加载列表，不会删除备份中不存在的现有文件。备份包含你导入的固件，体积可能很大。
 
 ## App Store
 
