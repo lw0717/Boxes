@@ -69,7 +69,8 @@ bool LoadGameFromFile(const char *path);
 bool CopyLcdBuffer(uint8_t out[LCD_BUFFER_SIZE]);
 
 // Save/load full emulator state (RAM + CPU + bank registers + flash cmd).
-// Size is stable; query via StateSize().
+// Size is stable; query via StateSize(). NOTE: this snapshot excludes the
+// flash *contents*; use the flash helpers below to persist in-game progress.
 size_t StateSize();
 bool SaveState(void *dst, size_t size);
 bool LoadState(const void *src, size_t size);
@@ -78,6 +79,25 @@ bool LoadState(const void *src, size_t size);
 // bytes). Both use an atomic temp-file + rename on save.
 bool SaveStateToFile(const char *path);
 bool LoadStateFromFile(const char *path);
+
+// Full writable flash image. The core's sys.flash is 0x200000 bytes; it only
+// exposes the first 0x14000 as RETRO_MEMORY_SAVE_RAM, but in-game saves live
+// higher up (sys.flash+0xf000..0x17000), so snapshot the whole image. A
+// complete machine snapshot is the state file PLUS a flash sidecar.
+static const size_t FLASH_SIZE = 0x200000;
+
+// Save/load the entire flash image to/from a sidecar file. Save is atomic
+// (temp file + rename); load rejects files whose size != FLASH_SIZE. Both
+// address the flash through retro_get_memory_data(RETRO_MEMORY_SAVE_RAM).
+bool SaveFlashToFile(const char *path);
+bool LoadFlashFromFile(const char *path);
+
+// Save a complete snapshot as a PAIR: state file + flash sidecar. Both are
+// staged to temp files first; only when both succeed are they committed (by
+// rename). If either write fails, neither destination is touched and both
+// temps are removed — so a failed save can never leave a new state paired
+// with an old flash. This mirrors NC1020's SaveNC1020Atomic().
+bool SaveSnapshotAtomic(const char *statePath, const char *flashPath);
 
 // The core has no audio output callback wired up (confirmed by source
 // inspection). Kept for API parity with nc1020.h; always returns 0 / false.

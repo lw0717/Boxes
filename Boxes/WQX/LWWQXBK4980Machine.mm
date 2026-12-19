@@ -80,6 +80,28 @@ static NSError *LWBK4980SaveError(NSString *what) {
             NSLog(@"lw0717: BK4980 game %@ %@", gam.lastPathComponent, loaded ? @"loaded" : @"FAILED");
         }
     }
+
+    // Auto-resume on launch, same policy as NC1020/NC3000: prefer the AUTO
+    // snapshot, fall back to the manual one for archives that only have that.
+    // Must run AFTER LoadGameFromFile: the full flash sidecar (game + in-game
+    // progress) overwrites the freshly loaded image.
+    if (_initialized) {
+        NSString *resumeName = [self.archive hasAutoState]
+            ? self.archive.autoStatesPath : self.archive.statesPath;
+        NSString *stateAbs = resumeName.length
+            ? [base stringByAppendingPathComponent:resumeName] : nil;
+        if (stateAbs.length &&
+            [[NSFileManager defaultManager] fileExistsAtPath:stateAbs]) {
+            BOOL stateOK = wqx::bk4980::LoadStateFromFile(stateAbs.UTF8String);
+            std::string flashPath = LWAbsolutePath4980(
+                base, [self.archive flashOverlayPathForStatePath:resumeName]);
+            // Old archives created before flash sidecars existed have no
+            // sidecar; loading is best-effort so RAM/CPU still resume.
+            BOOL flashOK = wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
+            NSLog(@"lw0717: BK4980 resume state=%d flash=%d (%@)",
+                  (int)stateOK, (int)flashOK, resumeName);
+        }
+    }
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
@@ -104,16 +126,29 @@ static NSError *LWBK4980SaveError(NSString *what) {
     return [LWFileTools documentDirectoryPath];
 }
 
+// A 4980 snapshot is two files: the CPU/RAM state plus a full flash sidecar
+// (statePath + ".flash", per LWWQXArchive). Restore state FIRST so the core
+// rebuilds its bank pointers, then layer the flash contents back on top.
 - (void)loadStateImpl {
     if (!_initialized) return;
-    std::string path = LWAbsolutePath4980([self documentsBase], self.archive.statesPath);
+    NSString *base = [self documentsBase];
+    NSString *rel = self.archive.statesPath;
+    std::string path = LWAbsolutePath4980(base, rel);
+    std::string flashPath = LWAbsolutePath4980(
+        base, [self.archive flashOverlayPathForStatePath:rel]);
     wqx::bk4980::LoadStateFromFile(path.c_str());
+    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());  // best-effort for old saves
 }
 
 - (void)loadAutoStateImpl {
     if (!_initialized) return;
-    std::string path = LWAbsolutePath4980([self documentsBase], self.archive.autoStatesPath);
+    NSString *base = [self documentsBase];
+    NSString *rel = self.archive.autoStatesPath;
+    std::string path = LWAbsolutePath4980(base, rel);
+    std::string flashPath = LWAbsolutePath4980(
+        base, [self.archive flashOverlayPathForStatePath:rel]);
     wqx::bk4980::LoadStateFromFile(path.c_str());
+    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());  // best-effort for old saves
 }
 
 - (BOOL)saveStateImplWithError:(NSError **)error {
@@ -121,10 +156,18 @@ static NSError *LWBK4980SaveError(NSString *what) {
         if (error) *error = LWBK4980SaveError(@"4980 核心未初始化");
         return NO;
     }
-    std::string path = LWAbsolutePath4980([self documentsBase], self.archive.statesPath);
-    if (wqx::bk4980::SaveStateToFile(path.c_str())) return YES;
-    if (error) *error = LWBK4980SaveError(@"4980 手动存档写入失败");
-    return NO;
+    NSString *base = [self documentsBase];
+    NSString *rel = self.archive.statesPath;
+    std::string path = LWAbsolutePath4980(base, rel);
+    std::string flashPath = LWAbsolutePath4980(
+        base, [self.archive flashOverlayPathForStatePath:rel]);
+    // Stage-then-commit both files: a failure leaves the old state/flash pair
+    // intact instead of a new CPU/RAM snapshot paired with stale flash.
+    if (!wqx::bk4980::SaveSnapshotAtomic(path.c_str(), flashPath.c_str())) {
+        if (error) *error = LWBK4980SaveError(@"4980 手动存档写入失败");
+        return NO;
+    }
+    return YES;
 }
 
 - (BOOL)saveStateAutoImplWithError:(NSError **)error {
@@ -132,10 +175,28 @@ static NSError *LWBK4980SaveError(NSString *what) {
         if (error) *error = LWBK4980SaveError(@"4980 核心未初始化");
         return NO;
     }
-    std::string path = LWAbsolutePath4980([self documentsBase], self.archive.autoStatesPath);
-    if (wqx::bk4980::SaveStateToFile(path.c_str())) return YES;
-    if (error) *error = LWBK4980SaveError(@"4980 自动存档写入失败");
-    return NO;
+    NSString *base = [self documentsBase];
+    NSString *rel = self.archive.autoStatesPath;
+    std::string path = LWAbsolutePath4980(base, rel);
+    std::string flashPath = LWAbsolutePath4980(
+        base, [self.archive flashOverlayPathForStatePath:rel]);
+    if (!wqx::bk4980::SaveSnapshotAtomic(path.c_str(), flashPath.c_str())) {
+        if (error) *error = LWBK4980SaveError(@"4980 自动存档写入失败");
+        return NO;
+    }
+    return YES;
+}
+
+- (BOOL)persistFlashImplWithError:(NSError **)error {
+    // No-op for 4980. The flash sidecar is written together with the auto
+    // snapshot by SaveSnapshotAtomic, and initializeCoreImpl only reads a
+    // sidecar when its matching state file exists — so a flash written here
+    // alone would never be loaded. On suspend/quit saveStateAuto runs right
+    // after persistFlash (identical 2 MB rewrite); on power-off saveStateAuto
+    // already ran on the power key-down, and writing again here would pair a
+    // fresh flash with the earlier CPU/RAM state. NC1020/NC3000 keep their
+    // real persistFlash (separate NOR/overlay). Return YES like the base no-op.
+    return YES;
 }
 
 - (BOOL)hasSavedStateImpl {

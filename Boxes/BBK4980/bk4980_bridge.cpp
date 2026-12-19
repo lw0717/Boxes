@@ -353,6 +353,105 @@ bool LoadStateFromFile(const char *path) {
     return retro_unserialize(&buf[0], n);
 }
 
+// The state snapshot (sys_state) holds RAM/CPU/bank registers but not the
+// flash contents. In-game progress (e.g. 伏魔记 saves) is written into
+// sys.flash, which the core exposes at RETRO_MEMORY_SAVE_RAM. Persist that
+// whole image as a sidecar so save/load truly round-trips machine progress.
+// Always load the state first (retro_unserialize rebuilds bank pointers via
+// mem_bs), then the flash sidecar.
+static uint8_t *FlashBase() {
+    return static_cast<uint8_t *>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+}
+
+bool SaveFlashToFile(const char *path) {
+    if (!path || !*path) return false;
+    uint8_t *flash = FlashBase();
+    if (!flash) return false;
+    std::string tmp = std::string(path) + ".tmp";
+    FILE *f = std::fopen(tmp.c_str(), "wb");
+    if (!f) return false;
+    size_t wrote = std::fwrite(flash, 1, FLASH_SIZE, f);
+    std::fclose(f);
+    if (wrote != FLASH_SIZE) { std::remove(tmp.c_str()); return false; }
+    if (std::rename(tmp.c_str(), path) != 0) {
+        std::remove(tmp.c_str());
+        return false;
+    }
+    return true;
+}
+
+bool LoadFlashFromFile(const char *path) {
+    if (!path || !*path) return false;
+    uint8_t *flash = FlashBase();
+    if (!flash) return false;
+    FILE *f = std::fopen(path, "rb");
+    if (!f) return false;
+    std::fseek(f, 0, SEEK_END);
+    long len = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (len < 0 || (size_t)len != FLASH_SIZE) { std::fclose(f); return false; }
+    // Read into a staging buffer first: a short read must not leave the live
+    // flash half-overwritten (callers treat a false return as "skip restore",
+    // which would then run on a corrupted image). Only commit on a full read.
+    std::vector<uint8_t> buf(FLASH_SIZE);
+    size_t got = std::fread(&buf[0], 1, FLASH_SIZE, f);
+    std::fclose(f);
+    if (got != FLASH_SIZE) return false;
+    std::memcpy(flash, &buf[0], FLASH_SIZE);
+    return true;
+}
+
+// Stage a file to <path>.tmp without committing it. On success the temp path
+// is returned in outTmp so the caller can commit a whole pair together.
+static bool StageFile(const char *path, const void *data, size_t length,
+                      std::string &outTmp) {
+    outTmp.clear();
+    if (!path || !*path || !data || length == 0) return false;
+    std::string tmp = std::string(path) + ".tmp";
+    FILE *f = std::fopen(tmp.c_str(), "wb");
+    if (!f) return false;
+    bool ok = std::fwrite(data, 1, length, f) == length;
+    if (ok) ok = std::fflush(f) == 0;
+    if (std::fclose(f) != 0) ok = false;
+    if (!ok) { std::remove(tmp.c_str()); return false; }
+    outTmp = tmp;
+    return true;
+}
+
+static bool CommitStagedFile(const std::string &tmp, const char *path) {
+    if (tmp.empty() || !path || !*path) return false;
+    if (std::rename(tmp.c_str(), path) != 0) {
+        std::remove(tmp.c_str());
+        return false;
+    }
+    return true;
+}
+
+// See bk4980_bridge.h: stage both files, then commit both. The state and flash
+// are captured under the caller's core lock with no slice in between, so the
+// pair is a consistent point-in-time snapshot.
+bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
+    if (!statePath || !*statePath || !flashPath || !*flashPath) return false;
+    uint8_t *flash = FlashBase();
+    if (!flash) return false;
+
+    size_t n = StateSize();
+    std::vector<uint8_t> state(n);
+    if (!retro_serialize(&state[0], n)) return false;
+
+    std::string stateTmp, flashTmp;
+    bool stagedState = StageFile(statePath, &state[0], n, stateTmp);
+    bool stagedFlash = StageFile(flashPath, flash, FLASH_SIZE, flashTmp);
+    if (!stagedState || !stagedFlash) {
+        if (!stateTmp.empty()) std::remove(stateTmp.c_str());
+        if (!flashTmp.empty()) std::remove(flashTmp.c_str());
+        return false;
+    }
+    bool stateOK = CommitStagedFile(stateTmp, statePath);
+    bool flashOK = CommitStagedFile(flashTmp, flashPath);
+    return stateOK && flashOK;
+}
+
 size_t ReadAudio(int16_t *, size_t) { return 0; }
 
 bool HasAudio() { return false; }

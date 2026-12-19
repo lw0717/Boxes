@@ -14,6 +14,162 @@
 #include <cstring>
 #include <vector>
 
+static bool ReadFileBytes(const char *path, std::vector<uint8_t> &out) {
+    FILE *f = std::fopen(path, "rb");
+    if (!f) return false;
+    std::fseek(f, 0, SEEK_END);
+    long len = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (len <= 0) { std::fclose(f); return false; }
+    out.resize((size_t)len);
+    size_t got = std::fread(&out[0], 1, out.size(), f);
+    std::fclose(f);
+    return got == out.size();
+}
+
+static bool WriteFileBytes(const char *path, const std::vector<uint8_t> &data) {
+    FILE *f = std::fopen(path, "wb");
+    if (!f) return false;
+    size_t wrote = std::fwrite(&data[0], 1, data.size(), f);
+    std::fclose(f);
+    return wrote == data.size();
+}
+
+// Verify that a snapshot (state + flash sidecar) really round-trips in-game
+// progress. The core's state excludes flash, so a game progress byte written
+// into flash must come back via LoadFlashFromFile. We inject a marker into a
+// game-data flash page, save, wipe the live flash, reload state+flash in the
+// same order the App backend uses, then confirm the marker is restored.
+static int RunSaveTest(const char *systemDir, const char *gamPath, const char *workDir) {
+    wqx::bk4980::BK4980Config cfg;
+    cfg.system_dir = systemDir;
+    if (!wqx::bk4980::Initialize(cfg)) {
+        std::fprintf(stderr, "savetest: init failed (missing ROM?)\n");
+        return 1;
+    }
+    if (!wqx::bk4980::LoadGameFromFile(gamPath)) {
+        std::fprintf(stderr, "savetest: load game failed: %s\n", gamPath);
+        return 1;
+    }
+    wqx::bk4980::RunFrames(300);
+
+    const std::string base(workDir);
+    const std::string state = base + "/s.state";
+    const std::string flash = base + "/s.flash";
+    if (!wqx::bk4980::SaveSnapshotAtomic(state.c_str(), flash.c_str())) {
+        std::fprintf(stderr, "savetest: initial save failed\n");
+        return 1;
+    }
+    std::vector<uint8_t> bytes;
+    if (!ReadFileBytes(flash.c_str(), bytes) ||
+        bytes.size() != wqx::bk4980::FLASH_SIZE) {
+        std::fprintf(stderr, "savetest: bad flash size %zu (want %zu)\n",
+                     bytes.size(), wqx::bk4980::FLASH_SIZE);
+        return 1;
+    }
+
+    // Simulate the firmware writing progress into flash (a game-data page).
+    const char *marker = "PROGRESS-SAVE-42";
+    const size_t kOffset = 0x20000;  // inside the loaded game area
+    std::memset(&bytes[kOffset], 0, 64);
+    std::memcpy(&bytes[kOffset], marker, std::strlen(marker));
+    const std::string marked = base + "/marked.flash";
+    if (!WriteFileBytes(marked.c_str(), bytes) ||
+        !wqx::bk4980::LoadFlashFromFile(marked.c_str())) {
+        std::fprintf(stderr, "savetest: inject marker failed\n");
+        return 1;
+    }
+
+    // Save again with progress present, then wipe the live flash.
+    const std::string state2 = base + "/s2.state";
+    const std::string flash2 = base + "/s2.flash";
+    if (!wqx::bk4980::SaveSnapshotAtomic(state2.c_str(), flash2.c_str())) {
+        std::fprintf(stderr, "savetest: second save failed\n");
+        return 1;
+    }
+    if (!wqx::bk4980::LoadFlashFromFile(flash.c_str())) {
+        std::fprintf(stderr, "savetest: wipe flash failed\n");
+        return 1;
+    }
+
+    // Atomicity: a failed second write (unwritable flash path) must NOT leave
+    // a new state file paired with the old flash. Give the flash path a
+    // directory that doesn't exist so staging fails, then check the existing
+    // good pair (state/flash) is untouched.
+    std::vector<uint8_t> beforeState, beforeFlash;
+    if (!ReadFileBytes(state.c_str(), beforeState) ||
+        !ReadFileBytes(flash.c_str(), beforeFlash)) {
+        std::fprintf(stderr, "savetest: read baseline failed\n");
+        return 1;
+    }
+    const std::string badDirFlash = base + "/no_such_dir/s.flash";
+    if (wqx::bk4980::SaveSnapshotAtomic(state.c_str(), badDirFlash.c_str())) {
+        std::fprintf(stderr, "savetest: atomic save with bad flash path succeeded\n");
+        return 1;
+    }
+    std::vector<uint8_t> afterState, afterFlash;
+    if (!ReadFileBytes(state.c_str(), afterState) ||
+        !ReadFileBytes(flash.c_str(), afterFlash) ||
+        afterState != beforeState || afterFlash != beforeFlash) {
+        std::fprintf(stderr, "savetest: failed save corrupted the old pair\n");
+        return 1;
+    }
+
+    // Reload exactly like the App: state first (rebuilds bank pointers), then
+    // flash. Confirm both the marker and the whole image come back.
+    if (!wqx::bk4980::LoadStateFromFile(state2.c_str()) ||
+        !wqx::bk4980::LoadFlashFromFile(flash2.c_str())) {
+        std::fprintf(stderr, "savetest: reload failed\n");
+        return 1;
+    }
+    const std::string verify = base + "/verify.flash";
+    if (!wqx::bk4980::SaveFlashToFile(verify.c_str())) {
+        std::fprintf(stderr, "savetest: verify dump failed\n");
+        return 1;
+    }
+    std::vector<uint8_t> restored, saved;
+    if (!ReadFileBytes(verify.c_str(), restored) ||
+        !ReadFileBytes(flash2.c_str(), saved) || restored != saved) {
+        std::fprintf(stderr, "savetest: flash image mismatch after reload\n");
+        return 1;
+    }
+    if (std::memcmp(&restored[kOffset], marker, std::strlen(marker)) != 0) {
+        std::fprintf(stderr, "savetest: progress marker LOST after reload\n");
+        return 1;
+    }
+
+    // Negative check: a rejected flash load must leave the live flash intact.
+    // Dump the current live image, try a truncated file, then confirm nothing
+    // changed — the core keeps running on the last good flash on failure.
+    const std::string beforeBad = base + "/before_bad.flash";
+    const std::string afterBad = base + "/after_bad.flash";
+    if (!wqx::bk4980::SaveFlashToFile(beforeBad.c_str())) {
+        std::fprintf(stderr, "savetest: dump before bad load failed\n");
+        return 1;
+    }
+    const std::string bad = base + "/bad.flash";
+    WriteFileBytes(bad.c_str(), std::vector<uint8_t>(16, 0xff));
+    if (wqx::bk4980::LoadFlashFromFile(bad.c_str())) {
+        std::fprintf(stderr, "savetest: truncated flash was accepted\n");
+        return 1;
+    }
+    if (!wqx::bk4980::SaveFlashToFile(afterBad.c_str())) {
+        std::fprintf(stderr, "savetest: dump after bad load failed\n");
+        return 1;
+    }
+    std::vector<uint8_t> beforeBytes, afterBytes;
+    if (!ReadFileBytes(beforeBad.c_str(), beforeBytes) ||
+        !ReadFileBytes(afterBad.c_str(), afterBytes) ||
+        beforeBytes != afterBytes) {
+        std::fprintf(stderr, "savetest: rejected load corrupted live flash\n");
+        return 1;
+    }
+
+    std::printf("savetest PASS: state=%zu flash=%zu bytes, progress round-tripped\n",
+                wqx::bk4980::StateSize(), wqx::bk4980::FLASH_SIZE);
+    return 0;
+}
+
 // Verify every 4980 keycode injected through the bridge reaches the core.
 // sys_keydown writes either _KEYCODE (0x24e, key-IRQ off) or the key buffer
 // tail (0x2017, key-IRQ on). Check both; 0x00 (power) is excluded as it shuts
@@ -46,6 +202,14 @@ static int RunKeymapTest(const char *systemDir) {
 }
 
 int main(int argc, char **argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "--savetest") == 0) {
+        if (argc < 5) {
+            std::fprintf(stderr,
+                "usage: %s --savetest <systemdir> <gam-path> <workdir>\n", argv[0]);
+            return 2;
+        }
+        return RunSaveTest(argv[2], argv[3], argv[4]);
+    }
     if (argc >= 2 && std::strcmp(argv[1], "--keymap") == 0) {
         if (argc < 3) {
             std::fprintf(stderr, "usage: %s --keymap <systemdir>\n", argv[0]);
