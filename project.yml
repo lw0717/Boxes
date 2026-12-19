@@ -141,6 +141,8 @@ targets:
         buildPhase: resources
       - path: pics/NC3000.png
         buildPhase: resources
+      - path: pics/BBK4980.png
+        buildPhase: resources
     settings:
       groups: [common]
     dependencies:

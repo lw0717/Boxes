@@ -31,6 +31,7 @@
 		3478C8CB6CD38DDA879E3BB2 /* LWKeyItem.m in Sources */ = {isa = PBXBuildFile; fileRef = 45D00EEA986AF973B7B2F889 /* LWKeyItem.m */; };
 		36407908D9CAD06C197CBCFD /* LWWQXArchiveManagerViewController.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8A1C9B012A162F8A1354634E /* LWWQXArchiveManagerViewController.mm */; };
 		3984F89D0875A8E6573DA7B8 /* UIColor+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 9945A6EDC6805FB418311882 /* UIColor+LW.m */; };
+		39A35BB7D5CFF774C570C3DB /* BBK4980.png in Resources */ = {isa = PBXBuildFile; fileRef = EA6899743DE8D76AFB4DACBA /* BBK4980.png */; };
 		3E1AA112639C079DB3C55AE6 /* LWWQXSaveStateTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 4DDA21DA7931B6202728C75C /* LWWQXSaveStateTests.m */; };
 		3E7B2225AB9069AF07A3A100 /* LWWQXRomPoolViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 6DC91AED2BCC22E7F6DB54C8 /* LWWQXRomPoolViewController.m */; };
 		3EA10170C7D6E9C9468E1542 /* NC3000.png in Resources */ = {isa = PBXBuildFile; fileRef = 9070DDF0339FC99AF3D017C9 /* NC3000.png */; };
@@ -354,6 +355,7 @@
 		E7FC711042159DDC1FE38731 /* io_new.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = io_new.h; sourceTree = "<group>"; };
 		E814F425BC61D769E238A818 /* ibus6502.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ibus6502.h; sourceTree = "<group>"; };
 		E9ADD99D147166DE97C1393B /* LWWQXRomPoolViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXRomPoolViewController.h; sourceTree = "<group>"; };
+		EA6899743DE8D76AFB4DACBA /* BBK4980.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = BBK4980.png; sourceTree = "<group>"; };
 		EBB735DB865BA885AFBD1E8F /* LWWQXArchiveTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXArchiveTests.m; sourceTree = "<group>"; };
 		EC7135C280F3B133CE2E5109 /* key_new.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = key_new.cpp; sourceTree = "<group>"; };
 		EF34017C7D12099DA48E5D1C /* settings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = settings.h; sourceTree = "<group>"; };
@@ -472,6 +474,7 @@
 		656D9E53DDC6ABFE7238C202 /* pics */ = {
 			isa = PBXGroup;
 			children = (
+				EA6899743DE8D76AFB4DACBA /* BBK4980.png */,
 				96FDFDD3E7B63EA39A00DFF4 /* NC1020.png */,
 				9070DDF0339FC99AF3D017C9 /* NC3000.png */,
 			);
@@ -1021,6 +1024,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2D5E9788990E6226680335B6 /* AppIcon.icon in Resources */,
+				39A35BB7D5CFF774C570C3DB /* BBK4980.png in Resources */,
 				58F263E95F0CFDBD11F9F57B /* Images.xcassets in Resources */,
 				A5269CD25D89F52C4646ACA2 /* NC1020.png in Resources */,
 				3EA10170C7D6E9C9468E1542 /* NC3000.png in Resources */,

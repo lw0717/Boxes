@@ -129,8 +129,6 @@
         return;
     }
     self.archive.name = name;
-    // No 4980 real-machine photo exists — always use the virtual keyboard.
-    if (self.archive.machine == 2) self.archive.realMachineDisplay = NO;
     BOOL isDirectory = NO;
     NSString *documentPath = [LWFileTools documentDirectoryPath];
     NSInteger m = self.archive.machine;
@@ -239,9 +237,7 @@
                 self.realMachineSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
                 [self.realMachineSwitch addTarget:self action:@selector(realMachineDisplayChanged:) forControlEvents:UIControlEventValueChanged];
             }
-            // 4980 has no real-machine photo; force the virtual keyboard path.
-            self.realMachineSwitch.on = (self.archive.machine == 2) ? NO : self.archive.realMachineDisplay;
-            self.realMachineSwitch.enabled = (self.archive.machine != 2);
+            self.realMachineSwitch.on = self.archive.realMachineDisplay;
             cell.accessoryView = self.realMachineSwitch;
         } else if (indexPath.row == 3) {
             cell.textLabel.text = @"默认加速";

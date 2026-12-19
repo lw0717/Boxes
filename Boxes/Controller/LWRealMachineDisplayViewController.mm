@@ -18,9 +18,10 @@
 #import "LWEmulationRunner.h"
 #import "LWHardwareInputController.h"
 
-// Pixel coordinates below refer to pics/NC1020.png and pics/NC3000.png
-// (both 1086 x 1448).  The whole photo is scaled to fit the screen and every
-// overlay is placed by the same scale, so the layout works on any device.
+// Pixel coordinates below refer to pics/NC1020.png, pics/NC3000.png and
+// pics/BBK4980.png (all 1086 x 1448).  The whole photo is scaled to fit the
+// screen and every overlay is placed by the same scale, so the layout works
+// on any device.
 static const CGFloat kRealMachineImageWidth = 1086.0;
 static const CGFloat kRealMachineImageHeight = 1448.0;
 
@@ -175,8 +176,27 @@ static UIColor *LWRealKeyHighlightColor(void) {
 #pragma mark - Photo + touch overlay
 
 - (void)setupMachineUI {
-    BOOL nc3000 = (self.archive.machine == 1);
-    NSString *imageName = nc3000 ? @"NC3000" : @"NC1020";
+    NSInteger machine = self.archive.machine;
+    NSString *imageName;
+    CGRect lcdRect;
+    const LWRealKeySpec *specs;
+    NSInteger count;
+    if (machine == 2) {
+        imageName = @"BBK4980";
+        lcdRect = kLWRealLCDRectBBK4980;
+        specs = kLWRealKeysBBK4980;
+        count = kLWRealKeyCountBBK4980;
+    } else if (machine == 1) {
+        imageName = @"NC3000";
+        lcdRect = kLWRealLCDRectNC3000;
+        specs = kLWRealKeysNC3000;
+        count = kLWRealKeyCountNC3000;
+    } else {
+        imageName = @"NC1020";
+        lcdRect = kLWRealLCDRectNC1020;
+        specs = kLWRealKeysNC1020;
+        count = kLWRealKeyCountNC1020;
+    }
     UIImage *image = [UIImage imageNamed:imageName];
 
     self.machineView = [[UIView alloc] initWithFrame:CGRectZero];
@@ -188,14 +208,12 @@ static UIColor *LWRealKeyHighlightColor(void) {
     self.imageView.userInteractionEnabled = NO;
     [self.machineView addSubview:self.imageView];
 
-    // LCD and every touch target come from contour detection on the photo.
-    _lcdPixelRect = nc3000 ? kLWRealLCDRectNC3000 : kLWRealLCDRectNC1020;
+    // LCD and every touch target come from the per-machine coordinate table.
+    _lcdPixelRect = lcdRect;
     self.lcdView = [[LWWQXLCDView alloc] initWithFrame:CGRectZero];
     self.lcdView.userInteractionEnabled = NO;
     [self.machineView addSubview:self.lcdView];
 
-    const LWRealKeySpec *specs = nc3000 ? kLWRealKeysNC3000 : kLWRealKeysNC1020;
-    NSInteger count = nc3000 ? kLWRealKeyCountNC3000 : kLWRealKeyCountNC1020;
     for (NSInteger i = 0; i < count; ++i) {
         [self addKey:specs[i].x y:specs[i].y w:specs[i].w h:specs[i].h code:specs[i].keyCode];
     }
