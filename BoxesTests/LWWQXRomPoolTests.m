@@ -426,9 +426,15 @@
                                       originalName:@"061.dat" outCopied:NULL error:&error];
     [self.poolFilesToClean addObjectsFromArray:@[bin, nor, nand, nand0, dat]];
 
+    // The pool is shared with real archived ROMs (e.g. a user's 4980 dumps
+    // named *.bin). Scope the assertions to just the files registered above
+    // so unrelated on-disk entries cannot make this filtering test flaky.
     NSArray *(^namesOf)(NSArray *) = ^NSArray *(NSArray *entries) {
         NSMutableArray *names = [NSMutableArray array];
-        for (NSDictionary *e in entries) [names addObject:e[@"name"]];
+        for (NSDictionary *e in entries) {
+            NSString *name = e[@"name"];
+            if ([self.poolFilesToClean containsObject:name]) [names addObject:name];
+        }
         return names;
     };
     // NC1020 ROM only offers .bin; NC3000 ROM only .nor.
