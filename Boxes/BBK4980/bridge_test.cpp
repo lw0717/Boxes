@@ -4,6 +4,8 @@
 //   bridge_test <systemdir> <frames> <out.pbm> [keycode]
 //   bridge_test --keymap <systemdir>
 //   bridge_test --game <systemdir> <gam-path> <frames> <out.pbm>
+//   bridge_test --savetest <systemdir> <gam-path> <workdir>
+//   bridge_test --verify <systemdir> <workdir>
 //
 // <systemdir> is the directory that CONTAINS gam4980/8.BIN and gam4980/E.BIN.
 // ROMs are never read from anywhere under the repository.
@@ -12,7 +14,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
+#include <sys/stat.h>
+#include <unistd.h>
 
 static bool ReadFileBytes(const char *path, std::vector<uint8_t> &out) {
     FILE *f = std::fopen(path, "rb");
@@ -201,7 +206,153 @@ static int RunKeymapTest(const char *systemDir) {
     return bad ? 1 : 0;
 }
 
+// Regression test for timing, RTC, snapshot rollback and staged ROM cleanup.
+// Uses only the public bridge API; sys_state offsets match src/libretro.c:
+// _STCTCON=0x22e, _RTCSEC=0x234, _RTCMIN=0x235, _RTCHR=0x236.
+static int RunVerifyTest(const char *systemDir, const char *workDir) {
+    wqx::bk4980::BK4980Config cfg;
+    cfg.system_dir = systemDir;
+    if (!wqx::bk4980::Initialize(cfg)) {
+        std::fprintf(stderr, "verify: init failed (missing ROM?)\n");
+        return 1;
+    }
+    size_t n = wqx::bk4980::StateSize();
+    std::vector<uint8_t> state(n);
+    if (!wqx::bk4980::SaveState(&state[0], n)) return 1;
+    state[0x22e] |= 0x40;  // enable RTC in _STCTCON
+    state[0x234] = 10;     // _RTCSEC
+    state[0x235] = 20;     // _RTCMIN
+    state[0x236] = 12;     // _RTCHR
+    if (!wqx::bk4980::LoadState(&state[0], n)) return 1;
+
+    // 50 x 20ms = 1000ms -> 60 frames at 60fps (the old quantizer gave 50).
+    for (int i = 0; i < 50; ++i) wqx::bk4980::RunTimeSliceMs(20);
+    if (wqx::bk4980::FrameCount() != 60) {
+        std::fprintf(stderr, "verify: 50x20ms gave %llu frames (want 60)\n",
+                     (unsigned long long)wqx::bk4980::FrameCount());
+        return 1;
+    }
+    if (!wqx::bk4980::SaveState(&state[0], n)) return 1;
+    uint8_t sec60 = state[0x234];
+
+    // Another 50 x 20ms -> 120 frames; frame_time callback -> sys_rtc() +1s.
+    for (int i = 0; i < 50; ++i) wqx::bk4980::RunTimeSliceMs(20);
+    if (wqx::bk4980::FrameCount() != 120) {
+        std::fprintf(stderr, "verify: 100x20ms gave %llu frames (want 120)\n",
+                     (unsigned long long)wqx::bk4980::FrameCount());
+        return 1;
+    }
+    if (!wqx::bk4980::SaveState(&state[0], n)) return 1;
+    if (state[0x234] != (uint8_t)(sec60 + 1)) {
+        std::fprintf(stderr, "verify: RTC did not advance 1s (sec %u -> %u)\n",
+                     sec60, state[0x234]);
+        return 1;
+    }
+    // 5 more 20ms slices -> 6 frames (sub-frame time carried across slices).
+    for (int i = 0; i < 5; ++i) wqx::bk4980::RunTimeSliceMs(20);
+    if (wqx::bk4980::FrameCount() != 126) {
+        std::fprintf(stderr, "verify: 5x20ms gave %llu frames (want 6)\n",
+                     (unsigned long long)(wqx::bk4980::FrameCount() - 120));
+        return 1;
+    }
+
+    // Bare state API must reject a mismatched size (upstream memcpy's size).
+    std::vector<uint8_t> wrong(n + 1, 0);
+    if (wqx::bk4980::SaveState(&wrong[0], n + 1) ||
+        wqx::bk4980::LoadState(&wrong[0], n + 1) ||
+        wqx::bk4980::SaveState(nullptr, 0) ||
+        wqx::bk4980::LoadState(nullptr, 0) ||
+        wqx::bk4980::SaveState(nullptr, n) ||
+        wqx::bk4980::LoadState(nullptr, n)) {
+        std::fprintf(stderr, "verify: bare state API accepted bad size/null\n");
+        return 1;
+    }
+    if (n > 1) {
+        std::vector<uint8_t> shortBuf(n - 1, 0);
+        if (wqx::bk4980::SaveState(&shortBuf[0], n - 1) ||
+            wqx::bk4980::LoadState(&shortBuf[0], n - 1)) {
+            std::fprintf(stderr, "verify: bare state API accepted short size\n");
+            return 1;
+        }
+    }
+
+    // Loading a state must redraw the LCD immediately without advancing
+    // FrameCount: blank the display RAM in a snapshot and compare the LCD.
+    uint8_t lcdBefore[wqx::bk4980::LCD_BUFFER_SIZE];
+    uint8_t lcdAfter[wqx::bk4980::LCD_BUFFER_SIZE];
+    if (!wqx::bk4980::CopyLcdBuffer(lcdBefore)) return 1;
+    std::vector<uint8_t> blanked(n);
+    if (!wqx::bk4980::SaveState(&blanked[0], n)) return 1;
+    std::memset(&blanked[0x400], 0, 0x1000);
+    uint64_t framesBefore = wqx::bk4980::FrameCount();
+    if (!wqx::bk4980::LoadState(&blanked[0], n) ||
+        !wqx::bk4980::CopyLcdBuffer(lcdAfter)) return 1;
+    if (wqx::bk4980::FrameCount() != framesBefore ||
+        std::memcmp(lcdBefore, lcdAfter, sizeof(lcdBefore)) == 0) {
+        std::fprintf(stderr, "verify: LCD not refreshed on state load\n");
+        return 1;
+    }
+
+    // Snapshot rollback: make the flash path a directory so staging succeeds
+    // but the commit rename fails after the state commit. The prior state must
+    // be restored byte-for-byte.
+    const std::string base(workDir);
+    const std::string statePath = base + "/verify.state";
+    const std::string flashPath = base + "/verify.flash";
+    wqx::bk4980::SetKey(0x01);
+    if (!wqx::bk4980::SaveSnapshotAtomic(statePath.c_str(), flashPath.c_str())) {
+        std::fprintf(stderr, "verify: baseline snapshot failed\n");
+        return 1;
+    }
+    std::vector<uint8_t> oldState;
+    if (!ReadFileBytes(statePath.c_str(), oldState)) return 1;
+    std::remove(flashPath.c_str());
+    if (::mkdir(flashPath.c_str(), 0700) != 0) {
+        std::fprintf(stderr, "verify: could not create flash dir\n");
+        return 1;
+    }
+    wqx::bk4980::SetKey(0x02);
+    if (wqx::bk4980::SaveSnapshotAtomic(statePath.c_str(), flashPath.c_str())) {
+        std::fprintf(stderr, "verify: save with unwritable flash path succeeded\n");
+        return 1;
+    }
+    std::vector<uint8_t> afterState;
+    if (!ReadFileBytes(statePath.c_str(), afterState) || afterState != oldState) {
+        std::fprintf(stderr, "verify: state not rolled back after flash commit failure\n");
+        return 1;
+    }
+    ::rmdir(flashPath.c_str());
+
+    // Staged ROM cleanup must not leave a dangling g_system_dir for retro_init.
+    const std::string font = std::string(systemDir) + "/gam4980/8.BIN";
+    const std::string sysrom = std::string(systemDir) + "/gam4980/E.BIN";
+    wqx::bk4980::BK4980Config stagedCfg;
+    stagedCfg.font_rom_path = font.c_str();
+    stagedCfg.system_rom_path = sysrom.c_str();
+    if (!wqx::bk4980::Initialize(stagedCfg)) {
+        std::fprintf(stderr, "verify: staged ROM init failed\n");
+        return 1;
+    }
+    wqx::bk4980::CleanupStagedRomFiles();
+    if (!wqx::bk4980::Initialize(cfg)) {
+        std::fprintf(stderr, "verify: re-init after staged ROM cleanup failed\n");
+        return 1;
+    }
+
+    std::printf("verify PASS: 60fps accumulator, RTC tick, state API guards, "
+                "immediate LCD refresh, snapshot rollback, staged ROM cleanup\n");
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "--verify") == 0) {
+        if (argc < 4) {
+            std::fprintf(stderr,
+                "usage: %s --verify <systemdir> <workdir>\n", argv[0]);
+            return 2;
+        }
+        return RunVerifyTest(argv[2], argv[3]);
+    }
     if (argc >= 2 && std::strcmp(argv[1], "--savetest") == 0) {
         if (argc < 5) {
             std::fprintf(stderr,

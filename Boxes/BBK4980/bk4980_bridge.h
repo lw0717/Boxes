@@ -38,9 +38,10 @@ struct BK4980Config {
 };
 
 // Install libretro callback stubs, then call retro_init(). Loads 8.BIN/E.BIN
-// from <system_dir>/gam4980/ and runs the core's initialization loop.
-// Returns false if system_dir is null (the core calls SHUTDOWN on missing ROM;
-// the bridge reports that through ShutdownRequested()).
+// from <system_dir>/gam4980/ (or the staged explicit paths) and runs the core's
+// initialization loop. Returns false on staging failure or if the core calls
+// SHUTDOWN (e.g. missing ROM); that condition is also exposed via
+// ShutdownRequested().
 bool Initialize(const BK4980Config &cfg);
 
 // Advance one 1/60s video frame (core runs at fixed 60fps timing).
@@ -49,11 +50,14 @@ void RunTimeSlice();
 // Advance n frames.
 void RunFrames(int frames);
 
-// Advance approximately ms milliseconds (rounds to whole frames).
+// Advance approximately ms milliseconds, carrying fractional frames across
+// calls to match the core's fixed 60fps timing.
 void RunTimeSliceMs(int ms);
 
-// Inject a 4980 keycode (0x01..0x3f, see the enum in libretro.c) as a key
-// press. The core maps keycode -> keycode-in-RAM and raises the key IRQ.
+// Inject a 4980 keycode (0x00..0x3f, see enum _key in libretro.c) as a key
+// press. The core maps keycode -> keycode-in-RAM and raises the key IRQ;
+// 0x00 (KEY_ON_OFF) is ignored by the core's sys_keydown() and is handled by
+// the App's power path instead.
 void SetKey(uint8_t code);
 
 // Load a .gam game/data file into the core's flash and jump to its entry.
@@ -69,8 +73,10 @@ bool LoadGameFromFile(const char *path);
 bool CopyLcdBuffer(uint8_t out[LCD_BUFFER_SIZE]);
 
 // Save/load full emulator state (RAM + CPU + bank registers + flash cmd).
-// Size is stable; query via StateSize(). NOTE: this snapshot excludes the
-// flash *contents*; use the flash helpers below to persist in-game progress.
+// Size is stable; query via StateSize(), and SaveState/LoadState reject any
+// other size. Loads also redraw the LCD immediately without advancing the
+// frame counter. NOTE: this snapshot excludes the flash *contents*; use the
+// flash helpers below to persist in-game progress.
 size_t StateSize();
 bool SaveState(void *dst, size_t size);
 bool LoadState(const void *src, size_t size);
@@ -93,10 +99,11 @@ bool SaveFlashToFile(const char *path);
 bool LoadFlashFromFile(const char *path);
 
 // Save a complete snapshot as a PAIR: state file + flash sidecar. Both are
-// staged to temp files first; only when both succeed are they committed (by
-// rename). If either write fails, neither destination is touched and both
-// temps are removed — so a failed save can never leave a new state paired
-// with an old flash. This mirrors NC1020's SaveNC1020Atomic().
+// staged to temp files first; if either stage fails, neither destination is
+// touched. On commit, if the state rename succeeds but the flash rename fails,
+// the state is rolled back to its previous bytes (or removed if none existed)
+// so a failed save does not leave a new state paired with an old flash. This
+// mirrors NC1020's SaveNC1020Atomic(), minus true cross-file transactionality.
 bool SaveSnapshotAtomic(const char *statePath, const char *flashPath);
 
 // The core has no audio output callback wired up (confirmed by source

@@ -14,6 +14,7 @@
 // --- the gam4980 C++ bridge boundary --------------------------------------
 #import "bk4980_bridge.h"
 #import <CoreGraphics/CoreGraphics.h>
+#include <atomic>
 #include <cstdio>
 #include <string>
 
@@ -26,13 +27,26 @@ static NSError *LWBK4980SaveError(NSString *what) {
                            userInfo:@{NSLocalizedDescriptionKey: what}];
 }
 
+// The bridge's staged ROM dir and core state are process-global; only clean
+// them up when the last 4980 backend goes away.
+static std::atomic<NSInteger> sBK4980LiveInstances{0};
+
 @implementation LWWQXBK4980Machine {
     BOOL _initialized;
+    BOOL _shutdownLogged;
+}
+
+- (instancetype)initWithArchive:(LWWQXArchive *)archive {
+    if (self = [super initWithArchive:archive]) {
+        ++sBK4980LiveInstances;
+    }
+    return self;
 }
 
 - (void)dealloc {
-    // Drop the temp ROM staging dir if this was the last backend using it.
-    wqx::bk4980::CleanupStagedRomFiles();
+    if (--sBK4980LiveInstances == 0) {
+        wqx::bk4980::CleanupStagedRomFiles();
+    }
 }
 
 - (BOOL)hasAudioImpl {
@@ -60,6 +74,10 @@ static NSError *LWBK4980SaveError(NSString *what) {
     if (!fontOK || !systemOK) {
         NSLog(@"lw0717: BK4980 missing ROM 8.BIN=%d E.BIN=%d", (int)fontOK, (int)systemOK);
         _initialized = NO;
+        _shutdownLogged = NO;
+        // Drop any staged ROM dir from a previous successful init so a failed
+        // re-init doesn't leave a 4 MB temp copy alive until dealloc.
+        wqx::bk4980::CleanupStagedRomFiles();
         return;
     }
 
@@ -68,6 +86,7 @@ static NSError *LWBK4980SaveError(NSString *what) {
     cfg.font_rom_path = font.UTF8String;
     cfg.system_rom_path = system.UTF8String;
     _initialized = wqx::bk4980::Initialize(cfg);
+    _shutdownLogged = NO;
     NSLog(@"lw0717: BK4980 init=%d ROM8=%@ ROM_E=%@", (int)_initialized, font, system);
 
     // Optional .gam game/data: load into flash after the core boots, so the
@@ -93,11 +112,16 @@ static NSError *LWBK4980SaveError(NSString *what) {
         if (stateAbs.length &&
             [[NSFileManager defaultManager] fileExistsAtPath:stateAbs]) {
             BOOL stateOK = wqx::bk4980::LoadStateFromFile(stateAbs.UTF8String);
-            std::string flashPath = LWAbsolutePath4980(
-                base, [self.archive flashOverlayPathForStatePath:resumeName]);
+            // Only layer the flash sidecar onto a successfully restored state;
+            // otherwise CPU/RAM and flash would come from different moments.
             // Old archives created before flash sidecars existed have no
             // sidecar; loading is best-effort so RAM/CPU still resume.
-            BOOL flashOK = wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
+            BOOL flashOK = NO;
+            if (stateOK) {
+                std::string flashPath = LWAbsolutePath4980(
+                    base, [self.archive flashOverlayPathForStatePath:resumeName]);
+                flashOK = wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
+            }
             NSLog(@"lw0717: BK4980 resume state=%d flash=%d (%@)",
                   (int)stateOK, (int)flashOK, resumeName);
         }
@@ -106,7 +130,19 @@ static NSError *LWBK4980SaveError(NSString *what) {
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
     if (!_initialized) return;
-    wqx::bk4980::RunTimeSliceMs((int)milliseconds);
+    // BRK_HOOK in the core can request libretro SHUTDOWN at runtime; stop
+    // feeding frames instead of spinning on a dead core.
+    if (wqx::bk4980::ShutdownRequested()) {
+        if (!_shutdownLogged) {
+            NSLog(@"lw0717: BK4980 core requested shutdown");
+            _shutdownLogged = YES;
+        }
+        return;
+    }
+    // The bridge accumulates sub-frame time across 20ms slices; speedUp runs
+    // 4x as many emulated milliseconds, matching NC3000's 4x setting.
+    size_t effective = self.speedUp ? milliseconds * 4 : milliseconds;
+    wqx::bk4980::RunTimeSliceMs((int)effective);
 }
 
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {
@@ -134,10 +170,12 @@ static NSError *LWBK4980SaveError(NSString *what) {
     NSString *base = [self documentsBase];
     NSString *rel = self.archive.statesPath;
     std::string path = LWAbsolutePath4980(base, rel);
+    if (!wqx::bk4980::LoadStateFromFile(path.c_str())) return;
+    // Best-effort for old saves without a sidecar, but never apply flash
+    // when the state itself failed to load.
     std::string flashPath = LWAbsolutePath4980(
         base, [self.archive flashOverlayPathForStatePath:rel]);
-    wqx::bk4980::LoadStateFromFile(path.c_str());
-    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());  // best-effort for old saves
+    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
 }
 
 - (void)loadAutoStateImpl {
@@ -145,10 +183,10 @@ static NSError *LWBK4980SaveError(NSString *what) {
     NSString *base = [self documentsBase];
     NSString *rel = self.archive.autoStatesPath;
     std::string path = LWAbsolutePath4980(base, rel);
+    if (!wqx::bk4980::LoadStateFromFile(path.c_str())) return;
     std::string flashPath = LWAbsolutePath4980(
         base, [self.archive flashOverlayPathForStatePath:rel]);
-    wqx::bk4980::LoadStateFromFile(path.c_str());
-    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());  // best-effort for old saves
+    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
 }
 
 - (BOOL)saveStateImplWithError:(NSError **)error {

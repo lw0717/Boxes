@@ -16,10 +16,10 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <sys/stat.h>  // FileExists() uses stat/_stat on all platforms
 
 #if defined(__APPLE__) || defined(__linux__)
 #include <unistd.h>
-#include <sys/stat.h>
 #endif
 #if defined(_WIN32)
 #include <direct.h>
@@ -31,28 +31,38 @@ namespace bk4980 {
 // When explicit ROM paths are given we stage them into a private temp dir;
 // its path is kept alive for the lifetime of the bridge instance.
 std::string g_staged_system_dir;
+static const char *g_system_dir = nullptr;
 
 // Remove the previous staging dir (3 files + 2 dirs). Called when a new
 // Initialize stages fresh ROMs so repeated App launches / machine resets do
 // not leak a 4 MB temp dir each time.
 void CleanupStagedRomFiles() {
-    if (g_staged_system_dir.empty()) return;
-    std::string romdir = g_staged_system_dir + "/gam4980";
-    std::remove((romdir + "/8.BIN").c_str());
-    std::remove((romdir + "/E.BIN").c_str());
-    std::remove(romdir.c_str());
-    std::remove(g_staged_system_dir.c_str());
-    g_staged_system_dir.clear();
+    if (!g_staged_system_dir.empty()) {
+        // Clear g_system_dir before freeing the string it may point into,
+        // but only when it actually points at the staged directory (in
+        // system_dir mode it may still be in use by the core).
+        if (g_system_dir == g_staged_system_dir.c_str()) g_system_dir = nullptr;
+        std::string romdir = g_staged_system_dir + "/gam4980";
+        std::remove((romdir + "/8.BIN").c_str());
+        std::remove((romdir + "/E.BIN").c_str());
+        std::remove(romdir.c_str());
+        std::remove(g_staged_system_dir.c_str());
+        g_staged_system_dir.clear();
+    }
 }
 
 namespace {
 
-const char *g_system_dir = nullptr;
 bool g_shutdown = false;
 bool g_video_seen = false;
 uint64_t g_frames = 0;
 uint8_t g_lcd[LCD_BUFFER_SIZE];
 retro_keyboard_event_t g_keyboard_cb = nullptr;
+retro_frame_time_callback g_frame_time_cb = {nullptr, 0};
+// Time accumulator in 1/1000-frame units (60fps -> 1000 units = 16.667ms).
+uint64_t g_frame_tick_accum = 0;
+// Frames executed since Initialize(), used to derive frame_time usec.
+uint64_t g_rtc_frame_index = 0;
 
 static bool CopyFile(const char *src, const char *dst) {
     if (!src || !*src || !dst || !*dst) return false;
@@ -111,18 +121,25 @@ static const char *StageRomFiles(const char *font, const char *systemRom) {
     if (!dir) return nullptr;
     g_staged_system_dir = dir;
     std::string romdir = g_staged_system_dir + "/gam4980";
-    if (!MakeDirIfMissing(romdir.c_str())) return nullptr;
+    if (!MakeDirIfMissing(romdir.c_str())) {
+        CleanupStagedRomFiles();
+        return nullptr;
+    }
 #else
     // No mkdtemp on this platform: use a fixed dir and (re)create both levels.
     g_staged_system_dir = StagingRoot() + "/bbk4980_sys_stage";
     std::string romdir = g_staged_system_dir + "/gam4980";
     if (!MakeDirIfMissing(g_staged_system_dir.c_str()) ||
-        !MakeDirIfMissing(romdir.c_str()))
+        !MakeDirIfMissing(romdir.c_str())) {
+        CleanupStagedRomFiles();
         return nullptr;
+    }
 #endif
     if (!CopyFile(font, (romdir + "/8.BIN").c_str()) ||
-        !CopyFile(systemRom, (romdir + "/E.BIN").c_str()))
+        !CopyFile(systemRom, (romdir + "/E.BIN").c_str())) {
+        CleanupStagedRomFiles();
         return nullptr;
+    }
     return g_staged_system_dir.c_str();
 }
 
@@ -172,8 +189,11 @@ bool environ_cb(unsigned cmd, void *data) {
     case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
-    case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK:
     case RETRO_ENVIRONMENT_SET_MESSAGE_EXT:
+        return true;
+    case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK:
+        if (!data) return false;
+        g_frame_time_cb = *(const retro_frame_time_callback *)data;
         return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         return false;  // keep the core's fallback_log
@@ -197,9 +217,10 @@ void video_cb(const void *data, unsigned width, unsigned height, size_t pitch) {
         const uint16_t *row = (const uint16_t *)(base + y * pitch);
         uint8_t *dst = g_lcd + y * (LCD_WIDTH / 8 + 1);
         for (unsigned x = 0; x < width; ++x) {
-            uint16_t p = row[x];
-            unsigned r = (p >> 11) & 0x1f, g = (p >> 6) & 0x1f, b = p & 0x1f;
-            if (r + g + b < 50)
+            // Exact match against the grey theme's lit fg (0x0000), rather
+            // than a luminance threshold that silently breaks if the theme
+            // option ever changes.
+            if (row[x] == 0x0000)
                 dst[x >> 3] |= (uint8_t)(1u << (7 - (x & 7)));
         }
     }
@@ -233,6 +254,17 @@ static const KeyPair kKeyMap[] = {
 }  // namespace
 
 bool Initialize(const BK4980Config &cfg) {
+    // Reset bridge globals before any work that can fail, so a failed staging
+    // cannot leave stale flags/frame counters from a previous initialization.
+    g_shutdown = false;
+    g_video_seen = false;
+    g_frames = 0;
+    g_keyboard_cb = nullptr;
+    g_frame_time_cb = retro_frame_time_callback{nullptr, 0};
+    g_frame_tick_accum = 0;
+    g_rtc_frame_index = 0;
+    std::memset(g_lcd, 0, sizeof(g_lcd));
+
     if (cfg.font_rom_path && *cfg.font_rom_path &&
         cfg.system_rom_path && *cfg.system_rom_path) {
         const char *staged = StageRomFiles(cfg.font_rom_path, cfg.system_rom_path);
@@ -242,11 +274,6 @@ bool Initialize(const BK4980Config &cfg) {
         CleanupStagedRomFiles();  // no staging this time; drop any previous dir
         g_system_dir = cfg.system_dir;
     }
-    g_shutdown = false;
-    g_video_seen = false;
-    g_frames = 0;
-    g_keyboard_cb = nullptr;
-    std::memset(g_lcd, 0, sizeof(g_lcd));
 
     retro_set_environment(environ_cb);
     retro_set_video_refresh(video_cb);
@@ -259,8 +286,18 @@ bool Initialize(const BK4980Config &cfg) {
 }
 
 void RunTimeSlice() {
+    if (g_shutdown) return;
     retro_run();
     ++g_frames;
+    // The core's static frame_cb() is the only caller of sys_rtc() (RTC and
+    // alarm). Feed it the simulated milliseconds of this frame (16 or 17ms
+    // alternating) so 60 frames advance the core's RTC by exactly 1 second.
+    if (g_frame_time_cb.callback && !g_shutdown) {
+        uint64_t before = g_rtc_frame_index * 1000 / 60;
+        ++g_rtc_frame_index;
+        uint64_t after = g_rtc_frame_index * 1000 / 60;
+        g_frame_time_cb.callback((retro_usec_t)((after - before) * 1000));
+    }
 }
 
 void RunFrames(int frames) {
@@ -268,7 +305,13 @@ void RunFrames(int frames) {
 }
 
 void RunTimeSliceMs(int ms) {
-    RunFrames((ms * 60 + 500) / 1000);
+    if (ms <= 0) return;
+    // A 60fps frame is 1000/60 ms. Accumulate in 1/1000-frame units so a
+    // 20ms runner slice contributes 1 or 2 frames over time instead of always
+    // truncating to 1 (which ran the core at 50/60 = 83% of real time).
+    g_frame_tick_accum += static_cast<uint64_t>(ms) * 60;
+    RunFrames(static_cast<int>(g_frame_tick_accum / 1000));
+    g_frame_tick_accum %= 1000;
 }
 
 void SetKey(uint8_t code) {
@@ -313,96 +356,8 @@ bool CopyLcdBuffer(uint8_t out[LCD_BUFFER_SIZE]) {
     return true;
 }
 
-size_t StateSize() { return retro_serialize_size(); }
-
-bool SaveState(void *dst, size_t size) { return retro_serialize(dst, size); }
-
-bool LoadState(const void *src, size_t size) { return retro_unserialize(src, size); }
-
-bool SaveStateToFile(const char *path) {
-    if (!path || !*path) return false;
-    size_t n = StateSize();
-    std::vector<uint8_t> buf(n);
-    if (!retro_serialize(&buf[0], n)) return false;
-    std::string tmp = std::string(path) + ".tmp";
-    FILE *f = std::fopen(tmp.c_str(), "wb");
-    if (!f) return false;
-    size_t wrote = std::fwrite(&buf[0], 1, n, f);
-    std::fclose(f);
-    if (wrote != n) { std::remove(tmp.c_str()); return false; }
-    if (std::rename(tmp.c_str(), path) != 0) {
-        std::remove(tmp.c_str());
-        return false;
-    }
-    return true;
-}
-
-bool LoadStateFromFile(const char *path) {
-    if (!path || !*path) return false;
-    FILE *f = std::fopen(path, "rb");
-    if (!f) return false;
-    std::fseek(f, 0, SEEK_END);
-    long len = std::ftell(f);
-    std::fseek(f, 0, SEEK_SET);
-    size_t n = StateSize();
-    if (len < 0 || (size_t)len != n) { std::fclose(f); return false; }
-    std::vector<uint8_t> buf(n);
-    size_t got = std::fread(&buf[0], 1, n, f);
-    std::fclose(f);
-    if (got != n) return false;
-    return retro_unserialize(&buf[0], n);
-}
-
-// The state snapshot (sys_state) holds RAM/CPU/bank registers but not the
-// flash contents. In-game progress (e.g. 伏魔记 saves) is written into
-// sys.flash, which the core exposes at RETRO_MEMORY_SAVE_RAM. Persist that
-// whole image as a sidecar so save/load truly round-trips machine progress.
-// Always load the state first (retro_unserialize rebuilds bank pointers via
-// mem_bs), then the flash sidecar.
-static uint8_t *FlashBase() {
-    return static_cast<uint8_t *>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
-}
-
-bool SaveFlashToFile(const char *path) {
-    if (!path || !*path) return false;
-    uint8_t *flash = FlashBase();
-    if (!flash) return false;
-    std::string tmp = std::string(path) + ".tmp";
-    FILE *f = std::fopen(tmp.c_str(), "wb");
-    if (!f) return false;
-    size_t wrote = std::fwrite(flash, 1, FLASH_SIZE, f);
-    std::fclose(f);
-    if (wrote != FLASH_SIZE) { std::remove(tmp.c_str()); return false; }
-    if (std::rename(tmp.c_str(), path) != 0) {
-        std::remove(tmp.c_str());
-        return false;
-    }
-    return true;
-}
-
-bool LoadFlashFromFile(const char *path) {
-    if (!path || !*path) return false;
-    uint8_t *flash = FlashBase();
-    if (!flash) return false;
-    FILE *f = std::fopen(path, "rb");
-    if (!f) return false;
-    std::fseek(f, 0, SEEK_END);
-    long len = std::ftell(f);
-    std::fseek(f, 0, SEEK_SET);
-    if (len < 0 || (size_t)len != FLASH_SIZE) { std::fclose(f); return false; }
-    // Read into a staging buffer first: a short read must not leave the live
-    // flash half-overwritten (callers treat a false return as "skip restore",
-    // which would then run on a corrupted image). Only commit on a full read.
-    std::vector<uint8_t> buf(FLASH_SIZE);
-    size_t got = std::fread(&buf[0], 1, FLASH_SIZE, f);
-    std::fclose(f);
-    if (got != FLASH_SIZE) return false;
-    std::memcpy(flash, &buf[0], FLASH_SIZE);
-    return true;
-}
-
 // Stage a file to <path>.tmp without committing it. On success the temp path
-// is returned in outTmp so the caller can commit a whole pair together.
+// is returned in outTmp so the caller can commit a pair together.
 static bool StageFile(const char *path, const void *data, size_t length,
                       std::string &outTmp) {
     outTmp.clear();
@@ -427,15 +382,141 @@ static bool CommitStagedFile(const std::string &tmp, const char *path) {
     return true;
 }
 
+static bool ReadFileBytes(const char *path, std::vector<uint8_t> &out) {
+    out.clear();
+    if (!path || !*path) return false;
+    FILE *f = std::fopen(path, "rb");
+    if (!f) return false;
+    std::fseek(f, 0, SEEK_END);
+    long len = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (len < 0 || len > 64 * 1024 * 1024) { std::fclose(f); return false; }
+    out.resize((size_t)len);
+    bool ok = out.empty() || std::fread(&out[0], 1, out.size(), f) == out.size();
+    std::fclose(f);
+    if (!ok) out.clear();
+    return ok;
+}
+
+static bool FileExists(const char *path) {
+    if (!path || !*path) return false;
+#if defined(_WIN32)
+    struct _stat st;
+    return ::_stat(path, &st) == 0;
+#else
+    struct stat st;
+    return ::stat(path, &st) == 0;
+#endif
+}
+
+size_t StateSize() { return retro_serialize_size(); }
+
+static uint8_t *FlashBase();
+
+// retro_unserialize() restores RAM/CPU/bank pointers but does not redraw, so
+// g_lcd would still show the pre-load frame until the next retro_run(). Run a
+// single frame to render the restored display RAM, then put the exact saved
+// state back so CPU/RAM/timers are unchanged. g_frames and frame_time are
+// intentionally not advanced: this is a redraw, not emulated time. The flash
+// image is also restored because retro_unserialize() does not cover its
+// contents and the redraw frame could commit a pending flash write.
+static void RefreshLcdAfterStateLoad() {
+    if (!g_video_seen || g_shutdown) return;
+    size_t n = StateSize();
+    if (n == 0) return;
+    std::vector<uint8_t> saved(n);
+    if (!retro_serialize(&saved[0], n)) return;
+    uint8_t *flash = FlashBase();
+    std::vector<uint8_t> savedFlash;
+    if (flash) savedFlash.assign(flash, flash + FLASH_SIZE);
+    bool wasShutdown = g_shutdown;
+    retro_run();
+    g_shutdown = wasShutdown;  // a BRK during redraw must not kill a fresh load
+    retro_unserialize(&saved[0], n);
+    if (flash && !savedFlash.empty())
+        std::memcpy(flash, &savedFlash[0], FLASH_SIZE);
+}
+
+bool SaveState(void *dst, size_t size) {
+    if (!dst || size != StateSize()) return false;
+    return retro_serialize(dst, size);
+}
+
+bool LoadState(const void *src, size_t size) {
+    if (!src || size != StateSize()) return false;
+    if (!retro_unserialize(src, size)) return false;
+    RefreshLcdAfterStateLoad();
+    return true;
+}
+
+bool SaveStateToFile(const char *path) {
+    size_t n = StateSize();
+    if (n == 0) return false;
+    std::vector<uint8_t> buf(n);
+    if (!retro_serialize(&buf[0], n)) return false;
+    std::string tmp;
+    if (!StageFile(path, &buf[0], n, tmp)) return false;
+    return CommitStagedFile(tmp, path);
+}
+
+bool LoadStateFromFile(const char *path) {
+    size_t n = StateSize();
+    if (n == 0) return false;
+    std::vector<uint8_t> buf;
+    if (!ReadFileBytes(path, buf) || buf.size() != n) return false;
+    if (!retro_unserialize(&buf[0], n)) return false;
+    RefreshLcdAfterStateLoad();
+    return true;
+}
+
+// The state snapshot (sys_state) holds RAM/CPU/bank registers but not the
+// flash contents. In-game progress (e.g. 伏魔记 saves) is written into
+// sys.flash, which the core exposes at RETRO_MEMORY_SAVE_RAM. Persist that
+// whole image as a sidecar so save/load truly round-trips machine progress.
+// Always load the state first (retro_unserialize rebuilds bank pointers via
+// mem_bs), then the flash sidecar.
+static uint8_t *FlashBase() {
+    // gam4980 declares RETRO_MEMORY_SAVE_RAM as 0x14000 yet returns the full
+    // 2MB sys.flash from retro_get_memory_data(). Pin both declared sizes so
+    // an upstream change fails cleanly instead of reading/writing past the
+    // exposed buffer; re-check this when upgrading the vendored core.
+    if (retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) != 0x14000 ||
+        retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) != 0x8000) return nullptr;
+    return static_cast<uint8_t *>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+}
+
+bool SaveFlashToFile(const char *path) {
+    uint8_t *flash = FlashBase();
+    if (!flash) return false;
+    std::string tmp;
+    if (!StageFile(path, flash, FLASH_SIZE, tmp)) return false;
+    return CommitStagedFile(tmp, path);
+}
+
+bool LoadFlashFromFile(const char *path) {
+    uint8_t *flash = FlashBase();
+    if (!flash) return false;
+    // Read into a staging buffer first: a short read must not leave the live
+    // flash half-overwritten (callers treat a false return as "skip restore",
+    // which would then run on a corrupted image). Only commit on a full read.
+    std::vector<uint8_t> buf;
+    if (!ReadFileBytes(path, buf) || buf.size() != FLASH_SIZE) return false;
+    std::memcpy(flash, &buf[0], FLASH_SIZE);
+    return true;
+}
+
 // See bk4980_bridge.h: stage both files, then commit both. The state and flash
 // are captured under the caller's core lock with no slice in between, so the
-// pair is a consistent point-in-time snapshot.
+// pair is a consistent point-in-time snapshot. Two renames are not a cross-file
+// transaction, so if the flash commit fails after the state commit, roll back
+// the state to its previous bytes (or remove it) to avoid a mismatched pair.
 bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
     if (!statePath || !*statePath || !flashPath || !*flashPath) return false;
     uint8_t *flash = FlashBase();
     if (!flash) return false;
 
     size_t n = StateSize();
+    if (n == 0) return false;
     std::vector<uint8_t> state(n);
     if (!retro_serialize(&state[0], n)) return false;
 
@@ -447,9 +528,41 @@ bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
         if (!flashTmp.empty()) std::remove(flashTmp.c_str());
         return false;
     }
+
+    // If an existing state file cannot be read, abort before committing
+    // anything: otherwise a later flash commit failure would delete the
+    // existing good save while trying to roll back an unreadable baseline.
+    bool stateExists = FileExists(statePath);
+    std::vector<uint8_t> oldState;
+    bool hadOldState = ReadFileBytes(statePath, oldState);
+    if (stateExists && !hadOldState) {
+        std::remove(stateTmp.c_str());
+        std::remove(flashTmp.c_str());
+        return false;
+    }
+
     bool stateOK = CommitStagedFile(stateTmp, statePath);
-    bool flashOK = CommitStagedFile(flashTmp, flashPath);
-    return stateOK && flashOK;
+    if (!stateOK) {
+        std::remove(flashTmp.c_str());
+        return false;
+    }
+    if (!CommitStagedFile(flashTmp, flashPath)) {
+        if (hadOldState) {
+            std::string rollbackTmp;
+            if (!StageFile(statePath,
+                           oldState.empty()
+                               ? static_cast<const void *>("")
+                               : static_cast<const void *>(&oldState[0]),
+                           oldState.size(), rollbackTmp) ||
+                !CommitStagedFile(rollbackTmp, statePath)) {
+                std::remove(statePath);  // no state beats a mismatched pair
+            }
+        } else {
+            std::remove(statePath);
+        }
+        return false;
+    }
+    return true;
 }
 
 size_t ReadAudio(int16_t *, size_t) { return 0; }

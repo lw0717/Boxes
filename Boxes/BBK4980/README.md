@@ -69,8 +69,9 @@ bank 值）判断 4980/4988，且依赖 `sys_init()` 跑完的固件初始化循
 - `SaveFlashToFile/LoadFlashFromFile`：整块 2MB flash 存取；加载时先读进暂存 buffer，
   读满才拷回 live flash，短读不会半覆盖。
 - `SaveSnapshotAtomic(statePath, flashPath)`：两个文件都先写 `.tmp`，都 stage 成功后
-  依次 rename 提交；任一 stage 失败会清理 tmp 且目标保持原样（仿 NC1020 `SaveNC1020Atomic`，
-  但两步 rename 不是跨文件事务）。
+  依次 rename 提交；任一 stage 失败会清理 tmp 且目标保持原样（仿 NC1020 `SaveNC1020Atomic`）。
+  两步 rename 不是跨文件事务，但若 state 已提交而 flash 提交失败，会回滚 state 到旧字节
+  （或删除新 state），避免留下新 state 配旧 flash。
 - 后端 save/auto 调 `SaveSnapshotAtomic`；load 先恢复 state 再叠 flash；启动时自动恢复
   auto 快照（回退 manual，旧存档缺 sidecar 时 best-effort）。`persistFlashImpl` 为 no-op，
   flash 随快照一起写，避免断电时重复写造成「新 flash + 旧 CPU/RAM」错配。
@@ -92,6 +93,9 @@ bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_t
 /tmp/bbk4980_bridge_test --game <systemdir> <gam-path> <frames> <out.pbm>
 /tmp/bbk4980_bridge_test --savetest <systemdir> <gam-path> <workdir>
 # 进度往返、原子写失败隔离、截断 flash 被拒且不污染 live flash
+/tmp/bbk4980_bridge_test --verify <systemdir> <workdir>
+# 60fps 时间累加、frame_time -> sys_rtc() 每秒推进、裸 state API 大小校验、
+# 读档立即刷新 LCD、flash commit 失败回滚 state、staged ROM 清理后无悬垂指针
 ```
 
 ## 发音

@@ -438,11 +438,12 @@
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
-/// NC3000 keeps writable flash in per-snapshot sidecars, so loading a state
-/// restores in-machine flash together with CPU/RAM.  NC1020's NOR backup is a
-/// single shared file that does not roll back on load, so don't promise it.
+/// NC3000 and BBK4980 keep writable flash in per-snapshot sidecars, so loading
+/// a state restores in-machine flash together with CPU/RAM.  NC1020's NOR
+/// backup is a single shared file that does not roll back on load, so don't
+/// promise it.
 - (NSString *)loadStateWarningMessage {
-    return self.archive.machine == 1
+    return (self.archive.machine == 1 || self.archive.machine == 2)
         ? @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
         : @"当前未保存的进度将会丢失。";
 }
