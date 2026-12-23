@@ -136,6 +136,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
                                              selector:@selector(handleSuspend:)
                                                  name:LWEmulatorSuspendNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleBackendShutdown:)
+                                                 name:LWWQXBackendDidRequestShutdownNotification
+                                               object:nil];
 
     [self startEmulation];
 
@@ -560,6 +564,13 @@ static UIColor *LWRealKeyHighlightColor(void) {
 
 - (void)keyDown:(UIButton *)sender {
     [self handleEmulatedKeyDown:sender.tag];
+}
+
+- (void)handleBackendShutdown:(NSNotification *)notification {
+    if (notification.object != self.backend) return;
+    _stoppedForPowerOff = YES;
+    [self stopEmulationWithSaveState:NO];
+    [self.navigationController popViewControllerAnimated:YES];
 }
 
 - (void)handleEmulatedKeyUp:(NSInteger)code {

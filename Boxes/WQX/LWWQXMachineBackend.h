@@ -17,6 +17,11 @@
 
 @class LWWQXArchive;
 
+/// Posted on the main queue when a core requests shutdown (BBK4980 BRK_HOOK
+/// when a .gam exits). `object` is the backend instance. Emulator view
+/// controllers should stop and dismiss rather than showing a frozen LCD.
+FOUNDATION_EXPORT NSNotificationName const LWWQXBackendDidRequestShutdownNotification;
+
 /// Largest LCD snapshot returned by `copyLcdBuffer:` (NC3000 4-grey mode).
 #define LWWQX_LCD_MAX_BYTES 3200
 

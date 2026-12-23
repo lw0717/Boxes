@@ -146,6 +146,18 @@
                                              selector:@selector(handleEmulatorSuspend:)
                                                  name:LWEmulatorSuspendNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleBackendShutdown:)
+                                                 name:LWWQXBackendDidRequestShutdownNotification
+                                               object:nil];
+}
+
+- (void)handleBackendShutdown:(NSNotification *)notification {
+    if (notification.object != self.backend) return;
+    _stoppedForPowerOff = YES;
+    [self stopEmulationWithSaveState:NO];
+    self.screenView = nil;
+    [self.navigationController popViewControllerAnimated:YES];
 }
 
 #pragma mark - Emulation lifecycle (idempotent, main-thread only)

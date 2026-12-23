@@ -27,6 +27,7 @@ static size_t LW1bppBytes(LWWQXMachineBackend *backend) {
 }
 
 static NSString * const LWWQXMachineBackendErrorDomain = @"LWWQXMachineBackend";
+NSNotificationName const LWWQXBackendDidRequestShutdownNotification = @"LWWQXBackendDidRequestShutdownNotification";
 
 static NSError *LWMakeBackendError(NSString *description) {
     return [NSError errorWithDomain:LWWQXMachineBackendErrorDomain

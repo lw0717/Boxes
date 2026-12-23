@@ -130,12 +130,19 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
     if (!_initialized) return;
-    // BRK_HOOK in the core can request libretro SHUTDOWN at runtime; stop
-    // feeding frames instead of spinning on a dead core.
+    // BRK_HOOK in the core requests libretro SHUTDOWN when a .gam exits.
+    // Stop feeding frames and ask the UI to dismiss the emulator instead of
+    // leaving a frozen LCD.
     if (wqx::bk4980::ShutdownRequested()) {
         if (!_shutdownLogged) {
             NSLog(@"lw0717: BK4980 core requested shutdown");
             _shutdownLogged = YES;
+            LWWQXMachineBackend *backend = self;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [[NSNotificationCenter defaultCenter]
+                    postNotificationName:LWWQXBackendDidRequestShutdownNotification
+                                  object:backend];
+            });
         }
         return;
     }
