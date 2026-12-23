@@ -22,9 +22,10 @@
 #pragma mark - BBK4980
 
 // 4980 practical (general) area mirrors the real machine's rows 2-6. Row 1
-// (开关-发音, 0x00-0x07) lives in the function area; 电源 (0x00) also stays in
-// the special area as a system control. Digits are separate keycodes from the
-// letters (0x08-0x0f = 1..8, 0x30 = 9, 0x31 = 0), and 查找/插入/修改/删除
+// minus ON/OFF (目录-发音, 0x01-0x07) lives in the function area; 电源 (0x00)
+// is the sole ON/OFF key and stays in the special area as a system control.
+// Digits are separate keycodes from the letters (0x08-0x0f = 1..8, 0x30 = 9,
+// 0x31 = 0), and 查找/插入/修改/删除
 // (0x2a-0x2d) are real bottom-row keys here rather than F-keys.
 - (NSMutableArray *)bk4980Rows {
     NSMutableArray *rows = [[NSMutableArray alloc] init];
