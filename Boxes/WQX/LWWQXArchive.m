@@ -178,6 +178,12 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
     return [self pooledPathForSlot:LWWQXRomSlotGAM privateName:self.gamName];
 }
 
+// BBK4980 writable flash survives core shutdown (BRK_HOOK) even when no CPU
+// snapshot is saved; in-game saves live here, not in the CPU/RAM state.
+- (NSString *)bk4980FlashPath {
+    return [self.statesPath stringByAppendingString:@".live.flash"];
+}
+
 - (NSString *)statesPath {
     return [self.directory stringByAppendingPathComponent:self.statesName];
 }

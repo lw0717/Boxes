@@ -485,6 +485,7 @@
         self.archive.autoStatesPath,
         [self.archive flashOverlayPathForStatePath:self.archive.statesPath],
         [self.archive flashOverlayPathForStatePath:self.archive.autoStatesPath],
+        self.archive.bk4980FlashPath,
     ];
     for (NSString *relative in relativePaths) {
         if (!relative.length) continue;

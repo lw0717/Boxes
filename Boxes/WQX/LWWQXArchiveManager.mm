@@ -183,6 +183,7 @@ static dispatch_once_t _wqx_once_token;
     }
     if (archive.norFlashPath.length) [privateRels addObject:archive.norFlashPath];
     if (archive.flsPath.length) [privateRels addObject:archive.flsPath];
+    if (archive.bk4980FlashPath.length) [privateRels addObject:archive.bk4980FlashPath];
 
     // Legacy archives can share a directory AND the same default file names,
     // so two archives may resolve to the exact same private file.  Never delete
@@ -200,6 +201,7 @@ static dispatch_once_t _wqx_once_token;
         }
         if (other.norFlashPath.length) [otherPrivateRels addObject:other.norFlashPath];
         if (other.flsPath.length) [otherPrivateRels addObject:other.flsPath];
+        if (other.bk4980FlashPath.length) [otherPrivateRels addObject:other.bk4980FlashPath];
     }
 
     // Persist the removal BEFORE touching files.  If config.json cannot be

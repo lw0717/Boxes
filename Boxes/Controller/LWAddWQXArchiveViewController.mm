@@ -26,6 +26,8 @@
 @property (nonatomic, strong) LWWQXArchive *archive;
 /// 编辑模式下的原始名字（config.json 的 key）；为空表示新增模式。
 @property (nonatomic, copy) NSString *originalName;
+/// 编辑模式下的原始 .gam 名称，用于检测更换游戏后清理旧存档/闪存。
+@property (nonatomic, copy, nullable) NSString *originalGamName;
 /// 切换机型时暂存各机型的文件名配置，切回来不会丢失用户自定义文件名。
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSDictionary *> *machineConfigs;
 
@@ -49,6 +51,7 @@
         // Work on a copy so cancelling the edit leaves the stored archive untouched.
         self.archive = [[LWWQXArchive alloc] initWithDictionary:archive.toDictionary];
         self.originalName = archive.name;
+        self.originalGamName = archive.gamName;
         self.machineConfigs = [NSMutableDictionary dictionary];
     }
     return self;
@@ -168,6 +171,24 @@
     if (!saved) {
         [MBProgressHUD lw_showMessageThenHide:@"保存失败，请重试" toView:self.view];
         return;
+    }
+    // Swapping/removing the .gam invalidates every saved state and the live
+    // flash image: their sidecars still contain the previous game's flash,
+    // which would be layered over the newly loaded .gam on next launch.
+    if (self.originalName.length &&
+        ![(self.originalGamName ?: @"") isEqualToString:(self.archive.gamName ?: @"")]) {
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSArray<NSString *> *stale = @[
+            self.archive.statesPath,
+            self.archive.autoStatesPath,
+            [self.archive flashOverlayPathForStatePath:self.archive.statesPath],
+            [self.archive flashOverlayPathForStatePath:self.archive.autoStatesPath],
+            self.archive.bk4980FlashPath,
+        ];
+        for (NSString *relative in stale) {
+            if (!relative.length) continue;
+            [fm removeItemAtPath:[documentPath stringByAppendingPathComponent:relative] error:nil];
+        }
     }
     [self.navigationController popViewControllerAnimated:YES];
 }

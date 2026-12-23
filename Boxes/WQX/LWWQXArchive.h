@@ -72,6 +72,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)bk8Path;
 - (NSString *)bkEPath;
 - (nullable NSString *)gamPath;
+/// BBK4980 persistent flash image (loaded .gam + in-game saves), kept
+/// independently of CPU snapshots so a core shutdown cannot lose in-game saves.
+- (NSString *)bk4980FlashPath;
 - (NSString *)statesPath;
 /// Path of the auto-resume state file (derived from statesName if unset).
 - (NSString *)autoStatesPath;

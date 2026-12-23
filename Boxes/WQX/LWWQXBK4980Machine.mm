@@ -126,6 +126,17 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
                   (int)stateOK, (int)flashOK, resumeName);
         }
     }
+
+    // In-game saves (and the loaded .gam) live in the 2 MB flash, not in the
+    // CPU snapshot. Layer the persistent live flash LAST so a shutdown that
+    // saved flash only (without a CPU snapshot whose PC would sit in the BRK
+    // exit trap) is never overwritten by an older snapshot sidecar.
+    if (_initialized) {
+        std::string livePath = LWAbsolutePath4980(base, self.archive.bk4980FlashPath);
+        if (livePath.length() && wqx::bk4980::LoadFlashFromFile(livePath.c_str())) {
+            NSLog(@"lw0717: BK4980 live flash restored");
+        }
+    }
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
@@ -183,6 +194,7 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     std::string flashPath = LWAbsolutePath4980(
         base, [self.archive flashOverlayPathForStatePath:rel]);
     wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
+    [self saveLiveFlashWithError:nil];
 }
 
 - (void)loadAutoStateImpl {
@@ -194,6 +206,7 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     std::string flashPath = LWAbsolutePath4980(
         base, [self.archive flashOverlayPathForStatePath:rel]);
     wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
+    [self saveLiveFlashWithError:nil];
 }
 
 - (BOOL)saveStateImplWithError:(NSError **)error {
@@ -229,19 +242,31 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
         if (error) *error = LWBK4980SaveError(@"4980 自动存档写入失败");
         return NO;
     }
+    // Keep the live flash in sync with the auto snapshot so a later flash-only
+    // shutdown save is never stale against this sidecar.
+    NSError *liveError = nil;
+    if (![self saveLiveFlashWithError:&liveError]) {
+        NSLog(@"lw0717: BK4980 live flash sync failed: %@", liveError);
+    }
+    return YES;
+}
+
+- (BOOL)saveLiveFlashWithError:(NSError **)error {
+    if (!_initialized) return YES;
+    std::string path = LWAbsolutePath4980([self documentsBase], self.archive.bk4980FlashPath);
+    if (path.empty() || !wqx::bk4980::SaveFlashToFile(path.c_str())) {
+        if (error) *error = LWBK4980SaveError(@"4980 闪存写入失败");
+        return NO;
+    }
     return YES;
 }
 
 - (BOOL)persistFlashImplWithError:(NSError **)error {
-    // No-op for 4980. The flash sidecar is written together with the auto
-    // snapshot by SaveSnapshotAtomic, and initializeCoreImpl only reads a
-    // sidecar when its matching state file exists — so a flash written here
-    // alone would never be loaded. On suspend/quit saveStateAuto runs right
-    // after persistFlash (identical 2 MB rewrite); on power-off saveStateAuto
-    // already ran on the power key-down, and writing again here would pair a
-    // fresh flash with the earlier CPU/RAM state. NC1020/NC3000 keep their
-    // real persistFlash (separate NOR/overlay). Return YES like the base no-op.
-    return YES;
+    // Called on every stop, including explicit power-off and core BRK shutdown
+    // (where no CPU snapshot is saved because its PC would sit in the BRK exit
+    // trap). In-game saves live in flash, so persist it independently of the
+    // CPU/RAM snapshot; initializeCoreImpl layers it last on launch.
+    return [self saveLiveFlashWithError:error];
 }
 
 - (BOOL)hasSavedStateImpl {
