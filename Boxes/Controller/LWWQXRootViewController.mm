@@ -168,7 +168,7 @@
 
     // Rebuild the screen if it was torn down by a previous disappear.
     if (!self.screenView) {
-        BOOL useDefault = self.defaultScreenView || self.archive.machine == 2;
+        BOOL useDefault = self.defaultScreenView;
         self.screenView = useDefault
             ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self]
             : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
@@ -317,8 +317,6 @@
 }
 
 - (void)switchScreenLayout {
-    // BBK4980 has no GMUD-specific key mapping; keep it on the default layout.
-    if (self.archive.machine == 2) return;
     self.defaultScreenView = !self.defaultScreenView;
     if (self.defaultScreenView) {
         self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];

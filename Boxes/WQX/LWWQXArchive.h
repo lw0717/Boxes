@@ -28,7 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// is derived as statesName with an "_auto" suffix when first needed.
 @property (nonatomic, copy, nullable) NSString *autoStatesName;
 
-/// 0 = NC1020, 1 = NC3000. Stored as number in config.json.
+/// 0 = NC1020, 1 = NC3000, 2 = BBK4980. Stored as number in config.json.
 @property (nonatomic, assign) NSInteger machine;
 
 /// YES = open the real-machine photo view instead of the virtual keyboard.

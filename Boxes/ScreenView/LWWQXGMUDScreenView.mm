@@ -11,7 +11,12 @@
 #import "LWGMUDKeyboardView.h"
 #import "LWAutolayout.h"
 
-#define isDirectionKeyCode(code) ((code==0x1A||code==0x1B||code==0x3F||code==0x1F))
+// NC1020 games speed up while a direction key is held; on NC3000 0x30 is a
+// real 'Z' key and on BBK4980 0x30 is digit 9, so only NC1020 gets 0x30.
+static BOOL LWGMUDShouldInjectSpeedKey(NSInteger machine, NSInteger code) {
+    if (machine != 0) return NO;
+    return (code == 0x1A || code == 0x1B || code == 0x3F || code == 0x1F);
+}
 
 @interface LWWQXGMUDScreenView ()
 
@@ -51,11 +56,9 @@
     _style = style;
 }
 
-// NC1020 games speed up while a direction key is held; on NC3000 0x30 is a
-// real 'Z' key, so sending it here would produce spurious input.
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {
     if (self.delegate != nil && [self.delegate respondsToSelector:@selector(keyboardView:didKeydown:)]) {
-        if (self.machine == 0 && isDirectionKeyCode(keyCode)) {
+        if (LWGMUDShouldInjectSpeedKey(self.machine, keyCode)) {
             [self.delegate keyboardView:view didKeydown:0x30];
         }
         [self.delegate keyboardView:view didKeydown:keyCode];
@@ -64,7 +67,7 @@
 
 - (void)keyboardView:(LWKeyboardView *)view didKeyup:(NSInteger)keyCode {
     if (self.delegate != nil && [self.delegate respondsToSelector:@selector(keyboardView:didKeyup:)]) {
-        if (self.machine == 0 && isDirectionKeyCode(keyCode)) {
+        if (LWGMUDShouldInjectSpeedKey(self.machine, keyCode)) {
             [self.delegate keyboardView:view didKeyup:0x30];
         }
         [self.delegate keyboardView:view didKeyup:keyCode];

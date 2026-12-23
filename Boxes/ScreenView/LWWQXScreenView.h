@@ -21,8 +21,8 @@ typedef NS_ENUM(NSUInteger, LWScreenStyle) {
 
 @property (weak, nonatomic) id<LWKeyboardViewDelegate> delegate;
 
-/// 0 = NC1020 (default), 1 = NC3000.  Set before `setupViewWithStyle:` so
-/// subclasses can pick the correct keyboard layout.
+/// 0 = NC1020 (default), 1 = NC3000, 2 = BBK4980.  Set before
+/// `setupViewWithStyle:` so subclasses can pick the correct keyboard layout.
 @property (nonatomic, assign) NSInteger machine;
 
 - (instancetype)initWithFrame:(CGRect)frame delegate:(id<LWKeyboardViewDelegate>)delegate;
