@@ -70,6 +70,16 @@ bash tools/build_bbk4980_ref.sh                        # 输出默认的 /tmp/bb
 
 NC3000 参考核心的 headless / 桥接冒烟测试见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md)。
 
+自动化测试（无需真机 / 签名）：
+
+```bash
+bash tools/run_tests.sh                 # xcodegen + 自动选模拟器跑全部单测 + UI 测试
+bash tools/run_tests.sh --core          # 追加三机型 headless 核心回归（需自备 Rom/）
+bash tools/run_core_regression.sh       # 三机型黄金帧哈希 + 存档/按键/时间基准回归
+```
+
+分层方案与后续计划见 [`docs/自动化测试方案.md`](docs/自动化测试方案.md)。黄金帧基线只存 LCD 转储的 SHA-256（`tools/core_golden_hashes.txt`），不含 ROM 或画面；核心行为有意变更时用 `--update-golden` 更新。
+
 修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。签名团队不写在 `project.yml` / `pbxproj` 里：如需真机签名，复制 `Config/Local.xcconfig.example` 为 `Config/Local.xcconfig` 并填入自己的 `DEVELOPMENT_TEAM`。`Config/Local.xcconfig` 已被 gitignore，仓库中只保留空的 Base 配置。
 
 设置页「存储」分组提供备份导出 / 导入：导出会把整个 Documents 目录（模拟器配置、存档、NC3000 闪存差异、4980 flash sidecar、ROM 池）打成未压缩 zip 通过系统分享面板发出；导入会校验 zip 结构、合并文件并重新加载列表，不会删除备份中不存在的现有文件。备份包含你导入的固件，体积可能很大。

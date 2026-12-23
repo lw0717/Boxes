@@ -7,6 +7,26 @@
 #include <cstdlib>
 #include <cstring>
 
+namespace {
+
+// Deterministic key sequence: power on, type a key, then confirm.
+// Frame indices are 1-based; keys are held for 30 ms.
+struct KeyEvent {
+    int frame;
+    uint8_t code;
+    bool down;
+};
+const KeyEvent kKeyEvents[] = {
+    {250, 0x44, true},   // ON/OFF
+    {280, 0x44, false},
+    {450, 0x20, true},   // Q
+    {480, 0x20, false},
+    {700, 0x1D, true},   // Enter
+    {730, 0x1D, false},
+};
+
+}  // namespace
+
 int main(int argc, char** argv) {
     if (argc < 6) {
         std::fprintf(stderr, "usage: %s <nor> <nand> <nand0> <ms> <out.pgm>\n", argv[0]);
@@ -19,8 +39,19 @@ int main(int argc, char** argv) {
     wqx::nc3000::Initialize(cfg);
 
     int ms = std::atoi(argv[4]);
-    for (int i = 0; i < ms; ++i) {
+    constexpr int kKeyHoldMs = 30;
+    for (int frame = 1; frame <= ms; ++frame) {
+        for (const auto &ev : kKeyEvents) {
+            if (frame == ev.frame) wqx::nc3000::SetKey(ev.code, ev.down);
+            if (ev.down && frame == ev.frame + kKeyHoldMs) {
+                wqx::nc3000::SetKey(ev.code, false);
+            }
+        }
         wqx::nc3000::RunTimeSlice(1, false);
+    }
+    // Release any key still held when ms is shorter than the last event.
+    for (const auto &ev : kKeyEvents) {
+        if (ev.down) wqx::nc3000::SetKey(ev.code, false);
     }
 
     // Exercise the audio tap: without a real 061.dat it yields silence.

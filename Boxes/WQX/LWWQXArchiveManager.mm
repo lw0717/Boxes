@@ -35,6 +35,16 @@ static dispatch_once_t _wqx_once_token;
     if (self = [super init]) {
         self.archives = [[NSMutableDictionary alloc] init];
         [self load];
+#if DEBUG
+        // XCUITest seeds a ROM-less archive via launch argument to exercise
+        // the list edit/delete flow without shipping test data to users.
+        if ([[NSProcessInfo processInfo].arguments containsObject:@"-UITestSeedArchive"] &&
+            !self.archives[@"UI Smoke"]) {
+            LWWQXArchive *seed = [[LWWQXArchive alloc] initWithName:@"UI Smoke"
+                                                           directory:@"ui_smoke_test"];
+            [self addArchive:seed];
+        }
+#endif
         [self migrateLegacyPreferencesIfNeeded];
         // One-time ROM-pool migration hashes every legacy dump (NC3000 NAND
         // can be tens of MB).  Doing it in init blocked the first launch on
@@ -259,12 +269,19 @@ static dispatch_once_t _wqx_once_token;
     }
     [_archives setObject:archive forKey:archive.name];
 
+    NSString *newKey = archive.name;
     if ([self save]) return YES;
 
     // Roll back in-memory state so a retry cannot leave a stale old key.
-    [_archives removeObjectForKey:archive.name];
+    [_archives removeObjectForKey:newKey];
     if (previous) {
         _archives[previousKey] = previous;
+    }
+    // Callers typically mutate the same LWWQXArchive instance in place before
+    // calling updateArchive:; restore its name so a retry sees the old name
+    // rather than a stale rename that no longer matches the dictionary key.
+    if (archive == previous && ![newKey isEqualToString:previousKey]) {
+        archive.name = previousKey;
     }
     return NO;
 }

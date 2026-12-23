@@ -3,6 +3,7 @@
 //
 //   bridge_test <systemdir> <frames> <out.pbm> [keycode]
 //   bridge_test --keymap <systemdir>
+//   bridge_test --keys <systemdir> <frames> <out.pbm>
 //   bridge_test --game <systemdir> <gam-path> <frames> <out.pbm>
 //   bridge_test --savetest <systemdir> <gam-path> <workdir>
 //   bridge_test --verify <systemdir> <workdir>
@@ -387,6 +388,60 @@ int main(int argc, char **argv) {
             return 2;
         }
         return RunKeymapTest(argv[2]);
+    }
+    if (argc >= 2 && std::strcmp(argv[1], "--keys") == 0) {
+        if (argc < 5) {
+            std::fprintf(stderr, "usage: %s --keys <systemdir> <frames> <out.pbm>\n", argv[0]);
+            return 2;
+        }
+        wqx::bk4980::BK4980Config cfg;
+        cfg.system_dir = argv[2];
+        int frames = std::atoi(argv[3]);
+        if (frames <= 0) {
+            std::fprintf(stderr, "keys test: invalid frame count %d\n", frames);
+            return 2;
+        }
+        if (!wqx::bk4980::Initialize(cfg)) {
+            std::fprintf(stderr, "keys test: init failed (missing ROM?)\n");
+            return 1;
+        }
+        // Deterministic key events at frame fractions; the core treats every
+        // SetKey as a keydown event (no key-up path in libretro keyboard_cb).
+        struct KeyEvent { int frame; uint8_t code; };
+        const KeyEvent events[] = {
+            { frames / 4, 0x00 },       // ON/OFF
+            { frames / 2, 0x2F },       // 输入
+            { frames * 3 / 4, 0x2E },   // 跳出
+        };
+        int injected = 0;
+        for (int frame = 1; frame <= frames; ++frame) {
+            for (const auto &ev : events) {
+                if (ev.frame > 0 && frame == ev.frame) {
+                    wqx::bk4980::SetKey(ev.code);
+                    ++injected;
+                }
+            }
+            wqx::bk4980::RunFrames(1);
+        }
+        uint8_t lcd[wqx::bk4980::LCD_BUFFER_SIZE];
+        if (!wqx::bk4980::CopyLcdBuffer(lcd)) {
+            std::fprintf(stderr, "keys test: no video frame\n");
+            return 1;
+        }
+        FILE *f = std::fopen(argv[4], "wb");
+        if (!f) { std::perror("fopen"); return 1; }
+        std::fprintf(f, "P4\n%d %d\n", wqx::bk4980::LCD_WIDTH, wqx::bk4980::LCD_HEIGHT);
+        std::fwrite(lcd, 1, sizeof(lcd), f);
+        std::fclose(f);
+        int lit = 0;
+        for (size_t i = 0; i < sizeof(lcd); ++i) {
+            uint8_t b = lcd[i];
+            while (b) { lit += (b & 1); b >>= 1; }
+        }
+        std::printf("keys test: frames=%llu injected=%d lit_dots=%d/%d -> %s\n",
+                    (unsigned long long)wqx::bk4980::FrameCount(), injected,
+                    lit, wqx::bk4980::LCD_WIDTH * wqx::bk4980::LCD_HEIGHT, argv[4]);
+        return 0;
     }
     if (argc >= 2 && std::strcmp(argv[1], "--game") == 0) {
         if (argc < 6) {

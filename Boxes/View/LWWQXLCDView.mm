@@ -8,6 +8,7 @@
 
 #import "LWWQXLCDView.h"
 #import "LWWQXMachineBackend.h"
+#import "LWWQXLCDDecoder.h"
 #import "UIColor+LW.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -19,10 +20,6 @@
 // 4 灰阶），drawRect 按 IsGreyMode 解码全部 3200 字节铺满 160x80；
 // 1bpp 模式只写/解码前 1600 字节。按最大写入量分配避免灰阶下堆越界。
 #define WQX_LCD_CAPACITY LWWQX_LCD_MAX_BYTES
-
-// NC3000 grey palette from the reference core (white -> black).  Alpha is
-// inverted so a darker LCD level is more opaque, matching the 1bpp path.
-static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 
 @implementation LWWQXLCDView
 {
@@ -95,15 +92,7 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
 }
 
 - (void)initVars {
-    for (int byte = 0; byte < 256; ++byte) {
-        for (int j = 0; j < 8; ++j) {
-            _alpha1bpp[byte * 8 + j] = (byte & (1 << (7 - j))) ? 0xFF : 0x00;
-        }
-        for (int j = 0; j < 4; ++j) {
-            uint8_t value = (uint8_t)((byte >> (6 - j * 2)) & 0x03);
-            _alpha2bpp[byte * 4 + j] = kGreyAlpha[value];
-        }
-    }
+    LWWQXLCDBuildAlphaTables(_alpha1bpp, _alpha2bpp);
     [self rebuildGeometryForWidth:LCD_WIDTH height:LCD_HEIGHT];
 
     _backgroundColor = [UIColor lcdBackgroundColor];
@@ -268,25 +257,9 @@ static const uint8_t kGreyAlpha[4] = {255 - 245, 255 - 180, 255 - 105, 255 - 0};
         return;
     }
 
-    if (greyMode) {
-        // NC3000 4-grey mode: 3200 bytes, 2 bits per pixel (4 pixels/byte).
-        // 3200 * 4 = 12800 = 160*80 alpha bytes, filling the whole screen.
-        NSUInteger greyBytes = MIN((NSUInteger)WQX_LCD_CAPACITY, _iosCapacity / 4);
-        for (NSUInteger i = 0; i < greyBytes; ++i) {
-            memcpy(_iosLcdBuffer + i * 4, _alpha2bpp + _wqcLcdBuffer[i] * 4, 4);
-        }
-    } else {
-        // 1bpp: 8 pixels/byte. Use the geometry-derived byte count so the
-        // BBK4980's 159x96 (20 bytes/row * 96 = 1920) decodes fully.
-        for (NSUInteger i = 0; i < _lcd1bppBytes; ++i) {
-            memcpy(_iosLcdBuffer + i * 8, _alpha1bpp + _wqcLcdBuffer[i] * 8, 8);
-        }
-    }
-
-    // Erases first column pixels of the lcd buffer (row stride is padded).
-    for (NSUInteger i = 0; i < _pixelH; i++) {
-        _iosLcdBuffer[i * _iosStride] = 0;
-    }
+    LWWQXLCDDecodeFrame(_wqcLcdBuffer, _rawCapacity, greyMode,
+                        _pixelW, _pixelH, _alpha1bpp, _alpha2bpp,
+                        _iosLcdBuffer, _iosCapacity);
 
     memcpy(_lastWqcBuffer, _wqcLcdBuffer, rawBytes);
     _lastGreyMode = greyMode;

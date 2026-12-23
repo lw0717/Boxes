@@ -75,6 +75,7 @@
     self.textField.placeholder = @"请输入名字";
     self.textField.textAlignment = NSTextAlignmentRight;
     self.textField.text = self.archive.name;
+    self.textField.accessibilityIdentifier = @"archive.add.name";
 
     [self setupUI];
     if (self.originalName.length) {
@@ -101,6 +102,7 @@
     self.tableview.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     self.tableview.delegate = self;
     self.tableview.dataSource = self;
+    self.tableview.accessibilityIdentifier = @"archive.add.table";
     [self.view addSubview:self.tableview];
     [self.tableview lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.left.right.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
@@ -110,10 +112,12 @@
 
     UIBarButtonItem *finishItem = [[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStylePlain target:self action:@selector(finishItemOnClick:)];
     finishItem.tintColor = [UIColor labelColor];
+    finishItem.accessibilityIdentifier = @"archive.add.finish";
     self.navigationItem.rightBarButtonItem = finishItem;
 
     UIBarButtonItem *cancelItem = [[UIBarButtonItem alloc] initWithTitle:@"取消" style:UIBarButtonItemStylePlain target:self action:@selector(cancelItemOnClick:)];
     cancelItem.tintColor = [UIColor labelColor];
+    cancelItem.accessibilityIdentifier = @"archive.add.cancel";
     self.navigationItem.leftBarButtonItem = cancelItem;
 }
 
@@ -225,6 +229,7 @@
             cell.textLabel.text = @"机型";
             if (self.machineControl == nil) {
                 self.machineControl = [[UISegmentedControl alloc] initWithItems:@[@"NC1020", @"NC3000", @"4980"]];
+                self.machineControl.accessibilityIdentifier = @"archive.add.machine";
                 [self.machineControl addTarget:self action:@selector(machineChanged:) forControlEvents:UIControlEventValueChanged];
             }
             self.machineControl.selectedSegmentIndex = self.archive.machine;
@@ -235,6 +240,7 @@
             cell.textLabel.text = @"真机显示";
             if (self.realMachineSwitch == nil) {
                 self.realMachineSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+                self.realMachineSwitch.accessibilityIdentifier = @"archive.add.realMachine";
                 [self.realMachineSwitch addTarget:self action:@selector(realMachineDisplayChanged:) forControlEvents:UIControlEventValueChanged];
             }
             self.realMachineSwitch.on = self.archive.realMachineDisplay;
@@ -243,6 +249,7 @@
             cell.textLabel.text = @"默认加速";
             if (self.speedUpSwitch == nil) {
                 self.speedUpSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+                self.speedUpSwitch.accessibilityIdentifier = @"archive.add.speedUp";
                 [self.speedUpSwitch addTarget:self action:@selector(speedUpChanged:) forControlEvents:UIControlEventValueChanged];
             }
             self.speedUpSwitch.on = self.archive.speedUp;
@@ -251,6 +258,7 @@
             cell.textLabel.text = @"静音";
             if (self.mutedSwitch == nil) {
                 self.mutedSwitch = [[UISwitch alloc] initWithFrame:CGRectZero];
+                self.mutedSwitch.accessibilityIdentifier = @"archive.add.muted";
                 [self.mutedSwitch addTarget:self action:@selector(mutedChanged:) forControlEvents:UIControlEventValueChanged];
             }
             self.mutedSwitch.on = self.archive.muted;
@@ -278,6 +286,8 @@
             cell.detailTextLabel.text = self.addDsp ? @"已选择" : @"选择";
         }
     }
+    cell.accessibilityIdentifier = [NSString stringWithFormat:@"archive.add.row.%ld.%ld",
+                                    (long)indexPath.section, (long)indexPath.row];
     return cell;
 }
 

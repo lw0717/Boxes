@@ -105,6 +105,8 @@ targets:
           - "**/*.git*"     # .gitignore / .git files
           - "**/LICENSE*"
           - "**/COPYING"
+          # Headless CLI smoke tests have their own main().
+          - "NC1020/bridge_test.cpp"
           # BBK4980: CLI smoke test has its own main(); license/header are not built.
           - "BBK4980/bridge_test.cpp"
           - "BBK4980/README.md"
@@ -193,18 +195,38 @@ targets:
     dependencies:
       - target: Boxes
 
+  BoxesUITests:
+    productName: BoxesUITests
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: BoxesUITests
+    settings:
+      PRODUCT_NAME: BoxesUITests
+      PRODUCT_BUNDLE_IDENTIFIER: com.lw.BoxesUITests
+      CODE_SIGN_IDENTITY: "Apple Development"
+      CODE_SIGN_STYLE: Automatic
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+      TEST_TARGET_NAME: Boxes
+    dependencies:
+      - target: Boxes
+
 schemes:
   Boxes:
     build:
       targets:
         Boxes: [build, run, test, profile, analyze, archive]
         BoxesTests: [test, analyze]
+        BoxesUITests: [test, analyze]
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - BoxesTests
+        - BoxesUITests
     profile:
       config: Release
     analyze:

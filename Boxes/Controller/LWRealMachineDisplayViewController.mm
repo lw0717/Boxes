@@ -89,8 +89,14 @@ static UIColor *LWRealKeyHighlightColor(void) {
 @implementation LWRealMachineDisplayViewController
 
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {
+    return [self initWithArchive:archive backend:nil];
+}
+
+- (instancetype)initWithArchive:(LWWQXArchive *)archive
+                        backend:(LWWQXMachineBackend *)backend {
     if (self = [super init]) {
         self.archive = archive;
+        self.backend = backend;
         self.keySpecs = [NSMutableArray array];
         self.keyButtons = [NSMutableArray array];
         self.toolbarButtons = [NSMutableDictionary dictionary];
@@ -109,7 +115,9 @@ static UIColor *LWRealKeyHighlightColor(void) {
     // page resets/reloads the process-global emulator core.
     [LWEmulationRunner stopAllActiveRunners];
 
-    self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
+    if (!self.backend) {
+        self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
+    }
     [self.backend initializeCore];
 
     __weak typeof(self) weakSelf = self;
@@ -226,6 +234,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
     self.toolbar.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.72];
     self.toolbar.layer.cornerRadius = 10.0;
     self.toolbar.clipsToBounds = YES;
+    self.toolbar.accessibilityIdentifier = @"realMachine.toolbar";
     [self.view addSubview:self.toolbar];
 
     NSArray<LWKeyItem *> *items = @[
@@ -242,11 +251,14 @@ static UIColor *LWRealKeyHighlightColor(void) {
     stack.distribution = UIStackViewDistributionFillEqually;
     stack.alignment = UIStackViewAlignmentFill;
     stack.spacing = 4.0;
+    stack.accessibilityIdentifier = @"realMachine.toolbarStack";
     for (LWKeyItem *item in items) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
         [button setupStyle:item.buttonStyle];
         [button setTitle:item.title forState:UIControlStateNormal];
         button.tag = item.keyCode;
+        button.accessibilityIdentifier = [NSString stringWithFormat:@"realMachine.toolbar.%ld",
+                                          (long)item.keyCode];
         self.toolbarButtons[@(item.keyCode)] = button;
         [button addTarget:self action:@selector(toolButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
         [stack addArrangedSubview:button];

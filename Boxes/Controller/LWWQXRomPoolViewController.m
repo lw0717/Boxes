@@ -47,6 +47,7 @@
     self.tableview.delegate = self;
     self.tableview.dataSource = self;
     self.tableview.rowHeight = 56.0;
+    self.tableview.accessibilityIdentifier = @"romPool.table";
     [self.view addSubview:self.tableview];
     [self.tableview lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.left.right.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
@@ -60,6 +61,7 @@
     self.emptyLabel.textAlignment = NSTextAlignmentCenter;
     self.emptyLabel.textColor = [UIColor secondaryLabelColor];
     self.emptyLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    self.emptyLabel.accessibilityIdentifier = @"romPool.emptyHint";
     [self.view addSubview:self.emptyLabel];
     [self.emptyLabel lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.center.equalTo(self.view);

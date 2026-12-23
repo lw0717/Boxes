@@ -9,9 +9,15 @@
 #import <UIKit/UIKit.h>
 
 @class LWWQXArchive;
+@class LWWQXMachineBackend;
 
 @interface LWRealMachineDisplayViewController : UIViewController
 
 - (instancetype)initWithArchive:(LWWQXArchive *)archive;
+
+/// Designated initializer. A nil backend creates the real machine backend;
+/// tests can inject a fake backend to check layout without loading ROM dumps.
+- (instancetype)initWithArchive:(LWWQXArchive *)archive
+                        backend:(LWWQXMachineBackend *)backend NS_DESIGNATED_INITIALIZER;
 
 @end

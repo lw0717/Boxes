@@ -38,14 +38,7 @@
     for (UIPress *press in presses) {
         UIKey *key = press.key;
         if (!key) continue;
-        NSNumber *usageKey = @((uint16_t)key.keyCode);
-        if ([self.activeKeyboardCodes objectForKey:usageKey] != nil) continue;
-
-        NSInteger code = [LWHardwareInputMapping keyCodeForHIDUsage:(uint16_t)key.keyCode machine:self.machine];
-        if (code < 0) continue;
-        self.activeKeyboardCodes[usageKey] = @(code);
-        [self.delegate hardwareInputController:self didKeyDown:code];
-        handled = YES;
+        if ([self handleHIDUsage:(uint16_t)key.keyCode down:YES]) handled = YES;
     }
     return handled;
 }
@@ -55,14 +48,26 @@
     for (UIPress *press in presses) {
         UIKey *key = press.key;
         if (!key) continue;
-        NSNumber *usageKey = @((uint16_t)key.keyCode);
-        NSNumber *code = self.activeKeyboardCodes[usageKey];
-        if (code == nil) continue;
-        [self.activeKeyboardCodes removeObjectForKey:usageKey];
-        [self.delegate hardwareInputController:self didKeyUp:code.integerValue];
-        handled = YES;
+        if ([self handleHIDUsage:(uint16_t)key.keyCode down:NO]) handled = YES;
     }
     return handled;
+}
+
+- (BOOL)handleHIDUsage:(uint16_t)usage down:(BOOL)down {
+    NSNumber *usageKey = @(usage);
+    if (down) {
+        if (self.activeKeyboardCodes[usageKey] != nil) return NO;
+        NSInteger code = [LWHardwareInputMapping keyCodeForHIDUsage:usage machine:self.machine];
+        if (code < 0) return NO;
+        self.activeKeyboardCodes[usageKey] = @(code);
+        [self.delegate hardwareInputController:self didKeyDown:code];
+        return YES;
+    }
+    NSNumber *code = self.activeKeyboardCodes[usageKey];
+    if (code == nil) return NO;
+    [self.activeKeyboardCodes removeObjectForKey:usageKey];
+    [self.delegate hardwareInputController:self didKeyUp:code.integerValue];
+    return YES;
 }
 
 #pragma mark - Game controller

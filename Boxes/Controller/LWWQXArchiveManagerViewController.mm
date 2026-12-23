@@ -123,8 +123,10 @@
         label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
         label.textColor = [UIColor secondaryLabelColor];
         label.text = @"还没有模拟器\n点击右上角 + 添加 ROM";
+        label.accessibilityIdentifier = @"archive.emptyHint";
         label;
     });
+    self.tableview.accessibilityIdentifier = @"archive.list";
     [self.view addSubview:self.tableview];
     [self.tableview lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.left.right.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
@@ -136,11 +138,13 @@
     UIImage *addImage = [UIImage systemImageNamed:@"plus"];
     UIBarButtonItem *addItem = [[UIBarButtonItem alloc] initWithImage:addImage style:UIBarButtonItemStylePlain target:self action:@selector(addItemOnClick:)];
     addItem.tintColor = [UIColor labelColor];
+    addItem.accessibilityIdentifier = @"archive.add";
     self.navigationItem.rightBarButtonItem = addItem;
 
     UIImage *settingImage = [UIImage systemImageNamed:@"gearshape"];
     UIBarButtonItem *settingItem = [[UIBarButtonItem alloc] initWithImage:settingImage style:UIBarButtonItemStylePlain target:self action:@selector(settingItemOnClick:)];
     settingItem.tintColor = [UIColor labelColor];
+    settingItem.accessibilityIdentifier = @"archive.settings";
     self.navigationItem.leftBarButtonItem = settingItem;
 }
 
@@ -178,6 +182,7 @@
     if (archive.machine == 1) model = @"NC3000";
     else if (archive.machine == 2) model = @"4980";
     cell.detailTextLabel.text = [NSString stringWithFormat:@"型号: %@", model];
+    cell.accessibilityIdentifier = [@"archive.cell." stringByAppendingString:name];
     cell.accessoryType = UITableViewCellAccessoryNone;
 
     // Per-emulator edit button. Tapping it does not trigger didSelectRowAtIndexPath,
@@ -187,6 +192,7 @@
     editButton.titleLabel.font = [UIFont systemFontOfSize:14.0];
     editButton.tintColor = [UIColor labelColor];
     editButton.tag = indexPath.row;
+    editButton.accessibilityIdentifier = [@"archive.edit." stringByAppendingString:name];
     [editButton addTarget:self action:@selector(editButtonOnClick:) forControlEvents:UIControlEventTouchUpInside];
     [editButton sizeToFit];
     cell.accessoryView = editButton;

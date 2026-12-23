@@ -27,6 +27,12 @@
 - (BOOL)handlePressesBegan:(NSSet<UIPress *> *)presses;
 - (BOOL)handlePressesEnded:(NSSet<UIPress *> *)presses;
 
+/// Dispatch one USB HID keyboard usage code. Returns YES when mapped and
+/// consumed; duplicate down/up events and unmapped usages return NO.
+/// Exposed so the press-handling logic can be unit-tested without synthesizing
+/// private UIKey objects.
+- (BOOL)handleHIDUsage:(uint16_t)usage down:(BOOL)down;
+
 /// Start / stop controller discovery and release any held keys.
 - (void)start;
 - (void)stop;

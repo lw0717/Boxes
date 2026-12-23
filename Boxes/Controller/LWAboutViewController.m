@@ -57,6 +57,7 @@
     self.tableview.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     self.tableview.delegate = self;
     self.tableview.dataSource = self;
+    self.tableview.accessibilityIdentifier = @"settings.table";
     [self.view addSubview:self.tableview];
     [self.tableview lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.left.right.equalTo(self.view.lw_safeAreaLayoutGuide ?: self.view);
@@ -123,6 +124,8 @@
                                    reuseIdentifier:identifier];
     }
     cell.textLabel.text = title;
+    cell.accessibilityIdentifier = [NSString stringWithFormat:@"settings.row.%ld.%ld",
+                                    (long)indexPath.section, (long)indexPath.row];
     cell.detailTextLabel.text = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
 

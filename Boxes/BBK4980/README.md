@@ -90,6 +90,7 @@ stub 满足。
 bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_test
 /tmp/bbk4980_bridge_test <systemdir> 60 /tmp/out.pbm  # 60 帧（1 秒）159×96 PBM
 /tmp/bbk4980_bridge_test --keymap <systemdir>         # 注入 0x01-0x3b，59/59 核对
+/tmp/bbk4980_bridge_test --keys <systemdir> 60 /tmp/keys.pbm  # 固定 3 次按键注入
 /tmp/bbk4980_bridge_test --game <systemdir> <gam-path> <frames> <out.pbm>
 /tmp/bbk4980_bridge_test --savetest <systemdir> <gam-path> <workdir>
 # 进度往返、原子写失败隔离、截断 flash 被拒且不污染 live flash

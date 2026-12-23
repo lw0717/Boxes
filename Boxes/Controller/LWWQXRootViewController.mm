@@ -107,6 +107,7 @@
     self.defaultScreenView = YES;
     _appliedScreenStyle = [self getScreenStyle];
     self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:_appliedScreenStyle machine:self.archive.machine delegate:self];
+    self.screenView.accessibilityIdentifier = @"emulator.screen";
 
     // The C++ emulator core is a process-global singleton shared by every
     // simulator page.  A page left on the nav stack may still have a runner

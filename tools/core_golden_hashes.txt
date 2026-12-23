@@ -1,0 +1,6 @@
+# Golden SHA-256 hashes of LCD dumps produced by tools/run_core_regression.sh.
+# Update only with --update-golden when core behavior intentionally changes.
+nc1020_pgm=726568f1f70210df22460d61e90a8872a4a4f6fdc2655c65d2f703d2ef00e15d
+nc3000_pgm=cbd4c8be85de6f2bfdcf1748b03cabb15b1dd41677aa9543963a5dd62adae712
+bbk4980_pbm=792cf28e8e0c5f7464851a3d496d321f262df1539f227420ec73811291429850
+bbk4980_keys_pbm=b58117adcb803b0a946f02660d8705b0daaf43d9dc305116e5491be18d29d300

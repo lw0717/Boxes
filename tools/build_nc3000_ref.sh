@@ -31,6 +31,7 @@ CORE_SOURCES=(
   "$S/rom.cpp" "$S/nor.cpp" "$S/nand.cpp" "$S/ram.cpp"
   "$S/dsp/dsp.cpp" "$S/sound.cpp" "$S/cmd.cpp" "$S/console.cpp"
   "$S/ansi/w65c02cpu.cpp" "$S/ansi/w65c02op.cpp"
+  "$S/flash_overlay.cpp"
   "$S/NekoDriverIO.cpp" "$S/key_new.cpp" "$S/key.cpp"
   "$S/compare/c6502.cpp" "$S/compare/pc1000bus.cpp" "$S/settings.cpp"
   "$S/spce061_bridge.cpp" "$S/iv_uart.cpp" "$S/misc/irda_link.cpp"

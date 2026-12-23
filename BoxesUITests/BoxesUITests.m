@@ -1,0 +1,127 @@
+//
+//  BoxesUITests.m
+//  BoxesUITests
+//
+//  UI smoke tests that run in the iOS Simulator without ROM dumps.
+//  Relies on accessibilityIdentifier values set in the app's controllers.
+//
+
+#import <XCTest/XCTest.h>
+
+@interface BoxesUITests : XCTestCase
+@property (nonatomic, strong) XCUIApplication *app;
+@end
+
+@implementation BoxesUITests
+
+- (void)setUp {
+    [super setUp];
+    self.continueAfterFailure = NO;
+    self.app = [[XCUIApplication alloc] init];
+    [self.app launch];
+    [self dismissFirstLaunchGuideIfPresent];
+}
+
+- (void)dismissFirstLaunchGuideIfPresent {
+    XCUIElement *guide = self.app.alerts[@"第一次使用？"];
+    if ([guide waitForExistenceWithTimeout:2.0]) {
+        [guide.buttons[@"知道了"] tap];
+    }
+}
+
+- (void)testArchiveListAndAddFormSmoke {
+    XCUIApplication *app = self.app;
+    XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:5.0]);
+    XCTAssertTrue(app.staticTexts[@"archive.emptyHint"].exists || app.tables[@"archive.list"].cells.count > 0);
+
+    [app.navigationBars.buttons[@"archive.add"] tap];
+    XCTAssertTrue([app.textFields[@"archive.add.name"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.tables[@"archive.add.table"].exists);
+    XCTAssertTrue(app.segmentedControls[@"archive.add.machine"].exists);
+    XCTAssertTrue(app.navigationBars.buttons[@"archive.add.finish"].exists);
+    XCTAssertTrue(app.navigationBars.buttons[@"archive.add.cancel"].exists);
+
+    // Empty name must be rejected and keep the user on the form.
+    [app.navigationBars.buttons[@"archive.add.finish"] tap];
+    XCTAssertTrue([app.staticTexts[@"请先输入名字"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.textFields[@"archive.add.name"].exists);
+
+    [app.navigationBars.buttons[@"archive.add.cancel"] tap];
+    XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
+}
+
+- (void)testMachineSelectionUpdatesRomSlotLabels {
+    XCUIApplication *app = self.app;
+    [app.navigationBars.buttons[@"archive.add"] tap];
+    XCUIElement *machine = app.segmentedControls[@"archive.add.machine"];
+    XCTAssertTrue([machine waitForExistenceWithTimeout:3.0]);
+
+    [machine.buttons[@"4980"] tap];
+    XCTAssertTrue([app.cells[@"archive.add.row.1.0"].staticTexts[@"8.BIN 字体 ROM"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"archive.add.row.1.1"].staticTexts[@"E.BIN 系统 ROM"].exists);
+    XCTAssertTrue(app.cells[@"archive.add.row.1.2"].staticTexts[@"游戏资料 .gam（可选）"].exists);
+
+    [app.navigationBars.buttons[@"archive.add.cancel"] tap];
+}
+
+- (void)testSettingsAndRomPoolNavigation {
+    XCUIApplication *app = self.app;
+    [app.navigationBars.buttons[@"archive.settings"] tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"settings.row.0.0"].exists);
+    XCTAssertTrue(app.cells[@"settings.row.1.0"].staticTexts[@"ROM 池"].exists);
+
+    [app.cells[@"settings.row.1.0"] tap];
+    XCTAssertTrue([app.tables[@"romPool.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.navigationBars[@"ROM 池"].exists);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+}
+
+- (void)testThemeSwitchRoundTrip {
+    XCUIApplication *app = self.app;
+    [app.navigationBars.buttons[@"archive.settings"] tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+
+    [app.cells[@"settings.row.0.1"] tap];  // 浅色
+    XCTAssertTrue([app.cells[@"settings.row.0.1"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"settings.row.0.2"] tap];  // 深色
+    XCTAssertTrue([app.cells[@"settings.row.0.2"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"settings.row.0.0"] tap];  // 跟随系统（恢复）
+    XCTAssertTrue([app.cells[@"settings.row.0.0"] waitForExistenceWithTimeout:3.0]);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
+}
+
+- (void)testArchiveEditButtonAndDeleteFlow {
+    // Debug-only launch argument seeds a ROM-less archive so the list edit /
+    // delete UI can be exercised without importing firmware.
+    [self.app terminate];
+    self.app.launchArguments = @[@"-UITestSeedArchive"];
+    [self.app launch];
+    [self dismissFirstLaunchGuideIfPresent];
+
+    XCUIApplication *app = self.app;
+    XCUIElement *cell = app.cells[@"archive.cell.UI Smoke"];
+    XCTAssertTrue([cell waitForExistenceWithTimeout:5.0]);
+
+    [app.buttons[@"archive.edit.UI Smoke"] tap];
+    XCTAssertTrue([app.textFields[@"archive.add.name"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertEqualObjects(app.textFields[@"archive.add.name"].value, @"UI Smoke");
+    [app.navigationBars.buttons[@"archive.add.cancel"] tap];
+    XCTAssertTrue([cell waitForExistenceWithTimeout:3.0]);
+
+    // Drag left past the accessory "编辑" button to reveal the delete action.
+    XCUICoordinate *start = [cell coordinateWithNormalizedOffset:CGVectorMake(0.85, 0.5)];
+    XCUICoordinate *end = [cell coordinateWithNormalizedOffset:CGVectorMake(0.05, 0.5)];
+    [start pressForDuration:0.05 thenDragToCoordinate:end];
+    XCUIElement *alert = app.alerts[@"删除模拟器？"];
+    XCTAssertTrue([alert waitForExistenceWithTimeout:3.0]);
+    [alert.buttons[@"删除"] tap];
+    XCTAssertTrue([app.staticTexts[@"archive.emptyHint"] waitForExistenceWithTimeout:3.0],
+                  @"deleted archive must leave an empty list");
+}
+
+@end
