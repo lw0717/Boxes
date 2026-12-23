@@ -106,6 +106,13 @@ bool LoadFlashFromFile(const char *path);
 // mirrors NC1020's SaveNC1020Atomic(), minus true cross-file transactionality.
 bool SaveSnapshotAtomic(const char *statePath, const char *flashPath);
 
+// Save the state captured immediately before the last key injection, paired
+// with the current flash, as an atomic state+sidecar pair. Used when the core
+// exits a .gam via BRK_HOOK: saving the live (post-BRK) state would put PC in
+// the 0x0260 BRK trap and make the next launch exit immediately. Returns false
+// if no pre-key state was captured.
+bool SavePreKeySnapshotAtomic(const char *statePath, const char *flashPath);
+
 // The core has no audio output callback wired up (confirmed by source
 // inspection). Kept for API parity with nc1020.h; always returns 0 / false.
 size_t ReadAudio(int16_t *dst, size_t frames);

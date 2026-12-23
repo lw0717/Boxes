@@ -28,6 +28,8 @@
 namespace wqx {
 namespace bk4980 {
 
+size_t StateSize();
+
 // When explicit ROM paths are given we stage them into a private temp dir;
 // its path is kept alive for the lifetime of the bridge instance.
 std::string g_staged_system_dir;
@@ -63,6 +65,12 @@ retro_frame_time_callback g_frame_time_cb = {nullptr, 0};
 uint64_t g_frame_tick_accum = 0;
 // Frames executed since Initialize(), used to derive frame_time usec.
 uint64_t g_rtc_frame_index = 0;
+// State captured right before each key injection, so a BRK_HOOK game exit can
+// be saved as the screen the user was on before pressing the exit key. Frozen
+// once shutdown is detected so further keys cannot overwrite it.
+std::vector<uint8_t> g_preKeyState;
+bool g_preKeyValid = false;
+bool g_exitDetected = false;
 
 static bool CopyFile(const char *src, const char *dst) {
     if (!src || !*src || !dst || !*dst) return false;
@@ -199,6 +207,7 @@ bool environ_cb(unsigned cmd, void *data) {
         return false;  // keep the core's fallback_log
     case RETRO_ENVIRONMENT_SHUTDOWN:
         g_shutdown = true;
+        g_exitDetected = true;  // freeze the pre-exit snapshot
         return true;
     default:
         return false;
@@ -263,6 +272,9 @@ bool Initialize(const BK4980Config &cfg) {
     g_frame_time_cb = retro_frame_time_callback{nullptr, 0};
     g_frame_tick_accum = 0;
     g_rtc_frame_index = 0;
+    g_preKeyState.clear();
+    g_preKeyValid = false;
+    g_exitDetected = false;
     std::memset(g_lcd, 0, sizeof(g_lcd));
 
     if (cfg.font_rom_path && *cfg.font_rom_path &&
@@ -318,6 +330,16 @@ void SetKey(uint8_t code) {
     if (!g_keyboard_cb) return;
     for (const KeyPair &kp : kKeyMap) {
         if (kp.code == code) {
+            // Remember the exact pre-key state so a BRK_HOOK exit can restore
+            // the screen the user was on instead of the BRK exit trap.
+            if (!g_exitDetected && !g_shutdown) {
+                size_t n = StateSize();
+                g_preKeyValid = false;
+                if (n > 0) {
+                    g_preKeyState.resize(n);
+                    g_preKeyValid = retro_serialize(&g_preKeyState[0], n);
+                }
+            }
             g_keyboard_cb(true, kp.retrok, 0, 0);
             return;
         }
@@ -510,15 +532,14 @@ bool LoadFlashFromFile(const char *path) {
 // pair is a consistent point-in-time snapshot. Two renames are not a cross-file
 // transaction, so if the flash commit fails after the state commit, roll back
 // the state to its previous bytes (or remove it) to avoid a mismatched pair.
-bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
+static bool SaveSnapshotPair(const std::vector<uint8_t> &state,
+                             const char *statePath, const char *flashPath) {
     if (!statePath || !*statePath || !flashPath || !*flashPath) return false;
     uint8_t *flash = FlashBase();
     if (!flash) return false;
 
     size_t n = StateSize();
-    if (n == 0) return false;
-    std::vector<uint8_t> state(n);
-    if (!retro_serialize(&state[0], n)) return false;
+    if (n == 0 || state.size() != n) return false;
 
     std::string stateTmp, flashTmp;
     bool stagedState = StageFile(statePath, &state[0], n, stateTmp);
@@ -563,6 +584,20 @@ bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
         return false;
     }
     return true;
+}
+
+bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
+    size_t n = StateSize();
+    if (n == 0) return false;
+    std::vector<uint8_t> state(n);
+    if (!retro_serialize(&state[0], n)) return false;
+    return SaveSnapshotPair(state, statePath, flashPath);
+}
+
+bool SavePreKeySnapshotAtomic(const char *statePath, const char *flashPath) {
+    if (!g_preKeyValid || g_preKeyState.empty() ||
+        g_preKeyState.size() != StateSize()) return false;
+    return SaveSnapshotPair(g_preKeyState, statePath, flashPath);
 }
 
 size_t ReadAudio(int16_t *, size_t) { return 0; }

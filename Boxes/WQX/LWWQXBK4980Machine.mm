@@ -148,6 +148,18 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
         if (!_shutdownLogged) {
             NSLog(@"lw0717: BK4980 core requested shutdown");
             _shutdownLogged = YES;
+            // Persist the screen from just before the exit key as the AUTO
+            // snapshot, so the next launch resumes where the user left off
+            // (e.g. the game's title/select page) instead of either the old
+            // save or the post-BRK CPU state (PC=0x0260 would exit again).
+            NSString *base = [self documentsBase];
+            NSString *rel = self.archive.autoStatesPath;
+            std::string statePath = LWAbsolutePath4980(base, rel);
+            std::string flashPath = LWAbsolutePath4980(
+                base, [self.archive flashOverlayPathForStatePath:rel]);
+            BOOL preKeySaved = wqx::bk4980::SavePreKeySnapshotAtomic(
+                statePath.c_str(), flashPath.c_str());
+            NSLog(@"lw0717: BK4980 pre-exit snapshot saved=%d", (int)preKeySaved);
             LWWQXMachineBackend *backend = self;
             dispatch_async(dispatch_get_main_queue(), ^{
                 [[NSNotificationCenter defaultCenter]
