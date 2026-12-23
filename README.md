@@ -1,6 +1,6 @@
 # Boxes（电子盒子）
 
-文曲星 NC1020 / NC3000、步步高 4980/4988 模拟器（iOS / iPadOS，当前版本 3.5(17)）。支持三机型、存档 / 还原、加速、深浅色外观；iPad 支持外接键盘 / 手柄按键映射（NC1020/NC3000 共用、4980 独立键码表，映射见 `Boxes/Utils/Input/LWHardwareInputMapping.m`），NC3000 按实物布局区分键盘，4980 有专属 60 键布局与 159×96 屏幕。NC3000 发音需自备 `061.dat` 固件；4980 的开源核心未模拟语音芯片，始终静音。存档界面可查看手动存档 / 上次进度的时间，并支持重新开始；机器内写入的闪存内容以旁文件保存在各存档旁（NC3000 为差异层、4980 为整块 flash sidecar），不会改动导入的固件。
+文曲星 NC1020 / NC3000、步步高 4980/4988 模拟器（iOS / iPadOS，当前版本 3.5(17)）。支持三机型、存档 / 还原、加速、深浅色外观与四种 LCD 显示效果（原版像素 / 边缘锐化 2×2 / 边缘锐化 3×3 / MMPX 2×）；iPad 支持外接键盘 / 手柄按键映射（NC1020/NC3000 共用、4980 独立键码表，映射见 `Boxes/Utils/Input/LWHardwareInputMapping.m`），NC3000 按实物布局区分键盘，4980 有专属 60 键布局与 159×96 屏幕。NC3000 发音需自备 `061.dat` 固件；4980 的开源核心未模拟语音芯片，始终静音。存档界面可查看手动存档 / 上次进度的时间，并支持重新开始；机器内写入的闪存内容以旁文件保存在各存档旁（NC3000 为差异层、4980 为整块 flash sidecar），不会改动导入的固件。
 
 ## 代码来源
 
@@ -27,9 +27,9 @@ NC3000 无 `061.dat` 时静音，显示与按键不受影响；4980 核心没有
 
 本项目整体以 **GPL-3.0** 开源发布，策略如下：
 
-- **许可证链**：NC3000 核心（`Boxes/NC3000/src_nc3000/`）及其上游 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) 为 GPL-3.0；SPCE061A 语音 DSP（`Boxes/NC3000/spce061a/`，含 MAME µ'nSP 部分）为 GPL-2.0-**or-later**，可升级到 v3；BBK4980 核心（`Boxes/BBK4980/src/`）为 GPL-3.0-or-later，均与 GPL-3.0 兼容。第三方组件 MBProgressHUD 为 MIT，可与 GPL-3.0 共存。
+- **许可证链**：NC3000 核心（`Boxes/NC3000/src_nc3000/`）及其上游 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) 为 GPL-3.0；SPCE061A 语音 DSP（`Boxes/NC3000/spce061a/`，含 MAME µ'nSP 部分）为 GPL-2.0-**or-later**，可升级到 v3；BBK4980 核心（`Boxes/BBK4980/src/`）为 GPL-3.0-or-later，均与 GPL-3.0 兼容。第三方组件 MBProgressHUD 与 `Boxes/View/MMPX/`（Morgan McGuire & Mara Gagiu 的 MMPX 参考实现）为 MIT，可与 GPL-3.0 共存。
 - **为什么整体是 GPL-3.0**：上述 GPL 代码以 vendored 源码方式静态链接进 App，构成衍生作品，依 copyleft 必须整体以 GPL-3.0 发布，不能改用更宽松的许可；DSP 的 `or-later` 条款允许升到 v3，故统一到 v3 是自洽且最保守的选择。
-- **合规落地**：许可证全文随包（`Boxes/NC3000/LICENSE.GPL-3.0.txt`、`SPCE061A-LICENSE.GPL-2.0.txt`、`Boxes/BBK4980/COPYING` 及子目录 `LICENSE`）；上游仓库与精确 commit 可追溯；对 vendored 源码的工具链兼容性补丁逐条标注；ROM / 固件（含 `061.dat`）与 `.gam` 一律用户自备、不入库，避免版权风险与 GPL 分发包污染。
+- **合规落地**：许可证全文随包（`Boxes/NC3000/LICENSE.GPL-3.0.txt`、`SPCE061A-LICENSE.GPL-2.0.txt`、`Boxes/BBK4980/COPYING` 及子目录 `LICENSE`、`Boxes/View/MMPX/LICENSE`）；上游仓库与精确 commit 可追溯；对 vendored 源码的工具链兼容性补丁逐条标注；ROM / 固件（含 `061.dat`）与 `.gam` 一律用户自备、不入库，避免版权风险与 GPL 分发包污染。
 - **上游溯源与补丁清单**：见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md) 与 [`Boxes/BBK4980/README.md`](Boxes/BBK4980/README.md)。
 - **未决事项**：App Store 分发与 GPL-3.0 的兼容性由项目方自行评估，详见 [`docs/NC3000_分支决策与架构说明.md`](docs/NC3000_分支决策与架构说明.md)。
 - **机型进展**：BBK4980 已作为第三机型接入（阶段 A/B 完成，真机验证通过），调研与实施记录见 [`docs/BBK4980_模拟器可行性调研.md`](docs/BBK4980_模拟器可行性调研.md)。
@@ -81,6 +81,8 @@ bash tools/run_core_regression.sh       # 三机型黄金帧哈希 + 存档/按�
 分层方案与后续计划见 [`docs/自动化测试方案.md`](docs/自动化测试方案.md)。黄金帧基线只存 LCD 转储的 SHA-256（`tools/core_golden_hashes.txt`），不含 ROM 或画面；核心行为有意变更时用 `--update-golden` 更新。
 
 修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。签名团队不写在 `project.yml` / `pbxproj` 里：如需真机签名，复制 `Config/Local.xcconfig.example` 为 `Config/Local.xcconfig` 并填入自己的 `DEVELOPMENT_TEAM`。`Config/Local.xcconfig` 已被 gitignore，仓库中只保留空的 Base 配置。
+
+设置页「显示效果」分组可切换 LCD 渲染方式：原版像素（默认，整数设备像素对齐的最近邻放大）、边缘锐化 2×2（EPX/Scale2x，每点按上下左右邻居展开 4 个纯黑白子像素）、边缘锐化 3×3（Scale3x，按周围 8 邻居展开 9 个纯黑白子像素）、MMPX 2×（专为小点阵字体设计的保方角放大）。三种放大模式均不产生灰阶；边缘锐化只在 2×2 源块呈对角棋盘格时连接斜线，避免横竖笔画交接被补成圆点；MMPX 来自 [MMPX 参考实现](https://github.com/ITotalJustice/mmpx)（Morgan McGuire & Mara Gagiu，MIT，见 `Boxes/View/MMPX/`）。真机 LCD 只有 160×80（4980 为 159×96）的点阵输出，这些选项只改变放大观感，不会凭空增加核心输出的原始分辨率；渲染实现见 `Boxes/View/LWWQXLCDRenderer.m`。
 
 设置页「存储」分组提供备份导出 / 导入：导出会把整个 Documents 目录（模拟器配置、存档、NC3000 闪存差异、4980 flash sidecar、ROM 池）打成未压缩 zip 通过系统分享面板发出；导入会校验 zip 结构、合并文件并重新加载列表，不会删除备份中不存在的现有文件。备份包含你导入的固件，体积可能很大。
 

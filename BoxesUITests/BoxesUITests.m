@@ -95,6 +95,29 @@
     XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
 }
 
+- (void)testDisplayModeSelectionRoundTrip {
+    XCUIApplication *app = self.app;
+    [app.navigationBars.buttons[@"archive.settings"] tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+
+    XCTAssertTrue(app.cells[@"settings.row.4.0"].staticTexts[@"原版像素"].exists);
+    XCTAssertTrue(app.cells[@"settings.row.4.1"].staticTexts[@"边缘锐化 2×2"].exists);
+    XCTAssertTrue(app.cells[@"settings.row.4.2"].staticTexts[@"边缘锐化 3×3"].exists);
+    XCTAssertTrue(app.cells[@"settings.row.4.3"].staticTexts[@"MMPX 2×"].exists);
+
+    [app.cells[@"settings.row.4.1"] tap];  // 边缘锐化 2×2
+    XCTAssertTrue([app.cells[@"settings.row.4.1"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"settings.row.4.2"] tap];  // 边缘锐化 3×3
+    XCTAssertTrue([app.cells[@"settings.row.4.2"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"settings.row.4.3"] tap];  // MMPX 2×
+    XCTAssertTrue([app.cells[@"settings.row.4.3"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"settings.row.4.0"] tap];  // 恢复默认原版像素
+    XCTAssertTrue([app.cells[@"settings.row.4.0"] waitForExistenceWithTimeout:3.0]);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
+}
+
 - (void)testArchiveEditButtonAndDeleteFlow {
     // Debug-only launch argument seeds a ROM-less archive so the list edit /
     // delete UI can be exercised without importing firmware.

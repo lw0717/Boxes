@@ -9,6 +9,8 @@
 #import "LWWQXLCDView.h"
 #import "LWWQXMachineBackend.h"
 #import "LWWQXLCDDecoder.h"
+#import "LWWQXLCDRenderer.h"
+#import "LWDisplaySettings.h"
 #import "UIColor+LW.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -42,6 +44,11 @@
     CGImageRef _lcdImage;
     UIImage *_lcdUIImage;
     UIColor *_backgroundColor;
+    uint8_t _backgroundGray;
+    // Optional upscaled frame (edge-aware / MMPX modes).
+    LWLCDRenderMode _renderMode;
+    UIImage *_enhancedUIImage;
+    CGSize _enhancedSize;
     // Native LCD geometry from the backend. 160x80 (NC1020/NC3000) by default;
     // BBK4980 is 159x96. Derived buffers/masks are rebuilt when it changes.
     NSUInteger _pixelW, _pixelH;
@@ -49,6 +56,52 @@
     NSUInteger _rawCapacity;    // grey 2bpp bytes or _lcd1bppBytes
     NSUInteger _iosCapacity;    // padded alpha bytes (_iosStride * _pixelH)
     NSUInteger _iosStride;      // byte-aligned alpha row stride (160)
+}
+
+- (void)invalidateEnhancedImage {
+    _enhancedUIImage = nil;
+    _enhancedSize = CGSizeZero;
+}
+
+// Build the small enhanced frame (2x/3x subpixels). It is later drawn into
+// the same aligned rect as the pixel mode with nearest-neighbour scaling, so
+// no mode leaves an uncovered border.
+- (void)rebuildEnhancedImageForSize:(CGSize)size {
+    NSUInteger outW = 0, outH = 0;
+    uint8_t *alpha = NULL;
+
+    if (_renderMode == LWLCDRenderModeMMPX) {
+        outW = _pixelW * 2;
+        outH = _pixelH * 2;
+        if (!LWWQXLCDRenderMMPX(_iosLcdBuffer, _pixelW, _pixelH, _iosStride, &alpha)) {
+            return;
+        }
+    } else {
+        NSUInteger factor = (_renderMode == LWLCDRenderModeScale2x) ? 2 : 3;
+        outW = _pixelW * factor;
+        outH = _pixelH * factor;
+        if (!LWWQXLCDRenderScaleX(_iosLcdBuffer, _pixelW, _pixelH, _iosStride,
+                                  factor, outW, outH, &alpha)) {
+            return;
+        }
+    }
+
+    CGImageRef image = LWWQXLCDCreateGrayImage(alpha, outW, outH, _backgroundGray);
+    free(alpha);
+    if (!image) return;
+    // UIImage handles UIKit's flipped drawRect: coordinate system.
+    [self invalidateEnhancedImage];
+    _enhancedUIImage = [UIImage imageWithCGImage:image];
+    CGImageRelease(image);
+    _enhancedSize = size;
+}
+
+- (void)displayModeDidChange:(NSNotification *)notification {
+    LWLCDRenderMode mode = [LWDisplaySettings sharedManager].renderMode;
+    if (mode == _renderMode) return;
+    _renderMode = mode;
+    [self invalidateEnhancedImage];
+    [self setNeedsDisplay];
 }
 
 // (Re)allocate the raw/alpha buffers and rebuild the CGImage mask for the
@@ -88,6 +141,7 @@
                                   (size_t)_iosStride, provider, decode, false);
     CGDataProviderRelease(provider);
     _lcdUIImage = [UIImage imageWithCGImage:_lcdImage];
+    [self invalidateEnhancedImage];
     _lastDrawValid = NO;
 }
 
@@ -96,6 +150,17 @@
     [self rebuildGeometryForWidth:LCD_WIDTH height:LCD_HEIGHT];
 
     _backgroundColor = [UIColor lcdBackgroundColor];
+    CGFloat red = 0, green = 0, blue = 0, alpha = 0;
+    if ([_backgroundColor getRed:&red green:&green blue:&blue alpha:&alpha]) {
+        _backgroundGray = (uint8_t)llround(((red + green + blue) / 3.0) * 255.0);
+    } else {
+        _backgroundGray = 0xC1;
+    }
+    _renderMode = [LWDisplaySettings sharedManager].renderMode;
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(displayModeDidChange:)
+                                                 name:LWLCDRenderModeDidChangeNotification
+                                               object:nil];
     self.opaque = YES;
     self.contentMode = UIViewContentModeRedraw;
 }
@@ -128,8 +193,10 @@
 }
 
 - (void) dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     CGImageRelease(_lcdImage);
     _lcdImage = NULL;
+    [self invalidateEnhancedImage];
     free(_wqcLcdBuffer);
     free(_lastWqcBuffer);
     free(_iosLcdBuffer);
@@ -209,9 +276,26 @@
     CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
 
     if (_lastDrawValid) {
-        [_lcdUIImage drawInRect:CGRectMake(0, 0, size.width - 1, size.height - 1)
-                      blendMode:kCGBlendModeSourceOut
-                          alpha:1.0f];
+        // Every mode draws into the same integer-device-pixel aligned rect,
+        // so switching modes never changes the outer border.
+        CGFloat scale = self.window ? self.window.screen.scale : UIScreen.mainScreen.scale;
+        CGRect aligned = LWWQXLCDPixelAlignedDrawRect(size, _pixelW, _pixelH, scale);
+        if (_renderMode == LWLCDRenderModePixel) {
+            [_lcdUIImage drawInRect:aligned
+                          blendMode:kCGBlendModeSourceOut
+                              alpha:1.0f];
+        } else {
+            if (!_enhancedUIImage || !CGSizeEqualToSize(_enhancedSize, size)) {
+                [self rebuildEnhancedImageForSize:size];
+            }
+            if (_enhancedUIImage) {
+                [_enhancedUIImage drawInRect:aligned];
+            } else {
+                [_lcdUIImage drawInRect:aligned
+                              blendMode:kCGBlendModeSourceOut
+                                  alpha:1.0f];
+            }
+        }
     }
 
     if (sleeping) {
@@ -250,6 +334,7 @@
     // CoreGraphics work is skipped.  layer.contents is checked so a discarded
     // backing store is repainted.  Sleep is part of the displayed state too.
     if (_lastDrawValid && self.layer.contents != nil &&
+        (_renderMode == LWLCDRenderModePixel || _enhancedUIImage != nil) &&
         greyMode == _lastGreyMode &&
         sleeping == _lastMachineSleeping &&
         CGSizeEqualToSize(size, _lastDrawSize) &&
@@ -260,6 +345,7 @@
     LWWQXLCDDecodeFrame(_wqcLcdBuffer, _rawCapacity, greyMode,
                         _pixelW, _pixelH, _alpha1bpp, _alpha2bpp,
                         _iosLcdBuffer, _iosCapacity);
+    [self invalidateEnhancedImage];
 
     memcpy(_lastWqcBuffer, _wqcLcdBuffer, rawBytes);
     _lastGreyMode = greyMode;

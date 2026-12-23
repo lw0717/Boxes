@@ -9,6 +9,7 @@
 #import "LWAboutViewController.h"
 #import "LWAutolayout.h"
 #import "LWThemeManager.h"
+#import "LWDisplaySettings.h"
 #import "LWWQXRomPool.h"
 #import "LWWQXRomPoolViewController.h"
 #import "LWTipViewController.h"
@@ -41,6 +42,10 @@
                                            selector:@selector(themeDidChange:)
                                                name:LWThemeDidChangeNotification
                                              object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(displayModeDidChange:)
+                                               name:LWLCDRenderModeDidChangeNotification
+                                             object:nil];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -67,7 +72,7 @@
 }
 
 - (void)setupData {
-    self.headerTitles = @[@"外观", @"存储", @"支持", @"关于"];
+    self.headerTitles = @[@"外观", @"存储", @"支持", @"关于", @"显示效果"];
     self.titles = @[
         @[
             [LWThemeManager titleForMode:LWThemeModeSystem],
@@ -84,6 +89,11 @@
             @"开源地址",
             @"联系我们",
             @"版本号",
+        ], @[
+            [LWDisplaySettings titleForMode:LWLCDRenderModePixel],
+            [LWDisplaySettings titleForMode:LWLCDRenderModeScale2x],
+            [LWDisplaySettings titleForMode:LWLCDRenderModeScale3x],
+            [LWDisplaySettings titleForMode:LWLCDRenderModeMMPX],
         ],
     ];
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
@@ -117,6 +127,7 @@
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *title = self.titles[indexPath.section][indexPath.row];
     BOOL isThemeRow = (indexPath.section == 0);
+    BOOL isDisplayRow = (indexPath.section == self.headerTitles.count - 1);
     NSString *identifier = isThemeRow ? @"SettingCellDefault" : @"SettingCellValue1";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:identifier];
     if (!cell) {
@@ -134,6 +145,15 @@
         cell.accessoryType = [self themeModeForRow:indexPath.row] == selected
             ? UITableViewCellAccessoryCheckmark
             : UITableViewCellAccessoryNone;
+        return cell;
+    }
+
+    if (isDisplayRow) {
+        LWLCDRenderMode mode = [self displayModeForRow:indexPath.row];
+        cell.accessoryType = mode == [LWDisplaySettings sharedManager].renderMode
+            ? UITableViewCellAccessoryCheckmark
+            : UITableViewCellAccessoryNone;
+        cell.detailTextLabel.text = [LWDisplaySettings detailForMode:mode];
         return cell;
     }
 
@@ -173,6 +193,13 @@
     if (indexPath.section == 0) {
         [[LWThemeManager sharedManager] setMode:[self themeModeForRow:indexPath.row]];
         [tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationAutomatic];
+        return;
+    }
+
+    if (indexPath.section == self.headerTitles.count - 1) {
+        // setRenderMode: posts LWLCDRenderModeDidChangeNotification, which
+        // refreshes this table via displayModeDidChange:.
+        [[LWDisplaySettings sharedManager] setRenderMode:[self displayModeForRow:indexPath.row]];
         return;
     }
 
@@ -259,7 +286,21 @@
     }
 }
 
+- (LWLCDRenderMode)displayModeForRow:(NSInteger)row {
+    switch (row) {
+        case 0: return LWLCDRenderModePixel;
+        case 1: return LWLCDRenderModeScale2x;
+        case 2: return LWLCDRenderModeScale3x;
+        case 3: return LWLCDRenderModeMMPX;
+        default: return LWLCDRenderModePixel;
+    }
+}
+
 - (void)themeDidChange:(NSNotification *)notification {
+    [self.tableview reloadData];
+}
+
+- (void)displayModeDidChange:(NSNotification *)notification {
     [self.tableview reloadData];
 }
 
