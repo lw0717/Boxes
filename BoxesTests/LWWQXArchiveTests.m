@@ -65,4 +65,16 @@
     XCTAssertEqualObjects(out[@"real_machine_display"], @YES);
 }
 
+- (void)testLoadStateWarningMessageMentionsFlashOnlyForNC3000AndBK4980 {
+    LWWQXArchive *archive = [[LWWQXArchive alloc] init];
+    archive.machine = 0;
+    XCTAssertEqualObjects(archive.loadStateWarningMessage, @"当前未保存的进度将会丢失。");
+    archive.machine = 1;
+    XCTAssertEqualObjects(archive.loadStateWarningMessage,
+                          @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。");
+    archive.machine = 2;
+    XCTAssertEqualObjects(archive.loadStateWarningMessage,
+                          @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。");
+}
+
 @end

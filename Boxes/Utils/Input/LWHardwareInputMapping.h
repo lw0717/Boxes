@@ -17,7 +17,7 @@
 /// shoulder.l/r.  Names are case-insensitive.
 + (NSInteger)keyCodeForGamepadButton:(NSString *)name machine:(NSInteger)machine;
 
-/// Shown in Settings so users know what the external devices do.
+/// Per-machine help text describing external keyboard / gamepad mappings.
 + (NSString *)helpTextForMachine:(NSInteger)machine;
 
 @end

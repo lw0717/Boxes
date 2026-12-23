@@ -441,6 +441,7 @@
         self.archive.flsName = @"obj_nc1020.fls";
         self.archive.norFlashName = @"archive_nc1020.fls";
         self.archive.statesName = @"archive_nc1020.sts";
+        self.archive.gamName = nil;
     }
     [self syncFileSelectionFlags];
     [self.tableview reloadData];
@@ -458,6 +459,7 @@
     [MBProgressHUD lw_showLoading:@"正在导入文件" toView:self.view];
     NSError *coordinationError = nil;
     __block BOOL imported = NO;
+    __block NSString *failureMessage = nil;
     NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] init];
     [coordinator coordinateReadingItemAtURL:sourceURL options:0 error:&coordinationError byAccessor:^(NSURL *newURL) {
         NSError *readError = nil;
@@ -480,6 +482,7 @@
                 NSLog(@"lw0717: BK4980 ROM size mismatch slot=%zd got=%lu expected=%lu",
                       (long)self.selectedFileSlot, (unsigned long)fileData.length,
                       (unsigned long)expected);
+                failureMessage = @"8.BIN / E.BIN 必须为 2 MiB（2097152 字节）";
                 return;
             }
         }
@@ -551,7 +554,7 @@
     [sourceURL stopAccessingSecurityScopedResource];
 
     if (coordinationError) NSLog(@"lw0717: ROM import coordination failed: %@", coordinationError);
-    NSString *message = imported ? @"导入文件成功" : @"获取文件失败";
+    NSString *message = imported ? @"导入文件成功" : (failureMessage ?: @"获取文件失败");
     if (imported && urls.count > 1) {
         message = [message stringByAppendingString:@"（一次仅支持一个文件）"];
     }

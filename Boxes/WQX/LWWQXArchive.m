@@ -228,6 +228,12 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
     return [stateRelativePath stringByAppendingString:@".flash"];
 }
 
+- (NSString *)loadStateWarningMessage {
+    return (self.machine == 1 || self.machine == 2)
+        ? @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
+        : @"当前未保存的进度将会丢失。";
+}
+
 - (NSString *)nandPath {
     return [self pooledPathForSlot:LWWQXRomSlotNAND privateName:self.nandName];
 }

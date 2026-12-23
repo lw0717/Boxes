@@ -11,6 +11,7 @@
 // ROMs are never read from anywhere under the repository.
 #include "bk4980_bridge.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -40,12 +41,27 @@ static bool WriteFileBytes(const char *path, const std::vector<uint8_t> &data) {
     return wrote == data.size();
 }
 
+// Create <workdir> if missing so --savetest / --verify work with a fresh path.
+static bool EnsureDir(const char *path) {
+    if (!path || !*path) return false;
+    struct stat st;
+    if (::stat(path, &st) == 0) return S_ISDIR(st.st_mode);
+    if (errno != ENOENT) return false;
+    if (::mkdir(path, 0700) == 0) return true;
+    // Another process may have created it; EEXIST is only OK for a directory.
+    return errno == EEXIST && ::stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
 // Verify that a snapshot (state + flash sidecar) really round-trips in-game
 // progress. The core's state excludes flash, so a game progress byte written
 // into flash must come back via LoadFlashFromFile. We inject a marker into a
 // game-data flash page, save, wipe the live flash, reload state+flash in the
 // same order the App backend uses, then confirm the marker is restored.
 static int RunSaveTest(const char *systemDir, const char *gamPath, const char *workDir) {
+    if (!EnsureDir(workDir)) {
+        std::fprintf(stderr, "savetest: cannot create workdir: %s\n", workDir);
+        return 1;
+    }
     wqx::bk4980::BK4980Config cfg;
     cfg.system_dir = systemDir;
     if (!wqx::bk4980::Initialize(cfg)) {
@@ -210,6 +226,10 @@ static int RunKeymapTest(const char *systemDir) {
 // Uses only the public bridge API; sys_state offsets match src/libretro.c:
 // _STCTCON=0x22e, _RTCSEC=0x234, _RTCMIN=0x235, _RTCHR=0x236.
 static int RunVerifyTest(const char *systemDir, const char *workDir) {
+    if (!EnsureDir(workDir)) {
+        std::fprintf(stderr, "verify: cannot create workdir: %s\n", workDir);
+        return 1;
+    }
     wqx::bk4980::BK4980Config cfg;
     cfg.system_dir = systemDir;
     if (!wqx::bk4980::Initialize(cfg)) {

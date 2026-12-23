@@ -84,6 +84,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable NSDate *)autoStateDate;
 /// NC3000 keeps writable flash differences beside each snapshot.
 - (NSString *)flashOverlayPathForStatePath:(NSString *)stateRelativePath;
+/// Warning shown before restoring a snapshot. NC3000/BBK4980 roll back
+/// in-machine flash together with CPU/RAM; NC1020's NOR backup does not.
+- (NSString *)loadStateWarningMessage;
 - (NSString *)nandPath;
 - (NSString *)nand0Path;
 - (NSString *)dspFirmwarePath;

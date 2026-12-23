@@ -345,7 +345,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
         return;
     }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复存档？"
-                                                                   message:@"当前未保存的进度将会丢失。"
+                                                                   message:[self.archive loadStateWarningMessage]
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
