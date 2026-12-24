@@ -228,6 +228,13 @@
     return 44.0;
 }
 
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 1 && self.archive.machine == LWWQXMachineTypeBK4980) {
+        return @"添加 .gam 后启动会直接进入游戏，不经过学习机系统菜单（功能区也会隐藏）；不添加则以完整学习机启动。";
+    }
+    return nil;
+}
+
 - (nonnull UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(nonnull NSIndexPath *)indexPath {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:AddCellReuseIdentifier];
     if (!cell) {
