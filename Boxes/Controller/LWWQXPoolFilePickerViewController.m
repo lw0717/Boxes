@@ -10,7 +10,7 @@
 @interface LWWQXPoolFilePickerViewController () <UITableViewDelegate, UITableViewDataSource>
 
 @property (nonatomic, copy) NSString *slot;
-@property (nonatomic, assign) NSInteger machine;
+@property (nonatomic, assign) LWWQXMachineType machine;
 @property (nonatomic, weak) id<LWWQXPoolFilePickerDelegate> delegate;
 @property (nonatomic, copy) NSArray<NSDictionary *> *entries;
 @property (nonatomic, strong) UITableView *tableview;
@@ -20,7 +20,7 @@
 
 @implementation LWWQXPoolFilePickerViewController
 
-- (instancetype)initWithSlot:(NSString *)slot machine:(NSInteger)machine delegate:(id<LWWQXPoolFilePickerDelegate>)delegate {
+- (instancetype)initWithSlot:(NSString *)slot machine:(LWWQXMachineType)machine delegate:(id<LWWQXPoolFilePickerDelegate>)delegate {
     if (self = [super init]) {
         self.slot = slot;
         self.machine = machine;
@@ -100,14 +100,20 @@
     NSDictionary *entry = self.entries[indexPath.row];
     NSString *name = entry[@"name"] ?: @"";
     NSString *kind = entry[@"kind"] ?: @"固件文件";
+    LWWQXMachineType machine = (LWWQXMachineType)[entry[@"machine"] integerValue];
     NSNumber *size = entry[@"size"] ?: @0;
     NSArray *owners = entry[@"archiveNames"] ?: @[];
 
+    // This picker is flat (not grouped by model), so prefix the kind with the
+    // model name to disambiguate e.g. NC1020 .bin from 4980 8.BIN / E.BIN.
+    NSString *displayKind = machine == LWWQXMachineTypeUnknown
+        ? kind
+        : [NSString stringWithFormat:@"%@ · %@", LWWQXMachineDisplayName(machine), kind];
     NSString *hash = name.stringByDeletingPathExtension;
     if (hash.length > 8) hash = [hash substringToIndex:8];
     NSString *sizeText = [NSByteCountFormatter stringFromByteCount:size.longLongValue
                                                          countStyle:NSByteCountFormatterCountStyleFile];
-    cell.textLabel.text = hash.length ? [NSString stringWithFormat:@"%@ (%@)", kind, hash] : kind;
+    cell.textLabel.text = hash.length ? [NSString stringWithFormat:@"%@ (%@)", displayKind, hash] : displayKind;
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · 被 %lu 个模拟器使用：%@",
         sizeText, (unsigned long)owners.count,
         owners.count ? [owners componentsJoinedByString:@"、"] : @"无"];

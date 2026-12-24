@@ -8,11 +8,12 @@
 //
 
 #import "LWGridKeyboardView.h"
+#import "LWWQXArchive.h"
 
 @interface LWSpecialKeyboardView : LWGridKeyboardView
 
-/// 0 = NC1020, 1 = NC3000, 2 = BBK4980.  Landscape puts 电源 on its own row
-/// and the other six in a 2-column grid; portrait shows all seven in one row.
-- (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine landscape:(BOOL)landscape;
+/// Landscape puts 电源 on its own row and the other six in a 2-column grid;
+/// portrait shows all seven in one row.
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine landscape:(BOOL)landscape;
 
 @end

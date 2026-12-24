@@ -10,7 +10,23 @@
 #import "LWWQXArchive.h"
 #import "LWWQXArchiveManager.h"
 #import "LWWQXRomPool.h"
+#import "LWWQXRomPoolViewController.h"
+#import "LWWQXPoolFilePickerViewController.h"
 #import "LWFileTools.h"
+
+/// Expose the VC's internal grouped lookup / delete helpers for testing.
+@interface LWWQXRomPoolViewController (LWTesting)
+- (nullable NSDictionary *)entryAtIndexPath:(NSIndexPath *)indexPath;
+- (void)deleteUnreferencedRomNamed:(NSString *)name;
+@end
+
+/// Minimal delegate for picker tests that only inspect table rows.
+@interface LWWQXPoolFilePickerTestDelegate : NSObject <LWWQXPoolFilePickerDelegate>
+@end
+@implementation LWWQXPoolFilePickerTestDelegate
+- (void)poolFilePicker:(LWWQXPoolFilePickerViewController *)picker didPickPoolName:(NSString *)poolName {}
+- (void)poolFilePickerDidRequestSystemFiles:(LWWQXPoolFilePickerViewController *)picker {}
+@end
 
 @interface LWWQXRomPoolTests : XCTestCase
 @property (nonatomic, copy) NSString *base;
@@ -36,6 +52,8 @@
     NSString *pool = [self.base stringByAppendingPathComponent:[LWWQXRomPool poolDirectoryName]];
     for (NSString *name in self.poolFilesToClean) {
         [[NSFileManager defaultManager] removeItemAtPath:[pool stringByAppendingPathComponent:name] error:nil];
+        [[NSFileManager defaultManager] removeItemAtPath:
+         [pool stringByAppendingPathComponent:[NSString stringWithFormat:@".%@.slot", name]] error:nil];
     }
     NSString *scratch = [self.base stringByAppendingPathComponent:self.scratchDirName];
     [[NSFileManager defaultManager] removeItemAtPath:scratch error:nil];
@@ -403,9 +421,9 @@
 
     NSMutableDictionary *byName = [NSMutableDictionary dictionary];
     for (NSDictionary *entry in [LWWQXRomPool poolEntries]) byName[entry[@"name"]] = entry;
-    XCTAssertEqualObjects(byName[rom][@"kind"], @"NC3000 NOR 引导固件");
-    XCTAssertEqualObjects(byName[nand][@"kind"], @"NC3000 NAND 系统固件");
-    XCTAssertEqualObjects(byName[nand0][@"kind"], @"NC3000 NAND0 合成区");
+    XCTAssertEqualObjects(byName[rom][@"kind"], @"NOR 引导固件");
+    XCTAssertEqualObjects(byName[nand][@"kind"], @"NAND 系统固件");
+    XCTAssertEqualObjects(byName[nand0][@"kind"], @"NAND0 合成区");
     XCTAssertEqualObjects(byName[dsp][@"kind"], @"061 发音固件");
 
     if (previous) saved[archive.name] = previous; else [saved removeObjectForKey:archive.name];
@@ -456,11 +474,367 @@
     NSArray *entries = [LWWQXRomPool poolEntries];
     for (NSDictionary *entry in entries) {
         if ([entry[@"name"] isEqualToString:orphanNand]) {
-            XCTAssertEqualObjects(entry[@"kind"], @"NC3000 NAND 系统固件（未使用）");
+            XCTAssertEqualObjects(entry[@"kind"], @"NAND 系统固件（未使用）");
             return;
         }
     }
     XCTFail(@"orphan pool entry not found");
+}
+
+- (void)testPoolEntriesReportMachineBySlotThenExtension {
+    NSError *error = nil;
+    NSString *bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-BIN"]
+                                      originalName:@"obj_lu.bin" outCopied:NULL error:&error];
+    NSString *nor = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-NOR"]
+                                      originalName:@"nc3000.nor" outCopied:NULL error:&error];
+    NSString *nand = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-NAND"]
+                                       originalName:@"nc3000.nand" outCopied:NULL error:&error];
+    NSString *dat = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-DSP"]
+                                      originalName:@"061.dat" outCopied:NULL error:&error];
+    NSString *bk8 = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-BK8"]
+                                      originalName:@"8.BIN" outCopied:NULL error:&error];
+    NSString *gam = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-GAM"]
+                                      originalName:@"save.gam" outCopied:NULL error:&error];
+    NSString *other = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MACH-OTHER"]
+                                        originalName:@"unknown.xyz" outCopied:NULL error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[bin, nor, nand, dat, bk8, gam, other]];
+
+    // Two separate archives: one NC3000 and one BK4980, matching real data.
+    LWWQXArchive *nc3000 = [[LWWQXArchive alloc] initWithName:@"machineOwnerNC3000" directory:self.scratchDirName];
+    nc3000.machine = LWWQXMachineTypeNC3000;
+    [nc3000 setPoolName:nor forSlot:LWWQXRomSlotROM];
+    [nc3000 setPoolName:nand forSlot:LWWQXRomSlotNAND];
+    [nc3000 setPoolName:dat forSlot:LWWQXRomSlotDSP];
+    LWWQXArchive *bk4980 = [[LWWQXArchive alloc] initWithName:@"machineOwnerBK4980" directory:self.scratchDirName];
+    bk4980.machine = LWWQXMachineTypeBK4980;
+    [bk4980 setPoolName:bk8 forSlot:LWWQXRomSlotBK8];
+    [bk4980 setPoolName:gam forSlot:LWWQXRomSlotGAM];
+    LWWQXArchiveManager *mgr = [LWWQXArchiveManager sharedInstance];
+    NSMutableDictionary *saved = [mgr.archives mutableCopy] ?: [NSMutableDictionary dictionary];
+    id previousNC3000 = saved[nc3000.name];
+    id previousBK4980 = saved[bk4980.name];
+    saved[nc3000.name] = nc3000;
+    saved[bk4980.name] = bk4980;
+    [mgr setValue:saved forKey:@"archives"];
+
+    NSMutableDictionary<NSString *, NSNumber *> *machines = [NSMutableDictionary dictionary];
+    for (NSDictionary *entry in [LWWQXRomPool poolEntries]) machines[entry[@"name"]] = entry[@"machine"];
+    XCTAssertEqualObjects(machines[bin], @(LWWQXMachineTypeNC1020));     // orphan .bin -> NC1020
+    XCTAssertEqualObjects(machines[nor], @(LWWQXMachineTypeNC3000));     // NC3000 ROM slot
+    XCTAssertEqualObjects(machines[nand], @(LWWQXMachineTypeNC3000));    // NC3000 NAND slot
+    XCTAssertEqualObjects(machines[dat], @(LWWQXMachineTypeNC3000));     // NC3000 DSP slot
+    XCTAssertEqualObjects(machines[bk8], @(LWWQXMachineTypeBK4980));     // 4980 BK8 slot
+    XCTAssertEqualObjects(machines[gam], @(LWWQXMachineTypeBK4980));     // 4980 GAM slot
+    XCTAssertEqualObjects(machines[other], @(LWWQXMachineTypeUnknown));  // unknown extension
+
+    if (previousNC3000) saved[nc3000.name] = previousNC3000; else [saved removeObjectForKey:nc3000.name];
+    if (previousBK4980) saved[bk4980.name] = previousBK4980; else [saved removeObjectForKey:bk4980.name];
+    [mgr setValue:saved forKey:@"archives"];
+}
+
+- (void)testRomPoolViewControllerGroupsByModelWithModelSectionTitles {
+    NSError *error = nil;
+    NSString *bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"UI-BIN"]
+                                      originalName:@"obj_lu.bin" outCopied:NULL error:&error];
+    NSString *nor = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"UI-NOR"]
+                                      originalName:@"nc3000.nor" outCopied:NULL error:&error];
+    NSString *gam = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"UI-GAM"]
+                                      originalName:@"save.gam" outCopied:NULL error:&error];
+    NSString *other = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"UI-OTHER"]
+                                        originalName:@"unknown.xyz" outCopied:NULL error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[bin, nor, gam, other]];
+
+    LWWQXRomPoolViewController *vc = [[LWWQXRomPoolViewController alloc] init];
+    (void)vc.view;  // triggers viewDidLoad -> reloadEntries
+    NSArray<NSString *> *titles = [vc valueForKey:@"sectionTitles"];
+    NSArray<NSArray<NSDictionary *> *> *sections = [vc valueForKey:@"sections"];
+    XCTAssertEqual(titles.count, sections.count);
+    XCTAssertFalse([titles containsObject:@"共享的 ROM 文件（相同固件只存一份）"]);
+
+    id<UITableViewDataSource> dataSource = (id<UITableViewDataSource>)vc;
+    UITableView *tableView = [vc valueForKey:@"tableview"];
+    XCTAssertEqual([dataSource numberOfSectionsInTableView:tableView], titles.count);
+    NSMutableDictionary<NSString *, NSString *> *titleByName = [NSMutableDictionary dictionary];
+    for (NSInteger s = 0; s < titles.count; s++) {
+        XCTAssertEqualObjects([dataSource tableView:tableView titleForHeaderInSection:s], titles[s]);
+        XCTAssertEqual([dataSource tableView:tableView numberOfRowsInSection:s], sections[s].count);
+        for (NSDictionary *entry in sections[s]) titleByName[entry[@"name"]] = titles[s];
+    }
+    XCTAssertEqualObjects(titleByName[bin], @"NC1020");
+    XCTAssertEqualObjects(titleByName[nor], @"NC3000");
+    XCTAssertEqualObjects(titleByName[gam], @"4980");
+    XCTAssertEqualObjects(titleByName[other], @"其他");
+
+    NSString * (^cellTitleForEntry)(NSString *) = ^NSString *(NSString *name) {
+        for (NSInteger s = 0; s < sections.count; s++) {
+            for (NSInteger r = 0; r < sections[s].count; r++) {
+                if ([sections[s][r][@"name"] isEqualToString:name]) {
+                    NSIndexPath *ip = [NSIndexPath indexPathForRow:r inSection:s];
+                    return [dataSource tableView:tableView cellForRowAtIndexPath:ip].textLabel.text ?: @"";
+                }
+            }
+        }
+        return nil;
+    };
+    XCTAssertTrue([cellTitleForEntry(bin) containsString:@"ROM 固件"]);
+    XCTAssertTrue([cellTitleForEntry(nor) containsString:@"NOR 引导固件"]);
+    XCTAssertTrue([cellTitleForEntry(gam) containsString:@"游戏资料 (.gam)"]);
+    for (NSString *name in @[bin, nor, gam, other]) {
+        NSString *text = cellTitleForEntry(name);
+        // Only the kind part is checked: the 8-hex-char hash can contain "4980" by chance.
+        NSRange hashRange = [text rangeOfString:@" (" options:NSLiteralSearch];
+        NSString *kindPart = hashRange.location == NSNotFound
+            ? text : [text substringToIndex:hashRange.location];
+        XCTAssertFalse([kindPart containsString:@"NC1020"], @"%@", kindPart);
+        XCTAssertFalse([kindPart containsString:@"NC3000"], @"%@", kindPart);
+        XCTAssertFalse([kindPart containsString:@"4980"], @"%@", kindPart);
+    }
+}
+
+- (void)testRomPoolViewControllerGroupedSwipeDeleteTargetsSelectedSection {
+    NSError *error = nil;
+    NSString *orphanBin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"DEL-BIN"]
+                                            originalName:@"obj_lu.bin" outCopied:NULL error:&error];
+    NSString *orphanNand = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"DEL-NAND"]
+                                             originalName:@"nc3000.nand" outCopied:NULL error:&error];
+    NSString *usedGam = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"DEL-GAM"]
+                                          originalName:@"save.gam" outCopied:NULL error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[orphanBin, orphanNand, usedGam]];
+
+    LWWQXArchive *owner = [[LWWQXArchive alloc] initWithName:@"deleteOwner" directory:self.scratchDirName];
+    owner.machine = LWWQXMachineTypeBK4980;
+    [owner setPoolName:usedGam forSlot:LWWQXRomSlotGAM];
+    LWWQXArchiveManager *mgr = [LWWQXArchiveManager sharedInstance];
+    NSMutableDictionary *saved = [mgr.archives mutableCopy] ?: [NSMutableDictionary dictionary];
+    id previous = saved[owner.name];
+    saved[owner.name] = owner;
+    [mgr setValue:saved forKey:@"archives"];
+
+    LWWQXRomPoolViewController *vc = [[LWWQXRomPoolViewController alloc] init];
+    (void)vc.view;
+    NSArray<NSString *> *titles = [vc valueForKey:@"sectionTitles"];
+    NSArray<NSArray<NSDictionary *> *> *sections = [vc valueForKey:@"sections"];
+    XCTAssertTrue([titles containsObject:@"NC1020"]);
+    XCTAssertTrue([titles containsObject:@"NC3000"]);
+    XCTAssertTrue([titles containsObject:@"4980"]);
+
+    NSIndexPath * (^pathForName)(NSString *) = ^NSIndexPath *(NSString *name) {
+        for (NSInteger s = 0; s < sections.count; s++) {
+            for (NSInteger r = 0; r < sections[s].count; r++) {
+                if ([sections[s][r][@"name"] isEqualToString:name]) {
+                    return [NSIndexPath indexPathForRow:r inSection:s];
+                }
+            }
+        }
+        return nil;
+    };
+    id<UITableViewDataSource, UITableViewDelegate> dataSource = (id)vc;
+    UITableView *tableView = [vc valueForKey:@"tableview"];
+    NSIndexPath *binPath = pathForName(orphanBin);
+    NSIndexPath *nandPath = pathForName(orphanNand);
+    NSIndexPath *gamPath = pathForName(usedGam);
+    NSIndexPath *outOfRange = [NSIndexPath indexPathForRow:0 inSection:99];
+    XCTAssertNotNil(binPath);
+    XCTAssertNotNil(nandPath);
+    XCTAssertNotNil(gamPath);
+    XCTAssertEqualObjects([vc entryAtIndexPath:binPath][@"name"], orphanBin);
+    XCTAssertEqualObjects([vc entryAtIndexPath:nandPath][@"name"], orphanNand);
+    XCTAssertEqualObjects([vc entryAtIndexPath:gamPath][@"name"], usedGam);
+    XCTAssertNil([vc entryAtIndexPath:outOfRange]);
+    XCTAssertNotEqual(binPath.section, nandPath.section);
+
+    XCTAssertEqual([dataSource tableView:tableView editingStyleForRowAtIndexPath:binPath],
+                   UITableViewCellEditingStyleDelete);
+    XCTAssertEqual([dataSource tableView:tableView editingStyleForRowAtIndexPath:nandPath],
+                   UITableViewCellEditingStyleDelete);
+    XCTAssertEqual([dataSource tableView:tableView editingStyleForRowAtIndexPath:gamPath],
+                   UITableViewCellEditingStyleNone);
+    XCTAssertEqual([dataSource tableView:tableView editingStyleForRowAtIndexPath:outOfRange],
+                   UITableViewCellEditingStyleNone);
+    // Referenced / out-of-range rows must not trigger a delete confirmation.
+    [dataSource tableView:tableView commitEditingStyle:UITableViewCellEditingStyleDelete forRowAtIndexPath:gamPath];
+    [dataSource tableView:tableView commitEditingStyle:UITableViewCellEditingStyleDelete forRowAtIndexPath:outOfRange];
+    XCTAssertNil(vc.presentedViewController);
+
+    // Deleting by the name resolved from the second section removes only that file.
+    [vc deleteUnreferencedRomNamed:[vc entryAtIndexPath:nandPath][@"name"]];
+    XCTAssertFalse([[NSFileManager defaultManager] fileExistsAtPath:
+                    [[LWWQXRomPool ensurePoolDirectory] stringByAppendingPathComponent:orphanNand]]);
+    XCTAssertTrue([[NSFileManager defaultManager] fileExistsAtPath:
+                   [[LWWQXRomPool ensurePoolDirectory] stringByAppendingPathComponent:orphanBin]]);
+    NSMutableArray<NSString *> *remainingNames = [NSMutableArray array];
+    for (NSArray<NSDictionary *> *group in [vc valueForKey:@"sections"]) {
+        for (NSDictionary *entry in group) [remainingNames addObject:entry[@"name"]];
+    }
+    XCTAssertFalse([remainingNames containsObject:orphanNand]);
+    XCTAssertTrue([remainingNames containsObject:orphanBin]);
+
+    if (previous) saved[owner.name] = previous; else [saved removeObjectForKey:owner.name];
+    [mgr setValue:saved forKey:@"archives"];
+}
+
+- (void)testPoolFilePickerPrefixesFlatListEntriesWithModelName {
+    NSError *error = nil;
+    NSString *bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"PICK-BIN"]
+                                      originalName:@"obj_lu.bin" outCopied:NULL error:&error];
+    NSString *gam = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"PICK-GAM"]
+                                      originalName:@"save.gam" outCopied:NULL error:&error];
+    NSString *other = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"PICK-OTHER"]
+                                        originalName:@"unknown.xyz" outCopied:NULL error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[bin, gam, other]];
+
+    NSString * (^pickerCellTitle)(LWWQXPoolFilePickerViewController *, NSString *) =
+        ^NSString *(LWWQXPoolFilePickerViewController *picker, NSString *poolName) {
+        id<UITableViewDataSource> source = (id)picker;
+        UITableView *table = [picker valueForKey:@"tableview"];
+        NSArray *entries = [picker valueForKey:@"entries"];
+        for (NSInteger row = 0; row < [source tableView:table numberOfRowsInSection:0]; row++) {
+            NSIndexPath *ip = [NSIndexPath indexPathForRow:row inSection:0];
+            if ([entries[row][@"name"] isEqualToString:poolName]) {
+                return [source tableView:table cellForRowAtIndexPath:ip].textLabel.text ?: @"";
+            }
+        }
+        return nil;
+    };
+
+    LWWQXPoolFilePickerTestDelegate *delegate = [[LWWQXPoolFilePickerTestDelegate alloc] init];
+    LWWQXPoolFilePickerViewController *binPicker =
+        [[LWWQXPoolFilePickerViewController alloc] initWithSlot:LWWQXRomSlotROM
+                                                         machine:LWWQXMachineTypeNC1020
+                                                        delegate:delegate];
+    (void)binPicker.view;
+    XCTAssertTrue([pickerCellTitle(binPicker, bin) hasPrefix:@"NC1020 · ROM 固件"]);
+
+    LWWQXPoolFilePickerViewController *gamPicker =
+        [[LWWQXPoolFilePickerViewController alloc] initWithSlot:LWWQXRomSlotGAM
+                                                         machine:LWWQXMachineTypeBK4980
+                                                        delegate:delegate];
+    (void)gamPicker.view;
+    XCTAssertTrue([pickerCellTitle(gamPicker, gam) hasPrefix:@"4980 · 游戏资料 (.gam)"]);
+
+    // Unknown-model orphans are shown without a made-up model prefix.
+    NSArray *unknownEntries = @[@{@"name": other, @"kind": @"固件文件（未使用）",
+                                  @"machine": @(LWWQXMachineTypeUnknown), @"size": @4096,
+                                  @"archiveNames": @[]}];
+    [gamPicker setValue:unknownEntries forKey:@"entries"];
+    XCTAssertTrue([pickerCellTitle(gamPicker, other) hasPrefix:@"固件文件（未使用） ("]);
+}
+
+- (void)testOrphanBinUsesImportSlotSidecarForModel {
+    NSError *error = nil;
+    BOOL copied = NO;
+    NSString *bk8 = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SIDECAR-BK8"]
+                                      originalName:@"8.BIN"
+                                             slot:LWWQXRomSlotBK8
+                                        outCopied:&copied
+                                            error:&error];
+    NSString *bke = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SIDECAR-BKE"]
+                                      originalName:@"E.BIN"
+                                             slot:LWWQXRomSlotBKE
+                                        outCopied:NULL
+                                            error:&error];
+    NSString *rom = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"SIDECAR-ROM"]
+                                      originalName:@"obj_lu.bin"
+                                             slot:LWWQXRomSlotROM
+                                        outCopied:NULL
+                                            error:&error];
+    XCTAssertTrue(copied);
+    [self.poolFilesToClean addObjectsFromArray:@[bk8, bke, rom]];
+
+    NSString *poolDir = [LWWQXRomPool ensurePoolDirectory];
+    NSString *bk8Sidecar = [NSString stringWithFormat:@".%@.slot", bk8];
+    XCTAssertEqualObjects([NSString stringWithContentsOfFile:[poolDir stringByAppendingPathComponent:bk8Sidecar]
+                                                    encoding:NSUTF8StringEncoding error:nil],
+                          LWWQXRomSlotBK8);
+
+    NSMutableDictionary<NSString *, NSDictionary *> *byName = [NSMutableDictionary dictionary];
+    for (NSDictionary *entry in [LWWQXRomPool poolEntries]) byName[entry[@"name"]] = entry;
+    XCTAssertNil(byName[bk8Sidecar]);  // hidden sidecar must not surface as a pool entry
+    XCTAssertEqualObjects(byName[bk8][@"machine"], @(LWWQXMachineTypeBK4980));
+    XCTAssertEqualObjects(byName[bk8][@"kind"], @"8.BIN 字体 ROM（未使用）");
+    XCTAssertEqualObjects(byName[bke][@"machine"], @(LWWQXMachineTypeBK4980));
+    XCTAssertEqualObjects(byName[bke][@"kind"], @"E.BIN 系统 ROM（未使用）");
+    XCTAssertEqualObjects(byName[rom][@"machine"], @(LWWQXMachineTypeNC1020));
+    XCTAssertEqualObjects(byName[rom][@"kind"], @"ROM 固件（未使用）");
+
+    // An archive reference outranks the import-time sidecar.
+    LWWQXArchive *owner = [[LWWQXArchive alloc] initWithName:@"sidecarOwner" directory:self.scratchDirName];
+    owner.machine = LWWQXMachineTypeNC1020;
+    [owner setPoolName:bk8 forSlot:LWWQXRomSlotROM];
+    LWWQXArchiveManager *mgr = [LWWQXArchiveManager sharedInstance];
+    NSMutableDictionary *saved = [mgr.archives mutableCopy] ?: [NSMutableDictionary dictionary];
+    id previous = saved[owner.name];
+    saved[owner.name] = owner;
+    [mgr setValue:saved forKey:@"archives"];
+
+    for (NSDictionary *entry in [LWWQXRomPool poolEntries]) {
+        if ([entry[@"name"] isEqualToString:bk8]) {
+            XCTAssertEqualObjects(entry[@"machine"], @(LWWQXMachineTypeNC1020));
+            XCTAssertEqualObjects(entry[@"kind"], @"ROM 固件");
+            XCTAssertTrue([entry[@"referenced"] boolValue]);
+        }
+    }
+    if (previous) saved[owner.name] = previous; else [saved removeObjectForKey:owner.name];
+    [mgr setValue:saved forKey:@"archives"];
+
+    // Deleting an orphan cleans up its sidecar as well.
+    XCTAssertTrue([LWWQXRomPool removeUnreferencedRomNamed:bke error:&error]);
+    NSString *bkeSidecarPath = [poolDir stringByAppendingPathComponent:[NSString stringWithFormat:@".%@.slot", bke]];
+    XCTAssertFalse([[NSFileManager defaultManager] fileExistsAtPath:bkeSidecarPath]);
+}
+
+- (void)testRegisterRomAtPathRecordsSlotSidecar {
+    NSString *source = [[self.base stringByAppendingPathComponent:self.scratchDirName]
+                        stringByAppendingPathComponent:@"8.BIN"];
+    XCTAssertTrue([[self romDataWithMarker:@"SIDECAR-FROM-PATH"] writeToFile:source atomically:YES]);
+    NSError *error = nil;
+    NSString *poolName = [LWWQXRomPool registerRomAtPath:source
+                                             originalName:@"8.BIN"
+                                                    slot:LWWQXRomSlotBK8
+                                               outCopied:NULL
+                                                   error:&error];
+    [self.poolFilesToClean addObject:poolName];
+    XCTAssertNotNil(poolName);
+
+    NSString *poolDir = [LWWQXRomPool ensurePoolDirectory];
+    NSString *sidecarPath = [poolDir stringByAppendingPathComponent:[NSString stringWithFormat:@".%@.slot", poolName]];
+    XCTAssertEqualObjects([NSString stringWithContentsOfFile:sidecarPath
+                                                    encoding:NSUTF8StringEncoding error:nil],
+                          LWWQXRomSlotBK8);
+    for (NSDictionary *entry in [LWWQXRomPool poolEntries]) {
+        if ([entry[@"name"] isEqualToString:poolName]) {
+            XCTAssertEqualObjects(entry[@"machine"], @(LWWQXMachineTypeBK4980));
+            XCTAssertEqualObjects(entry[@"kind"], @"8.BIN 字体 ROM（未使用）");
+            return;
+        }
+    }
+    XCTFail(@"sidecar-backed pool entry not found");
+}
+
+- (void)testUppercaseExtensionAndWhitespaceSidecarAttributeCorrectModel {
+    NSError *error = nil;
+    NSString *norUpper = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"UPPER-NOR"]
+                                           originalName:@"nc3000.NOR"
+                                              outCopied:NULL
+                                                  error:&error];
+    NSString *bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"WS-SIDECAR-BIN"]
+                                      originalName:@"8.BIN"
+                                             outCopied:NULL
+                                                 error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[norUpper, bin]];
+    XCTAssertEqualObjects(norUpper.pathExtension, @"NOR");
+    NSString *sidecarText = [NSString stringWithFormat:@"%@\n", LWWQXRomSlotBK8];
+    NSString *sidecarPath = [[LWWQXRomPool ensurePoolDirectory]
+                             stringByAppendingPathComponent:[NSString stringWithFormat:@".%@.slot", bin]];
+    XCTAssertTrue([sidecarText writeToFile:sidecarPath
+                                atomically:YES encoding:NSUTF8StringEncoding error:&error]);
+
+    NSMutableDictionary<NSString *, NSDictionary *> *byName = [NSMutableDictionary dictionary];
+    for (NSDictionary *entry in [LWWQXRomPool poolEntries]) byName[entry[@"name"]] = entry;
+    XCTAssertEqualObjects(byName[norUpper][@"machine"], @(LWWQXMachineTypeNC3000));
+    XCTAssertEqualObjects(byName[norUpper][@"kind"], @"NOR 引导固件（未使用）");
+    XCTAssertEqualObjects(byName[bin][@"machine"], @(LWWQXMachineTypeBK4980));
+    XCTAssertEqualObjects(byName[bin][@"kind"], @"8.BIN 字体 ROM（未使用）");
 }
 
 @end

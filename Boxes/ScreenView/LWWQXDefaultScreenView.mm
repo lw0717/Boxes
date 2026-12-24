@@ -11,6 +11,7 @@
 #import "LWFunctionKeyboardView.h"
 #import "LWSpecialKeyboardView.h"
 #import "LWAutolayout.h"
+#import "LWWQXArchive.h"
 
 // Key rows stay within a comfortable tap range on every device.  The LCD is
 // never stretched: it keeps its 2:1 pixel aspect and any surplus/deficit is
@@ -21,8 +22,8 @@ static const CGFloat kLWKeyboardGap = 5.0;
 
 /// LCD width/height aspect for a machine. NC1020/NC3000 are 160x80 (2:1);
 /// BBK4980 is 159x96 (~1.656). Used to keep the emulated screen undistorted.
-static CGFloat LWLcdAspectForMachine(NSInteger machine) {
-    return machine == 2 ? (159.0 / 96.0) : 2.0;
+static CGFloat LWLcdAspectForMachine(LWWQXMachineType machine) {
+    return machine == LWWQXMachineTypeBK4980 ? (159.0 / 96.0) : 2.0;
 }
 
 @interface LWKeyboardSet : NSObject

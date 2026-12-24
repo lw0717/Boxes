@@ -22,6 +22,13 @@ NSString * const LWWQXRomSlotGAM   = @"gam";
 // "firmware" entry.
 static NSString * const kRomPoolTempExtension = @"tmp";
 
+/// Hidden sidecar recording which LWWQXRomSlot* a pool file was imported for.
+/// Only consulted for orphan files (no archive references), so an unreferenced
+/// 4980 8.BIN / E.BIN is not mistaken for an NC1020 ROM .bin.
+static NSString *LWSlotSidecarName(NSString *poolName) {
+    return [NSString stringWithFormat:@".%@.slot", poolName];
+}
+
 static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_LENGTH]) {
     NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
     for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
@@ -69,47 +76,78 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     return map;
 }
 
-/// Human-readable firmware type.  The slot a file is referenced from is the
-/// most reliable signal; unreferenced (orphan) files fall back to extension.
-+ (NSString *)firmwareKindForPoolName:(NSString *)name slots:(nullable NSSet<NSString *> *)slots {
-    if ([slots containsObject:LWWQXRomSlotBK8]) return @"4980 8.BIN 字体 ROM";
-    if ([slots containsObject:LWWQXRomSlotBKE]) return @"4980 E.BIN 系统 ROM";
-    if ([slots containsObject:LWWQXRomSlotGAM]) return @"4980 游戏资料 (.gam)";
-    if ([slots containsObject:LWWQXRomSlotNAND]) return @"NC3000 NAND 系统固件";
-    if ([slots containsObject:LWWQXRomSlotNAND0]) return @"NC3000 NAND0 合成区";
+/// Base firmware type without the model name (which is carried by the
+/// `machine` field / section header) or the "（未使用）" orphan marker.
+/// The slot a file was imported for is the most reliable signal; files with
+/// no slot information fall back to the extension captured at import time.
++ (NSString *)baseFirmwareKindForPoolName:(NSString *)name slots:(nullable NSSet<NSString *> *)slots {
+    if ([slots containsObject:LWWQXRomSlotBK8]) return @"8.BIN 字体 ROM";
+    if ([slots containsObject:LWWQXRomSlotBKE]) return @"E.BIN 系统 ROM";
+    if ([slots containsObject:LWWQXRomSlotGAM]) return @"游戏资料 (.gam)";
+    if ([slots containsObject:LWWQXRomSlotNAND]) return @"NAND 系统固件";
+    if ([slots containsObject:LWWQXRomSlotNAND0]) return @"NAND0 合成区";
     if ([slots containsObject:LWWQXRomSlotDSP]) return @"061 发音固件";
     if ([slots containsObject:LWWQXRomSlotROM]) {
-        return [name.pathExtension isEqualToString:@"nor"]
-            ? @"NC3000 NOR 引导固件" : @"NC1020 ROM 固件";
+        return [name.pathExtension.lowercaseString isEqualToString:@"nor"]
+            ? @"NOR 引导固件" : @"ROM 固件";
     }
-    // Orphan: infer from the extension captured at import time.
     NSString *ext = name.pathExtension.lowercaseString;
-    if ([ext isEqualToString:@"bin"]) return @"NC1020 ROM 固件（未使用）";
-    if ([ext isEqualToString:@"nor"]) return @"NC3000 NOR 引导固件（未使用）";
-    if ([ext isEqualToString:@"nand"]) return @"NC3000 NAND 系统固件（未使用）";
-    if ([ext isEqualToString:@"nand0"]) return @"NC3000 NAND0 合成区（未使用）";
-    if ([ext isEqualToString:@"dat"]) return @"061 发音固件（未使用）";
-    return @"固件文件（未使用）";
+    if ([ext isEqualToString:@"bin"]) return @"ROM 固件";
+    if ([ext isEqualToString:@"nor"]) return @"NOR 引导固件";
+    if ([ext isEqualToString:@"nand"]) return @"NAND 系统固件";
+    if ([ext isEqualToString:@"nand0"]) return @"NAND0 合成区";
+    if ([ext isEqualToString:@"dat"]) return @"061 发音固件";
+    if ([ext isEqualToString:@"gam"]) return @"游戏资料 (.gam)";
+    return @"固件文件";
 }
 
-+ (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(NSInteger)machine {
-    if (machine == 2) {  // BBK4980: two ROM dumps + optional .gam
++ (NSString *)firmwareKindForPoolName:(NSString *)name
+                                slots:(nullable NSSet<NSString *> *)slots
+                           referenced:(BOOL)referenced {
+    NSString *kind = [self baseFirmwareKindForPoolName:name slots:slots];
+    return referenced ? kind : [NSString stringWithFormat:@"%@（未使用）", kind];
+}
+
+/// Emulator model that owns a pool file, mirroring baseFirmwareKindForPoolName.
+/// Slots (archive refs, or import-time sidecar for orphans) take precedence
+/// over the extension; files with no slot information fall back to extension.
++ (LWWQXMachineType)machineForPoolName:(NSString *)name slots:(nullable NSSet<NSString *> *)slots {
+    if ([slots containsObject:LWWQXRomSlotBK8] ||
+        [slots containsObject:LWWQXRomSlotBKE] ||
+        [slots containsObject:LWWQXRomSlotGAM]) return LWWQXMachineTypeBK4980;
+    if ([slots containsObject:LWWQXRomSlotNAND] ||
+        [slots containsObject:LWWQXRomSlotNAND0] ||
+        [slots containsObject:LWWQXRomSlotDSP]) return LWWQXMachineTypeNC3000;
+    if ([slots containsObject:LWWQXRomSlotROM]) {
+        return [name.pathExtension.lowercaseString isEqualToString:@"nor"]
+            ? LWWQXMachineTypeNC3000 : LWWQXMachineTypeNC1020;
+    }
+    NSString *ext = name.pathExtension.lowercaseString;
+    if ([ext isEqualToString:@"bin"]) return LWWQXMachineTypeNC1020;
+    if ([ext isEqualToString:@"nor"] || [ext isEqualToString:@"nand"] ||
+        [ext isEqualToString:@"nand0"] || [ext isEqualToString:@"dat"]) return LWWQXMachineTypeNC3000;
+    if ([ext isEqualToString:@"gam"]) return LWWQXMachineTypeBK4980;
+    return LWWQXMachineTypeUnknown;
+}
+
++ (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(LWWQXMachineType)machine {
+    if (machine == LWWQXMachineTypeBK4980) {  // two ROM dumps + optional .gam
         if ([slot isEqualToString:LWWQXRomSlotBK8]) return @[@"bin"];
         if ([slot isEqualToString:LWWQXRomSlotBKE]) return @[@"bin"];
         if ([slot isEqualToString:LWWQXRomSlotGAM]) return @[@"gam"];
         return @[];
     }
     if ([slot isEqualToString:LWWQXRomSlotROM]) {
-        return machine == 1 ? @[@"nor"] : @[@"bin"];
+        return machine == LWWQXMachineTypeNC3000 ? @[@"nor"] : @[@"bin"];
     }
-    if (machine != 1) return @[];  // NC1020 has no other poolable firmware slots
+    if (machine != LWWQXMachineTypeNC3000) return @[];  // NC1020 has no other poolable firmware slots
     if ([slot isEqualToString:LWWQXRomSlotNAND]) return @[@"nand"];
     if ([slot isEqualToString:LWWQXRomSlotNAND0]) return @[@"nand0"];
     if ([slot isEqualToString:LWWQXRomSlotDSP]) return @[@"dat"];
     return @[];
 }
 
-+ (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(NSInteger)machine {
++ (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(LWWQXMachineType)machine {
     NSArray<NSString *> *exts = [self acceptedExtensionsForSlot:slot machine:machine];
     if (!exts.count) return @[];
     NSMutableArray<NSDictionary *> *result = [NSMutableArray array];
@@ -128,6 +166,24 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         [LWFileTools createDirectoryAtPath:pool error:nil];
     }
     return pool;
+}
+
++ (void)writeSlotSidecarForPoolName:(NSString *)poolName slot:(nullable NSString *)slot {
+    if (!poolName.length || !slot.length) return;
+    NSString *path = [[self ensurePoolDirectory] stringByAppendingPathComponent:LWSlotSidecarName(poolName)];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if ([fm fileExistsAtPath:path]) return;  // keep the first attribution
+    NSError *error = nil;
+    if (![slot writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&error]) {
+        NSLog(@"lw0717: ROM pool slot sidecar write failed: %@", error);
+    }
+}
+
++ (nullable NSString *)slotFromSidecarForPoolName:(NSString *)poolName inDirectory:(NSString *)poolDir {
+    NSString *path = [poolDir stringByAppendingPathComponent:LWSlotSidecarName(poolName)];
+    NSString *slot = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    slot = [slot stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return slot.length ? slot : nil;
 }
 
 + (nullable NSString *)sha256OfData:(NSData *)data {
@@ -175,6 +231,15 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
                            originalName:(NSString *)originalName
                               outCopied:(nullable BOOL *)outCopied
                                   error:(NSError **)error {
+    return [self registerRomData:data originalName:originalName slot:nil
+                       outCopied:outCopied error:error];
+}
+
++ (nullable NSString *)registerRomData:(NSData *)data
+                           originalName:(NSString *)originalName
+                                  slot:(nullable NSString *)slot
+                              outCopied:(nullable BOOL *)outCopied
+                                  error:(NSError **)error {
     if (outCopied) *outCopied = NO;
     if (!data.length) {
         if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:1
@@ -194,6 +259,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     NSString *dst = [poolDir stringByAppendingPathComponent:poolName];
     NSFileManager *fm = [NSFileManager defaultManager];
     if ([fm fileExistsAtPath:dst]) {
+        [self writeSlotSidecarForPoolName:poolName slot:slot];
         return poolName;  // identical dump already pooled — dedup hit
     }
 
@@ -210,6 +276,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         copied = NO;
     }
     if (outCopied) *outCopied = copied;
+    [self writeSlotSidecarForPoolName:poolName slot:slot];
     return poolName;
 }
 
@@ -217,6 +284,15 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
                               originalName:(NSString *)originalName
                                    outCopied:(nullable BOOL *)outCopied
                                        error:(NSError **)error {
+    return [self registerRomAtPath:sourcePath originalName:originalName slot:nil
+                         outCopied:outCopied error:error];
+}
+
++ (nullable NSString *)registerRomAtPath:(NSString *)sourcePath
+                              originalName:(NSString *)originalName
+                                     slot:(nullable NSString *)slot
+                                outCopied:(nullable BOOL *)outCopied
+                                    error:(NSError **)error {
     if (outCopied) *outCopied = NO;
     if (!sourcePath.length) {
         if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:2
@@ -236,6 +312,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     NSString *dst = [poolDir stringByAppendingPathComponent:poolName];
     NSFileManager *fm = [NSFileManager defaultManager];
     if ([fm fileExistsAtPath:dst]) {
+        [self writeSlotSidecarForPoolName:poolName slot:slot];
         return poolName;  // identical dump already pooled — dedup hit
     }
 
@@ -250,6 +327,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         [fm removeItemAtPath:tmpPath error:nil];
         if ([fm fileExistsAtPath:dst]) {
             // Another caller won the race; the final file is already there.
+            [self writeSlotSidecarForPoolName:poolName slot:slot];
             return poolName;
         }
         NSLog(@"lw0717: ROM pool copy failed: %@", copyError);
@@ -262,6 +340,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         [fm removeItemAtPath:tmpPath error:nil];
         if ([fm fileExistsAtPath:dst]) {
             // Same race after hashing/copying: treat as a dedup hit.
+            [self writeSlotSidecarForPoolName:poolName slot:slot];
             return poolName;
         }
         NSLog(@"lw0717: ROM pool move failed: %@", moveError);
@@ -270,13 +349,14 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     }
 
     if (outCopied) *outCopied = YES;
+    [self writeSlotSidecarForPoolName:poolName slot:slot];
     return poolName;
 }
 
 /// Slots eligible for pooling per machine, mapped to the archive's private
 /// file-name property.  NC3000's writable state/flash files are excluded.
 + (NSDictionary<NSString *, NSString *> *)poolablePrivateNamesForArchive:(LWWQXArchive *)archive {
-    if (archive.machine == 1) {
+    if (archive.machine == LWWQXMachineTypeNC3000) {
         return @{
             LWWQXRomSlotROM: archive.romName ?: @"",
             LWWQXRomSlotNAND: archive.nandName ?: @"",
@@ -284,7 +364,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
             LWWQXRomSlotDSP: archive.dspFirmwareName ?: @"",
         };
     }
-    if (archive.machine == 2) {
+    if (archive.machine == LWWQXMachineTypeBK4980) {
         // BBK4980 firmware is imported straight into the pool; no private
         // copies to migrate. Returning the gam slot would mislabel .gam as a
         // private ROM, so use an empty map.
@@ -336,8 +416,9 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
             NSError *romError = nil;
             NSString *poolName = [self registerRomAtPath:privateAbs
                                              originalName:privateName
-                                                outCopied:NULL
-                                                    error:&romError];
+                                                    slot:slot
+                                               outCopied:NULL
+                                                   error:&romError];
             if (!poolName) {
                 NSLog(@"lw0717: ROM pool migration failed for %@ slot %@: %@",
                       archive.name, slot, romError);
@@ -382,20 +463,29 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 
     NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
     for (NSString *name in fileNames) {
-        // Ignore intermediate files left behind by an interrupted import.
-        if ([name.pathExtension isEqualToString:kRomPoolTempExtension]) continue;
+        // Skip hidden files: interrupted-import temp files and slot sidecars.
+        if ([name hasPrefix:@"."]) continue;
         NSString *path = [poolDir stringByAppendingPathComponent:name];
         BOOL isDir = NO;
         if (![fm fileExistsAtPath:path isDirectory:&isDir] || isDir) continue;
         NSDictionary *attrs = [fm attributesOfItemAtPath:path error:nil];
         NSNumber *size = attrs[NSFileSize] ?: @0;
         NSArray *owners = refs[name] ?: @[];
+        BOOL referenced = owners.count > 0;
+        // Archive references win; an orphan falls back to the slot recorded at
+        // import time so 4980 .bin dumps are not mislabeled as NC1020 ROMs.
+        NSSet<NSString *> *slots = slotMap[name];
+        if (!referenced) {
+            NSString *sidecarSlot = [self slotFromSidecarForPoolName:name inDirectory:poolDir];
+            if (sidecarSlot) slots = [NSSet setWithObject:sidecarSlot];
+        }
         [entries addObject:@{
             @"name": name,
-            @"kind": [self firmwareKindForPoolName:name slots:slotMap[name]],
+            @"kind": [self firmwareKindForPoolName:name slots:slots referenced:referenced],
+            @"machine": @([self machineForPoolName:name slots:slots]),
             @"size": size,
             @"refCount": @(owners.count),
-            @"referenced": @(owners.count > 0),
+            @"referenced": @(referenced),
             @"archiveNames": owners,
         }];
     }
@@ -423,9 +513,12 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         return NO;
     }
 
-    NSString *path = [[self ensurePoolDirectory] stringByAppendingPathComponent:name];
+    NSString *poolDir = [self ensurePoolDirectory];
+    NSString *path = [poolDir stringByAppendingPathComponent:name];
+    NSString *sidecar = [poolDir stringByAppendingPathComponent:LWSlotSidecarName(name)];
     NSFileManager *fm = [NSFileManager defaultManager];
     if (![fm fileExistsAtPath:path]) {
+        [fm removeItemAtPath:sidecar error:nil];
         return YES;  // already gone — treat as success
     }
     NSError *removeError = nil;
@@ -434,6 +527,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
         if (error) *error = removeError;
         return NO;
     }
+    [fm removeItemAtPath:sidecar error:nil];
     return YES;
 }
 

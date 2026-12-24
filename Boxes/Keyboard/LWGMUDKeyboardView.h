@@ -8,11 +8,12 @@
 
 #import "LWKeyboardView.h"
 #import "LWKeyItem.h"
+#import "LWWQXArchive.h"
 
 @interface LWGMUDKeyboardView : LWKeyboardView
 
-/// Creates the matching keyboard subclass.  0 = NC1020, 1 = NC3000, 2 = BBK4980.
-+ (instancetype)keyboardWithMachine:(NSInteger)machine frame:(CGRect)frame;
+/// Creates the matching keyboard subclass.
++ (instancetype)keyboardWithMachine:(LWWQXMachineType)machine frame:(CGRect)frame;
 
 /// Subclasses override this to supply the direction keys, in order:
 /// up, down, left, right.  The base implementation is the NC1020/NC3000 set.

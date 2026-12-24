@@ -93,8 +93,8 @@ static UIColor *LWRealKeyHighlightColor(void) {
 }
 
 - (instancetype)initWithArchive:(LWWQXArchive *)archive
-                        backend:(LWWQXMachineBackend *)backend {
-    if (self = [super init]) {
+                        backend:(nullable LWWQXMachineBackend *)backend {
+    if (self = [super initWithNibName:nil bundle:nil]) {
         self.archive = archive;
         self.backend = backend;
         self.keySpecs = [NSMutableArray array];
@@ -188,17 +188,17 @@ static UIColor *LWRealKeyHighlightColor(void) {
 #pragma mark - Photo + touch overlay
 
 - (void)setupMachineUI {
-    NSInteger machine = self.archive.machine;
+    LWWQXMachineType machine = self.archive.machine;
     NSString *imageName;
     CGRect lcdRect;
     const LWRealKeySpec *specs;
     NSInteger count;
-    if (machine == 2) {
+    if (machine == LWWQXMachineTypeBK4980) {
         imageName = @"BBK4980";
         lcdRect = kLWRealLCDRectBBK4980;
         specs = kLWRealKeysBBK4980;
         count = kLWRealKeyCountBBK4980;
-    } else if (machine == 1) {
+    } else if (machine == LWWQXMachineTypeNC3000) {
         imageName = @"NC3000";
         lcdRect = kLWRealLCDRectNC3000;
         specs = kLWRealKeysNC3000;

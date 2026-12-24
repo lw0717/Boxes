@@ -7,17 +7,18 @@
 //
 
 #import <Foundation/Foundation.h>
+#import "LWWQXArchive.h"
 
 @interface LWHardwareInputMapping : NSObject
 
 /// HID keyboard usage page value (e.g. 0x04 = A, 0x1E = 1, 0x28 = Return).
-+ (NSInteger)keyCodeForHIDUsage:(uint16_t)usage machine:(NSInteger)machine;
++ (NSInteger)keyCodeForHIDUsage:(uint16_t)usage machine:(LWWQXMachineType)machine;
 
 /// Logical gamepad button name: dpad.up/down/left/right, button.a/b/x/y,
 /// shoulder.l/r.  Names are case-insensitive.
-+ (NSInteger)keyCodeForGamepadButton:(NSString *)name machine:(NSInteger)machine;
++ (NSInteger)keyCodeForGamepadButton:(NSString *)name machine:(LWWQXMachineType)machine;
 
 /// Per-machine help text describing external keyboard / gamepad mappings.
-+ (NSString *)helpTextForMachine:(NSInteger)machine;
++ (NSString *)helpTextForMachine:(LWWQXMachineType)machine;
 
 @end

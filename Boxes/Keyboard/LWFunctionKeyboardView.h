@@ -7,10 +7,11 @@
 //
 
 #import "LWGridKeyboardView.h"
+#import "LWWQXArchive.h"
 
 @interface LWFunctionKeyboardView : LWGridKeyboardView
 
-/// 0 = NC1020, 1 = NC3000, 2 = BBK4980.  `landscape` selects the side-panel row layout.
-- (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine landscape:(BOOL)landscape;
+/// `landscape` selects the side-panel row layout.
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine landscape:(BOOL)landscape;
 
 @end

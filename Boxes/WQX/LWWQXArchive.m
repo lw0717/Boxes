@@ -27,6 +27,15 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
     return [value isKindOfClass:[NSNumber class]] ? value : nil;
 }
 
+NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
+    switch (machine) {
+        case LWWQXMachineTypeNC1020: return @"NC1020";
+        case LWWQXMachineTypeNC3000: return @"NC3000";
+        case LWWQXMachineTypeBK4980: return @"4980";
+        default: return @"其他";
+    }
+}
+
 @implementation LWWQXArchive
 
 - (instancetype)init {
@@ -39,7 +48,7 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
         self.flsName = @"obj_nc1020.fls";
         self.norFlashName = @"archive_nc1020.fls";
         self.statesName = @"archive_nc1020.sts";
-        self.machine = 0;
+        self.machine = LWWQXMachineTypeNC1020;
         self.nandName = @"nc3000.nand";
         self.nand0Name = @"nc3000.nand0";
         self.dspFirmwareName = @"061.dat";
@@ -79,7 +88,7 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
         self.statesName = LWConfigString(dict, @"archive_sts", self.statesName);
         self.autoStatesName = LWConfigString(dict, @"archive_sts_auto", self.autoStatesName);
         NSNumber *machine = LWConfigNumber(dict, @"machine");
-        if (machine != nil) self.machine = machine.integerValue;
+        if (machine != nil) self.machine = (LWWQXMachineType)machine.integerValue;
         self.nandName = LWConfigString(dict, @"nand", self.nandName);
         self.nand0Name = LWConfigString(dict, @"nand0", self.nand0Name);
         self.dspFirmwareName = LWConfigString(dict, @"dsp", self.dspFirmwareName);
@@ -106,7 +115,7 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
         self.flsName = @"obj_nc1020.fls";
         self.norFlashName = @"archive_nc1020.fls";
         self.statesName = @"archive_nc1020.sts";
-        self.machine = 0;
+        self.machine = LWWQXMachineTypeNC1020;
         self.nandName = @"nc3000.nand";
         self.nand0Name = @"nc3000.nand0";
         self.dspFirmwareName = @"061.dat";
@@ -235,7 +244,7 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
 }
 
 - (NSString *)loadStateWarningMessage {
-    return (self.machine == 1 || self.machine == 2)
+    return (self.machine == LWWQXMachineTypeNC3000 || self.machine == LWWQXMachineTypeBK4980)
         ? @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
         : @"当前未保存的进度将会丢失。";
 }

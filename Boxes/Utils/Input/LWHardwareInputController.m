@@ -8,7 +8,7 @@
 #import <GameController/GameController.h>
 
 @interface LWHardwareInputController ()
-@property (nonatomic, assign) NSInteger machine;
+@property (nonatomic, assign) LWWQXMachineType machine;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *activeKeyboardCodes;  // HID usage -> emulated code
 @property (nonatomic, strong) NSMutableSet<NSNumber *> *activeGamepadCodes;
 @property (nonatomic, strong) NSMutableSet<GCController *> *controllers;
@@ -17,7 +17,7 @@
 
 @implementation LWHardwareInputController
 
-- (instancetype)initWithMachine:(NSInteger)machine {
+- (instancetype)initWithMachine:(LWWQXMachineType)machine {
     if (self = [super init]) {
         _machine = machine;
         _activeKeyboardCodes = [NSMutableDictionary dictionary];

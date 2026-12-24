@@ -12,6 +12,7 @@
 #import "UIButton+LW.h"
 #import <QuartzCore/QuartzCore.h>
 #import "LWAutolayout.h"
+#import "LWWQXArchive.h"
 
 static CGFloat const LWGMUDStackSpacing = 4.0;
 static CGFloat const LWGMUDRightPanel3ColWidthFactor = 0.34;
@@ -36,10 +37,10 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
 
 @implementation LWGMUDKeyboardView
 
-+ (instancetype)keyboardWithMachine:(NSInteger)machine frame:(CGRect)frame {
++ (instancetype)keyboardWithMachine:(LWWQXMachineType)machine frame:(CGRect)frame {
     // NC1020 and NC3000 share the same GMUD layout (0x3B/0x10/0x1D/0x13 map
     // to real keys on both machines); BBK4980 uses its own keycode enum.
-    Class keyboardClass = (machine == 2)
+    Class keyboardClass = (machine == LWWQXMachineTypeBK4980)
         ? [LWGMUDBBK4980KeyboardView class]
         : [LWGMUDNC1020KeyboardView class];
     return [[keyboardClass alloc] initWithFrame:frame];

@@ -10,11 +10,12 @@
 #import "LWWQXArchiveManager.h"
 #import "LWGMUDKeyboardView.h"
 #import "LWAutolayout.h"
+#import "LWWQXArchive.h"
 
 // NC1020 games speed up while a direction key is held; on NC3000 0x30 is a
 // real 'Z' key and on BBK4980 0x30 is digit 9, so only NC1020 gets 0x30.
-static BOOL LWGMUDShouldInjectSpeedKey(NSInteger machine, NSInteger code) {
-    if (machine != 0) return NO;
+static BOOL LWGMUDShouldInjectSpeedKey(LWWQXMachineType machine, NSInteger code) {
+    if (machine != LWWQXMachineTypeNC1020) return NO;
     return (code == 0x1A || code == 0x1B || code == 0x3F || code == 0x1F);
 }
 
@@ -41,7 +42,7 @@ static BOOL LWGMUDShouldInjectSpeedKey(NSInteger machine, NSInteger code) {
     [self addSubview:self.keyboardView];
 
     // LCD height/width: NC1020/NC3000 160x80 -> 0.5; BBK4980 159x96 -> ~0.604.
-    CGFloat hOverW = (self.machine == 2) ? (96.0 / 159.0) : 0.5;
+    CGFloat hOverW = (self.machine == LWWQXMachineTypeBK4980) ? (96.0 / 159.0) : 0.5;
     [self.lcdView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.left.right.equalTo(self);
         make.centerY.equalTo(self);

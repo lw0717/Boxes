@@ -80,21 +80,20 @@ static NSError *LWMakeBackendError(NSString *description) {
 
 + (instancetype)machineWithArchive:(LWWQXArchive *)archive {
     // The only `machine` branch in the whole app.
-    // 0 = NC1020, 1 = NC3000, 2 = BBK4980.
-    if (archive.machine == 2) {
+    if (archive.machine == LWWQXMachineTypeBK4980) {
         return [[LWWQXBK4980Machine alloc] initWithArchive:archive];
     }
-    if (archive.machine == 1) {
+    if (archive.machine == LWWQXMachineTypeNC3000) {
         return [[LWWQXNC3000Machine alloc] initWithArchive:archive];
     }
     return [[LWWQXNC1020Machine alloc] initWithArchive:archive];
 }
 
-+ (BOOL)isPowerKeyCode:(uint8_t)code machine:(NSInteger)machine {
++ (BOOL)isPowerKeyCode:(uint8_t)code machine:(LWWQXMachineType)machine {
     // NC1020 power is 0x0F; on NC3000 0x0F is 发音暂停 and ON/OFF is 0x44.
     // BBK4980 power is keycode 0x00 (KEY_ON_OFF in the gam4980 core).
-    if (machine == 2) return (code == 0x00);
-    return machine == 1 ? (code == 0x44) : (code == 0x0F);
+    if (machine == LWWQXMachineTypeBK4980) return (code == 0x00);
+    return machine == LWWQXMachineTypeNC3000 ? (code == 0x44) : (code == 0x0F);
 }
 
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {

@@ -10,6 +10,18 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Emulator model of an archive / ROM-pool entry.  Raw values match the
+/// `machine` number persisted in config.json, so older archives stay valid.
+typedef NS_ENUM(NSInteger, LWWQXMachineType) {
+    LWWQXMachineTypeNC1020 = 0,
+    LWWQXMachineTypeNC3000 = 1,
+    LWWQXMachineTypeBK4980 = 2,
+    LWWQXMachineTypeUnknown = -1,
+};
+
+/// User-facing model name used in settings, ROM pool, and archive lists.
+FOUNDATION_EXPORT NSString *LWWQXMachineDisplayName(LWWQXMachineType machine);
+
 @interface LWWQXArchive : NSObject
 
 @property (nonatomic, copy) NSString *name;
@@ -28,8 +40,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// is derived as statesName with an "_auto" suffix when first needed.
 @property (nonatomic, copy, nullable) NSString *autoStatesName;
 
-/// 0 = NC1020, 1 = NC3000, 2 = BBK4980. Stored as number in config.json.
-@property (nonatomic, assign) NSInteger machine;
+/// Stored as number in config.json (see LWWQXMachineType).
+@property (nonatomic, assign) LWWQXMachineType machine;
 
 /// YES = open the real-machine photo view instead of the virtual keyboard.
 @property (nonatomic, assign) BOOL realMachineDisplay;
@@ -68,7 +80,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)romPath;
 - (NSString *)flsPath;
 - (NSString *)norFlashPath;
-/// BBK4980 (machine==2): font ROM 8.BIN / system ROM E.BIN.
+/// BBK4980 (LWWQXMachineTypeBK4980): font ROM 8.BIN / system ROM E.BIN.
 - (NSString *)bk8Path;
 - (NSString *)bkEPath;
 - (nullable NSString *)gamPath;

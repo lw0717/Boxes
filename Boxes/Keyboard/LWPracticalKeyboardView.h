@@ -7,10 +7,10 @@
 //
 
 #import "LWGridKeyboardView.h"
+#import "LWWQXArchive.h"
 
 @interface LWPracticalKeyboardView : LWGridKeyboardView
 
-/// 0 = NC1020, 1 = NC3000, 2 = BBK4980.
-- (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine;
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine;
 
 @end

@@ -9,6 +9,7 @@
 #import <UIKit/UIKit.h>
 #import "LWKeyboardView.h"
 #import "LWWQXLCDView.h"
+#import "LWWQXArchive.h"
 
 typedef NS_ENUM(NSUInteger, LWScreenStyle) {
     // 竖屏模式
@@ -21,13 +22,13 @@ typedef NS_ENUM(NSUInteger, LWScreenStyle) {
 
 @property (weak, nonatomic) id<LWKeyboardViewDelegate> delegate;
 
-/// 0 = NC1020 (default), 1 = NC3000, 2 = BBK4980.  Set before
-/// `setupViewWithStyle:` so subclasses can pick the correct keyboard layout.
-@property (nonatomic, assign) NSInteger machine;
+/// NC1020 (default), NC3000, or BK4980.  Set before `setupViewWithStyle:`
+/// so subclasses can pick the correct keyboard layout.
+@property (nonatomic, assign) LWWQXMachineType machine;
 
 - (instancetype)initWithFrame:(CGRect)frame delegate:(id<LWKeyboardViewDelegate>)delegate;
 - (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style delegate:(id<LWKeyboardViewDelegate>)delegate;
-- (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(NSInteger)machine delegate:(id<LWKeyboardViewDelegate>)delegate;
+- (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(LWWQXMachineType)machine delegate:(id<LWKeyboardViewDelegate>)delegate;
 
 - (LWWQXLCDView *)lcdView;
 

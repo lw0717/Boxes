@@ -5,18 +5,19 @@
 
 #import "LWPracticalKeyboardView.h"
 #import "LWKeyItem.h"
+#import "LWWQXArchive.h"
 
 #define ADD_ITEM_TO_ROW(row, keyCode, title, style) [row addObject:[[LWKeyItem alloc] initWithTitle:title andKeyCode:keyCode andButtonStyle:style]];
 
 @implementation LWPracticalKeyboardView
 
-- (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine {
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine {
     return [super initWithFrame:frame andRows:[self rowsForMachine:machine]];
 }
 
-- (NSMutableArray *)rowsForMachine:(NSInteger)machine {
-    if (machine == 2) return [self bk4980Rows];
-    return (machine == 1) ? [self nc3000Rows] : [self nc1020Rows];
+- (NSMutableArray *)rowsForMachine:(LWWQXMachineType)machine {
+    if (machine == LWWQXMachineTypeBK4980) return [self bk4980Rows];
+    return (machine == LWWQXMachineTypeNC3000) ? [self nc3000Rows] : [self nc1020Rows];
 }
 
 #pragma mark - BBK4980

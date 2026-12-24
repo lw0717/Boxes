@@ -5,16 +5,17 @@
 
 #import "LWFunctionKeyboardView.h"
 #import "LWKeyItem.h"
+#import "LWWQXArchive.h"
 
 #define ADD_ITEM_TO_ROW(row, keyCode, title, style) [row addObject:[[LWKeyItem alloc] initWithTitle:title andKeyCode:keyCode andButtonStyle:style]];
 
 @implementation LWFunctionKeyboardView
 
-- (instancetype)initWithFrame:(CGRect)frame machine:(NSInteger)machine landscape:(BOOL)landscape {
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine landscape:(BOOL)landscape {
     NSMutableArray *rows;
-    if (machine == 2) {
+    if (machine == LWWQXMachineTypeBK4980) {
         rows = landscape ? [self bk4980LandscapeRows] : [self bk4980PortraitRows];
-    } else if (machine == 1) {
+    } else if (machine == LWWQXMachineTypeNC3000) {
         // Both orientations use the same role-grouped key order; only the
         // column count differs to fit the narrow landscape side panel.
         rows = landscape ? [self nc3000LandscapeRows] : [self nc3000PortraitRows];

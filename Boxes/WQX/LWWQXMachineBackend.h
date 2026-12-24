@@ -14,8 +14,7 @@
 #import <Foundation/Foundation.h>
 #import <stddef.h>
 #import <stdint.h>
-
-@class LWWQXArchive;
+#import "LWWQXArchive.h"
 
 /// Posted on the main queue when a core requests shutdown (BBK4980 BRK_HOOK
 /// when a .gam exits). `object` is the backend instance. Emulator view
@@ -34,7 +33,7 @@ FOUNDATION_EXPORT NSNotificationName const LWWQXBackendDidRequestShutdownNotific
 /// Single source of truth for the power key code: 0x0F on NC1020, 0x44 on
 /// NC3000 (where 0x0F is the unrelated 发音暂停 key).  UI layers should use
 /// this instead of embedding machine-specific literals.
-+ (BOOL)isPowerKeyCode:(uint8_t)keyCode machine:(NSInteger)machine;
++ (BOOL)isPowerKeyCode:(uint8_t)keyCode machine:(LWWQXMachineType)machine;
 
 /// Designated initializer for subclasses.  Prefer `machineWithArchive:`.
 - (instancetype)initWithArchive:(LWWQXArchive *)archive;

@@ -18,7 +18,7 @@
 
 @implementation LWWQXMachineBackendFactoryTests
 
-- (LWWQXArchive *)archiveWithMachine:(NSInteger)machine {
+- (LWWQXArchive *)archiveWithMachine:(LWWQXMachineType)machine {
     LWWQXArchive *archive = [[LWWQXArchive alloc] initWithName:@"factory_test" directory:@"nc1020"];
     archive.machine = machine;
     return archive;

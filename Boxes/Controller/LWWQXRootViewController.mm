@@ -492,8 +492,8 @@
         [fm removeItemAtPath:[base stringByAppendingPathComponent:relative] error:nil];
     }
     // NC1020's writable NOR backup is seeded from the imported FLS dump.
-    // BBK4980 (machine==2) has no writable FLS/NOR slot.
-    if (self.archive.machine == 0) {
+    // BBK4980 has no writable FLS/NOR slot.
+    if (self.archive.machine == LWWQXMachineTypeNC1020) {
         NSString *norBackup = [base stringByAppendingPathComponent:self.archive.norFlashPath];
         [fm removeItemAtPath:norBackup error:nil];
         NSString *masterFls = [base stringByAppendingPathComponent:self.archive.flsPath];

@@ -77,4 +77,15 @@
                           @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。");
 }
 
+- (void)testMachineTypeRawValuesAndDisplayNames {
+    XCTAssertEqual(LWWQXMachineTypeNC1020, 0);
+    XCTAssertEqual(LWWQXMachineTypeNC3000, 1);
+    XCTAssertEqual(LWWQXMachineTypeBK4980, 2);
+    XCTAssertEqual(LWWQXMachineTypeUnknown, -1);
+    XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeNC1020), @"NC1020");
+    XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeNC3000), @"NC3000");
+    XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeBK4980), @"4980");
+    XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeUnknown), @"其他");
+}
+
 @end

@@ -12,6 +12,7 @@
 //
 
 #import <Foundation/Foundation.h>
+#import "LWWQXArchive.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -42,19 +43,28 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/dat
 /// SHA-256 of data, hex encoded.
 + (nullable NSString *)sha256OfData:(NSData *)data;
 
-/// File extensions accepted for a given slot on a given machine (0=NC1020,
-/// 1=NC3000).  Empty for slots not used by that machine.  Used to filter the
-/// pool picker so a NAND row only offers .nand files, etc.
-+ (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(NSInteger)machine;
+/// File extensions accepted for a given slot on a given machine.  Empty for
+/// slots not used by that machine.  Used to filter the pool picker so a NAND
+/// row only offers .nand files, etc.
++ (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(LWWQXMachineType)machine;
 
 /// Pool entries whose extension matches `slot` on `machine`, with the same
-/// dictionary shape as poolEntries (kind/size/refCount/archiveNames...).
-+ (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(NSInteger)machine;
+/// dictionary shape as poolEntries (kind/machine/size/refCount/archiveNames...).
++ (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(LWWQXMachineType)machine;
 
 /// Register ROM bytes in the pool and return the pool file NAME (not path).
 /// Used by the import flow, which already holds the picked file in memory.
 + (nullable NSString *)registerRomData:(NSData *)data
                            originalName:(NSString *)originalName
+                              outCopied:(nullable BOOL *)outCopied
+                                  error:(NSError **)error;
+
+/// Same as above, but also remembers `slot` (LWWQXRomSlot*) in a hidden
+/// sidecar so an orphan .bin can still be attributed to the right model
+/// (NC1020 obj_lu.bin vs BBK4980 8.BIN / E.BIN) when no archive references it.
++ (nullable NSString *)registerRomData:(NSData *)data
+                           originalName:(NSString *)originalName
+                                  slot:(nullable NSString *)slot
                               outCopied:(nullable BOOL *)outCopied
                                   error:(NSError **)error;
 
@@ -69,6 +79,13 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/dat
                               originalName:(NSString *)originalName
                                    outCopied:(nullable BOOL *)outCopied
                                        error:(NSError **)error;
+
+/// Same as above, but remembers `slot` (LWWQXRomSlot*) for orphan attribution.
++ (nullable NSString *)registerRomAtPath:(NSString *)sourcePath
+                              originalName:(NSString *)originalName
+                                     slot:(nullable NSString *)slot
+                                outCopied:(nullable BOOL *)outCopied
+                                    error:(NSError **)error;
 
 /// Migrate every archive still pointing at a private ROM into the pool.
 /// Updates each archive's romPoolName in place and immediately removes the
@@ -92,7 +109,8 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/dat
 /// Snapshot of the pool for the management UI.  Returns an array of dicts,
 /// one per pool file, sorted by name:
 ///   @"name"        -> pool file name
-///   @"kind"        -> human-readable firmware type (NC1020 ROM / NC3000 NAND / ...)
+///   @"kind"        -> human-readable firmware type without model name (ROM 固件 / NAND 系统固件 / ...)
+///   @"machine"     -> NSNumber wrapping LWWQXMachineType
 ///   @"size"        -> NSNumber, file size in bytes
 ///   @"refCount"    -> NSNumber, number of archives referencing this file
 ///   @"referenced"  -> NSNumber BOOL (refCount > 0)

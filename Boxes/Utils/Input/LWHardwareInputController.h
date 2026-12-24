@@ -9,6 +9,7 @@
 //
 
 #import <UIKit/UIKit.h>
+#import "LWWQXArchive.h"
 
 @class LWHardwareInputController;
 
@@ -21,7 +22,7 @@
 
 @property (nonatomic, weak) id<LWHardwareInputControllerDelegate> delegate;
 
-- (instancetype)initWithMachine:(NSInteger)machine;
+- (instancetype)initWithMachine:(LWWQXMachineType)machine;
 
 /// Returns YES when at least one press was mapped and consumed.
 - (BOOL)handlePressesBegan:(NSSet<UIPress *> *)presses;

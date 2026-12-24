@@ -5,6 +5,7 @@
 
 #import "LWHardwareInputMapping.h"
 #import "LWKeyItem.h"
+#import "LWWQXArchive.h"
 
 @implementation LWHardwareInputMapping
 
@@ -102,15 +103,15 @@ static NSDictionary<NSNumber *, NSNumber *> *LWBK4980HIDMap(void) {
     return map;
 }
 
-+ (NSInteger)keyCodeForHIDUsage:(uint16_t)usage machine:(NSInteger)machine {
-    NSDictionary *map = (machine == 2) ? LWBK4980HIDMap() : LWHIDMap();
++ (NSInteger)keyCodeForHIDUsage:(uint16_t)usage machine:(LWWQXMachineType)machine {
+    NSDictionary *map = (machine == LWWQXMachineTypeBK4980) ? LWBK4980HIDMap() : LWHIDMap();
     NSNumber *code = map[@(usage)];
     return code != nil ? code.integerValue : -1;
 }
 
-+ (NSInteger)keyCodeForGamepadButton:(NSString *)name machine:(NSInteger)machine {
++ (NSInteger)keyCodeForGamepadButton:(NSString *)name machine:(LWWQXMachineType)machine {
     NSString *key = name.lowercaseString;
-    if (machine == 2) {
+    if (machine == LWWQXMachineTypeBK4980) {
         if ([key isEqualToString:@"dpad.up"]) return 0x35;
         if ([key isEqualToString:@"dpad.down"]) return 0x38;
         if ([key isEqualToString:@"dpad.left"]) return 0x37;
@@ -138,8 +139,8 @@ static NSDictionary<NSNumber *, NSNumber *> *LWBK4980HIDMap(void) {
     return -1;
 }
 
-+ (NSString *)helpTextForMachine:(NSInteger)machine {
-    if (machine == 2) {
++ (NSString *)helpTextForMachine:(LWWQXMachineType)machine {
+    if (machine == LWWQXMachineTypeBK4980) {
         return @"外接键盘：字母 / 数字键对应 4980 键盘上的同名键；回车对应「输入」、Esc 对应「跳出」、退格对应「删除」、空格对应「空格」，方向键与 PgUp/PgDn 直接映射；F1–F4 对应「帮助 / 查找 / 插入 / 修改」，F5 保存、F6 读档、F7 加速、F8 原速。\n\n手柄：十字键对应方向，A 输入，B 跳出，X/Y 对应帮助 / 查找，L1/R1 对应 PgUp/PgDn，菜单键保存。\n\n按键请稍作停留，过短的点按可能识别不到。";
     }
     return @"外接键盘：直接按字母 / 数字键对应机器键盘上的同名键；方向键、回车、Esc、空格、PgUp/PgDn 直接映射；F1–F4 对应机器 F1–F4，F5 保存、F6 读档、F7 加速、F8 原速。\n\n手柄：十字键对应方向，A 回车，B 跳出，X/Y 对应 F1/F2，L1/R1 对应 PgUp/PgDn，菜单键保存。\n\n按键请稍作停留，固件需要扫描键盘矩阵，极短的点按可能识别不到。";

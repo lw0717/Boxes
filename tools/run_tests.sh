@@ -5,11 +5,15 @@
 # dumps required.
 #
 # Usage:
-#   tools/run_tests.sh [--destination DEST] [--coverage] [--skip-generate] [--core]
+#   tools/run_tests.sh [--destination DEST] [--coverage] [--skip-generate]
+#                      [--ui] [--filter TEST] [--core]
 #
 #   --destination DEST   xcodebuild destination (default: auto-pick an available iPhone simulator)
 #   --coverage           enable code coverage in the .xcresult
 #   --skip-generate      skip `xcodegen generate`
+#   --ui                 also run BoxesUITests (default: unit tests only; UI tests add ~90s)
+#   --filter TEST        run only matching BoxesTests case, e.g. LWWQXRomPoolTests or
+#                        LWWQXRomPoolTests/testPoolEntriesReportMachineBySlotThenExtension
 #   --core               also run tools/run_core_regression.sh (needs local Rom/)
 #
 # Environment:
@@ -20,7 +24,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DESTINATION=''
 COVERAGE='NO'
 GENERATE='YES'
+RUN_UI='NO'
+FILTER=''
 RUN_CORE='NO'
+START_TS=$(date +%s)
 
 pick_simulator() {
   xcrun simctl list devices available -j | python3 -c '
@@ -57,7 +64,9 @@ prune_old_results() {
     [ -d "$RESULT_DIR/$name" ] || continue
     count=$((count + 1))
     if [ "$count" -gt "$keep" ]; then
-      rm -rf "$RESULT_DIR/$name"
+      # Pruning is best-effort: a permission/safety hook must not turn a
+      # passing test run into a non-zero exit code.
+      rm -rf "$RESULT_DIR/$name" || echo "run_tests.sh: could not prune $name" >&2
     fi
   done < <(ls -1t "$RESULT_DIR" | grep '\.xcresult$' || true)
 }
@@ -69,8 +78,12 @@ while [ $# -gt 0 ]; do
       DESTINATION="$2"; shift 2 ;;
     --coverage) COVERAGE='YES'; shift ;;
     --skip-generate) GENERATE='NO'; shift ;;
+    --ui) RUN_UI='YES'; shift ;;
+    --filter)
+      [ $# -ge 2 ] || { echo "run_tests.sh: --filter requires a value" >&2; exit 2; }
+      FILTER="$2"; shift 2 ;;
     --core) RUN_CORE='YES'; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "run_tests.sh: unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -95,14 +108,26 @@ RESULT_DIR="${RESULT_DIR:-$ROOT/build/TestResults}"
 mkdir -p "$RESULT_DIR"
 RESULT_BUNDLE="$RESULT_DIR/Boxes-$(date '+%Y%m%d-%H%M%S').xcresult"
 
-echo "run_tests.sh: xcodebuild test -destination '$DESTINATION'"
+ONLY_TESTING=()
+if [ -n "$FILTER" ]; then
+  ONLY_TESTING+=("-only-testing:BoxesTests/$FILTER")
+else
+  ONLY_TESTING+=("-only-testing:BoxesTests")
+fi
+if [ "$RUN_UI" = 'YES' ]; then
+  ONLY_TESTING+=("-only-testing:BoxesUITests")
+fi
+
+echo "run_tests.sh: xcodebuild test -destination '$DESTINATION' ${ONLY_TESTING[*]}"
 xcodebuild -project "$ROOT/Boxes.xcodeproj" -scheme Boxes \
   -configuration Debug -destination "$DESTINATION" \
   -resultBundlePath "$RESULT_BUNDLE" \
   -enableCodeCoverage "$COVERAGE" \
+  "${ONLY_TESTING[@]}" \
   CODE_SIGNING_ALLOWED=NO test
 
-echo "run_tests.sh: PASS (result bundle: $RESULT_BUNDLE)"
+ELAPSED=$(( $(date +%s) - START_TS ))
+echo "run_tests.sh: PASS (${ELAPSED}s, result bundle: $RESULT_BUNDLE)"
 prune_old_results
 
 if [ "$RUN_CORE" = 'YES' ]; then

@@ -7,6 +7,7 @@
 //
 
 #import <UIKit/UIKit.h>
+#import "LWWQXArchive.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -21,8 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface LWWQXPoolFilePickerViewController : UIViewController
 
-/// `slot` is one of the LWWQXRomSlot* constants; `machine` is 0/1.
-- (instancetype)initWithSlot:(NSString *)slot machine:(NSInteger)machine delegate:(id<LWWQXPoolFilePickerDelegate>)delegate;
+/// `slot` is one of the LWWQXRomSlot* constants.
+- (instancetype)initWithSlot:(NSString *)slot machine:(LWWQXMachineType)machine delegate:(id<LWWQXPoolFilePickerDelegate>)delegate;
 
 @end
 

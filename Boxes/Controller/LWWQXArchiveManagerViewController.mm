@@ -176,12 +176,10 @@
     }
     NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
     cell.textLabel.text = name;
-    // Subtitle shows the emulator model (0 = NC1020, 1 = NC3000, 2 = 4980).
+    // Subtitle shows the emulator model.
     LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:name];
-    NSString *model = @"NC1020";
-    if (archive.machine == 1) model = @"NC3000";
-    else if (archive.machine == 2) model = @"4980";
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"型号: %@", model];
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"型号: %@",
+                                 LWWQXMachineDisplayName(archive.machine)];
     cell.accessibilityIdentifier = [@"archive.cell." stringByAppendingString:name];
     cell.accessoryType = UITableViewCellAccessoryNone;
 
