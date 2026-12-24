@@ -8,6 +8,7 @@
 
 @interface LWDisplaySettingsTests : XCTestCase
 @property (nonatomic, strong) NSNumber *originalValue;
+@property (nonatomic, assign) LWLCDRenderMode originalMode;
 @end
 
 @implementation LWDisplaySettingsTests
@@ -15,9 +16,13 @@
 - (void)setUp {
     [super setUp];
     self.originalValue = [NSUserDefaults.standardUserDefaults objectForKey:@"LWLCDRenderMode"];
+    self.originalMode = LWDisplaySettings.sharedManager.renderMode;
+    [LWDisplaySettings.sharedManager setRenderMode:LWLCDRenderModePixel];
 }
 
 - (void)tearDown {
+    // Restore the singleton too: UserDefaults alone does not reset an in-memory mode.
+    [LWDisplaySettings.sharedManager setRenderMode:self.originalMode];
     if (self.originalValue) {
         [NSUserDefaults.standardUserDefaults setObject:self.originalValue forKey:@"LWLCDRenderMode"];
     } else {

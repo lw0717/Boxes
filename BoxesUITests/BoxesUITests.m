@@ -83,14 +83,29 @@
     XCUIApplication *app = self.app;
     [app.navigationBars.buttons[@"archive.settings"] tap];
     XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"settings.row.0.0"].staticTexts[@"主题"].exists);
+    XCTAssertTrue(app.cells[@"settings.row.0.1"].staticTexts[@"显示效果"].exists);
 
-    [app.cells[@"settings.row.0.1"] tap];  // 浅色
-    XCTAssertTrue([app.cells[@"settings.row.0.1"] waitForExistenceWithTimeout:3.0]);
-    [app.cells[@"settings.row.0.2"] tap];  // 深色
-    XCTAssertTrue([app.cells[@"settings.row.0.2"] waitForExistenceWithTimeout:3.0]);
-    [app.cells[@"settings.row.0.0"] tap];  // 跟随系统（恢复）
-    XCTAssertTrue([app.cells[@"settings.row.0.0"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"settings.row.0.0"] tap];
+    XCTAssertTrue([app.tables[@"themeOptions.table"] waitForExistenceWithTimeout:3.0]);
 
+    [app.cells[@"themeOptions.row.1"] tap];  // 浅色模式
+    XCTAssertTrue([app.cells[@"themeOptions.row.1"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"themeOptions.row.2"] tap];  // 深色模式
+    XCTAssertTrue([app.cells[@"themeOptions.row.2"] waitForExistenceWithTimeout:3.0]);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"settings.row.0.0"].staticTexts[@"深色模式"].exists);
+
+    [app.cells[@"settings.row.0.0"] tap];
+    XCTAssertTrue([app.tables[@"themeOptions.table"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"themeOptions.row.0"] tap];  // 跟随系统（恢复）
+    XCTAssertTrue([app.cells[@"themeOptions.row.0"] waitForExistenceWithTimeout:3.0]);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"settings.row.0.0"].staticTexts[@"跟随系统"].exists);
     [app.navigationBars.buttons.firstMatch tap];
     XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
 }
@@ -100,20 +115,33 @@
     [app.navigationBars.buttons[@"archive.settings"] tap];
     XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
 
-    XCTAssertTrue(app.cells[@"settings.row.4.0"].staticTexts[@"原版像素"].exists);
-    XCTAssertTrue(app.cells[@"settings.row.4.1"].staticTexts[@"边缘锐化 2×2"].exists);
-    XCTAssertTrue(app.cells[@"settings.row.4.2"].staticTexts[@"边缘锐化 3×3"].exists);
-    XCTAssertTrue(app.cells[@"settings.row.4.3"].staticTexts[@"MMPX 2×"].exists);
+    [app.cells[@"settings.row.0.1"] tap];
+    XCTAssertTrue([app.tables[@"displayOptions.table"] waitForExistenceWithTimeout:3.0]);
 
-    [app.cells[@"settings.row.4.1"] tap];  // 边缘锐化 2×2
-    XCTAssertTrue([app.cells[@"settings.row.4.1"] waitForExistenceWithTimeout:3.0]);
-    [app.cells[@"settings.row.4.2"] tap];  // 边缘锐化 3×3
-    XCTAssertTrue([app.cells[@"settings.row.4.2"] waitForExistenceWithTimeout:3.0]);
-    [app.cells[@"settings.row.4.3"] tap];  // MMPX 2×
-    XCTAssertTrue([app.cells[@"settings.row.4.3"] waitForExistenceWithTimeout:3.0]);
-    [app.cells[@"settings.row.4.0"] tap];  // 恢复默认原版像素
-    XCTAssertTrue([app.cells[@"settings.row.4.0"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"displayOptions.row.0"].staticTexts[@"原版像素"].exists);
+    XCTAssertTrue(app.cells[@"displayOptions.row.1"].staticTexts[@"边缘锐化 2×2"].exists);
+    XCTAssertTrue(app.cells[@"displayOptions.row.2"].staticTexts[@"边缘锐化 3×3"].exists);
+    XCTAssertTrue(app.cells[@"displayOptions.row.3"].staticTexts[@"MMPX 2×"].exists);
 
+    [app.cells[@"displayOptions.row.1"] tap];  // 边缘锐化 2×2
+    XCTAssertTrue([app.cells[@"displayOptions.row.1"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"displayOptions.row.2"] tap];  // 边缘锐化 3×3
+    XCTAssertTrue([app.cells[@"displayOptions.row.2"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"displayOptions.row.3"] tap];  // MMPX 2×
+    XCTAssertTrue([app.cells[@"displayOptions.row.3"] waitForExistenceWithTimeout:3.0]);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"settings.row.0.1"].staticTexts[@"MMPX 2×"].exists);
+
+    [app.cells[@"settings.row.0.1"] tap];
+    XCTAssertTrue([app.tables[@"displayOptions.table"] waitForExistenceWithTimeout:3.0]);
+    [app.cells[@"displayOptions.row.0"] tap];  // 恢复默认原版像素
+    XCTAssertTrue([app.cells[@"displayOptions.row.0"] waitForExistenceWithTimeout:3.0]);
+
+    [app.navigationBars.buttons.firstMatch tap];
+    XCTAssertTrue([app.tables[@"settings.table"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue(app.cells[@"settings.row.0.1"].staticTexts[@"原版像素"].exists);
     [app.navigationBars.buttons.firstMatch tap];
     XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
 }

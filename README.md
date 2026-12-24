@@ -82,9 +82,9 @@ bash tools/run_core_regression.sh       # 三机型黄金帧哈希 + 存档/按�
 
 修改源文件列表 / build settings 请改 `project.yml` 后重新 generate，不要手改 pbxproj。签名团队不写在 `project.yml` / `pbxproj` 里：如需真机签名，复制 `Config/Local.xcconfig.example` 为 `Config/Local.xcconfig` 并填入自己的 `DEVELOPMENT_TEAM`。`Config/Local.xcconfig` 已被 gitignore，仓库中只保留空的 Base 配置。
 
-设置页「显示效果」分组可切换 LCD 渲染方式：原版像素（默认，整数设备像素对齐的最近邻放大）、边缘锐化 2×2（EPX/Scale2x，每点按上下左右邻居展开 4 个纯黑白子像素）、边缘锐化 3×3（Scale3x，按周围 8 邻居展开 9 个纯黑白子像素）、MMPX 2×（专为小点阵字体设计的保方角放大）。三种放大模式均不产生灰阶；边缘锐化只在 2×2 源块呈对角棋盘格时连接斜线，避免横竖笔画交接被补成圆点；MMPX 来自 [MMPX 参考实现](https://github.com/ITotalJustice/mmpx)（Morgan McGuire & Mara Gagiu，MIT，见 `Boxes/View/MMPX/`）。真机 LCD 只有 160×80（4980 为 159×96）的点阵输出，这些选项只改变放大观感，不会凭空增加核心输出的原始分辨率；渲染实现见 `Boxes/View/LWWQXLCDRenderer.m`。
+设置页「外观」→「显示效果」二级页可切换 LCD 渲染方式：原版像素（默认，整数设备像素对齐的最近邻放大）、边缘锐化 2×2（EPX/Scale2x，每点按上下左右邻居展开 4 个纯黑白子像素）、边缘锐化 3×3（Scale3x，按周围 8 邻居展开 9 个纯黑白子像素）、MMPX 2×（专为小点阵字体设计的保方角放大）。三种放大模式均不产生灰阶；边缘锐化只在 2×2 源块呈对角棋盘格时连接斜线，避免横竖笔画交接被补成圆点；MMPX 来自 [MMPX 参考实现](https://github.com/ITotalJustice/mmpx)（Morgan McGuire & Mara Gagiu，MIT，见 `Boxes/View/MMPX/`）。真机 LCD 只有 160×80（4980 为 159×96）的点阵输出，这些选项只改变放大观感，不会凭空增加核心输出的原始分辨率；渲染实现见 `Boxes/View/LWWQXLCDRenderer.m`。
 
-设置页「存储」分组提供备份导出 / 导入：导出会把整个 Documents 目录（模拟器配置、存档、NC3000 闪存差异、4980 flash sidecar、ROM 池）打成未压缩 zip 通过系统分享面板发出；导入会校验 zip 结构、合并文件并重新加载列表，不会删除备份中不存在的现有文件。备份包含你导入的固件，体积可能很大。
+备份导出 / 导入入口当前未在设置页显示（实现见 `Boxes/Utils/Backup/LWWQXBackupManager.m`）：导出会把整个 Documents 目录（模拟器配置、存档、NC3000 闪存差异、4980 flash sidecar、ROM 池）打成未压缩 zip 通过系统分享面板发出；导入会校验 zip 结构、合并文件并重新加载列表，不会删除备份中不存在的现有文件。备份包含你导入的固件，体积可能很大。
 
 ## App Store
 

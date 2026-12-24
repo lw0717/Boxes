@@ -7,18 +7,15 @@
 //
 
 #import "LWAboutViewController.h"
+#import "LWAppearanceOptionsViewController.h"
 #import "LWAutolayout.h"
 #import "LWThemeManager.h"
 #import "LWDisplaySettings.h"
 #import "LWWQXRomPool.h"
 #import "LWWQXRomPoolViewController.h"
 #import "LWTipViewController.h"
-#import "LWWQXBackupManager.h"
-#import "LWHardwareInputMapping.h"
-#import "MBProgressHUD+LW.h"
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-@interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate>
+@interface LWAboutViewController () <UITableViewDelegate, UITableViewDataSource>
 
 @property (nonatomic, strong) UITableView *tableview;
 
@@ -27,6 +24,15 @@
 @property (nonatomic, strong) NSDictionary *values;
 
 @end
+
+static NSArray<NSNumber *> *LWThemeModes(void) {
+    return @[@(LWThemeModeSystem), @(LWThemeModeLight), @(LWThemeModeDark)];
+}
+
+static NSArray<NSNumber *> *LWDisplayModes(void) {
+    return @[@(LWLCDRenderModePixel), @(LWLCDRenderModeScale2x),
+             @(LWLCDRenderModeScale3x), @(LWLCDRenderModeMMPX)];
+}
 
 @implementation LWAboutViewController
 
@@ -39,11 +45,11 @@
     [self setupData];
 
     [NSNotificationCenter.defaultCenter addObserver:self
-                                           selector:@selector(themeDidChange:)
+                                           selector:@selector(appearanceDidChange:)
                                                name:LWThemeDidChangeNotification
                                              object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self
-                                           selector:@selector(displayModeDidChange:)
+                                           selector:@selector(appearanceDidChange:)
                                                name:LWLCDRenderModeDidChangeNotification
                                              object:nil];
 }
@@ -72,12 +78,11 @@
 }
 
 - (void)setupData {
-    self.headerTitles = @[@"外观", @"存储", @"支持", @"关于", @"显示效果"];
+    self.headerTitles = @[@"外观", @"存储", @"支持", @"关于"];
     self.titles = @[
         @[
-            [LWThemeManager titleForMode:LWThemeModeSystem],
-            [LWThemeManager titleForMode:LWThemeModeLight],
-            [LWThemeManager titleForMode:LWThemeModeDark],
+            @"主题",
+            @"显示效果",
         ], @[
             @"ROM 池",
         ], @[
@@ -89,11 +94,6 @@
             @"开源地址",
             @"联系我们",
             @"版本号",
-        ], @[
-            [LWDisplaySettings titleForMode:LWLCDRenderModePixel],
-            [LWDisplaySettings titleForMode:LWLCDRenderModeScale2x],
-            [LWDisplaySettings titleForMode:LWLCDRenderModeScale3x],
-            [LWDisplaySettings titleForMode:LWLCDRenderModeMMPX],
         ],
     ];
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
@@ -126,12 +126,11 @@
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *title = self.titles[indexPath.section][indexPath.row];
-    BOOL isThemeRow = (indexPath.section == 0);
-    BOOL isDisplayRow = (indexPath.section == self.headerTitles.count - 1);
-    NSString *identifier = isThemeRow ? @"SettingCellDefault" : @"SettingCellValue1";
+    BOOL isAppearanceRow = (indexPath.section == 0);
+    static NSString * const identifier = @"SettingCellValue1";
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:identifier];
     if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:(isThemeRow ? UITableViewCellStyleDefault : UITableViewCellStyleValue1)
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1
                                    reuseIdentifier:identifier];
     }
     cell.textLabel.text = title;
@@ -140,20 +139,11 @@
     cell.detailTextLabel.text = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
 
-    if (indexPath.section == 0) {
-        LWThemeMode selected = [LWThemeManager sharedManager].mode;
-        cell.accessoryType = [self themeModeForRow:indexPath.row] == selected
-            ? UITableViewCellAccessoryCheckmark
-            : UITableViewCellAccessoryNone;
-        return cell;
-    }
-
-    if (isDisplayRow) {
-        LWLCDRenderMode mode = [self displayModeForRow:indexPath.row];
-        cell.accessoryType = mode == [LWDisplaySettings sharedManager].renderMode
-            ? UITableViewCellAccessoryCheckmark
-            : UITableViewCellAccessoryNone;
-        cell.detailTextLabel.text = [LWDisplaySettings detailForMode:mode];
+    if (isAppearanceRow) {
+        cell.detailTextLabel.text = indexPath.row == 0
+            ? [LWThemeManager titleForMode:[LWThemeManager sharedManager].mode]
+            : [LWDisplaySettings titleForMode:[LWDisplaySettings sharedManager].renderMode];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
 
@@ -169,17 +159,6 @@
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-    if ([title isEqualToString:@"导出备份"]) {
-        cell.detailTextLabel.text = @"固件与存档";
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-    if ([title isEqualToString:@"导入备份"]) {
-        cell.detailTextLabel.text = @"从 zip 恢复";
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-
     NSString *value = self.values[title];
     if (value) {
         cell.detailTextLabel.text = value;
@@ -191,15 +170,11 @@
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
 
     if (indexPath.section == 0) {
-        [[LWThemeManager sharedManager] setMode:[self themeModeForRow:indexPath.row]];
-        [tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationAutomatic];
-        return;
-    }
-
-    if (indexPath.section == self.headerTitles.count - 1) {
-        // setRenderMode: posts LWLCDRenderModeDidChangeNotification, which
-        // refreshes this table via displayModeDidChange:.
-        [[LWDisplaySettings sharedManager] setRenderMode:[self displayModeForRow:indexPath.row]];
+        if (indexPath.row == 0) {
+            [self pushThemeOptions];
+        } else if (indexPath.row == 1) {
+            [self pushDisplayOptions];
+        }
         return;
     }
 
@@ -207,38 +182,6 @@
     if ([title isEqualToString:@"ROM 池"]) {
         LWWQXRomPoolViewController *poolVC = [[LWWQXRomPoolViewController alloc] init];
         [self.navigationController pushViewController:poolVC animated:YES];
-        return;
-    }
-
-    if ([title isEqualToString:@"导出备份"]) {
-        UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
-        NSURL *url = [LWWQXBackupManager suggestedBackupURL];
-        [MBProgressHUD lw_showLoading:@"正在打包…" toView:self.view];
-        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-            NSError *error = nil;
-            BOOL ok = [LWWQXBackupManager createBackupToURL:url error:&error];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [MBProgressHUD lw_closeLoadingView:self.view];
-                if (!ok) {
-                    [MBProgressHUD lw_showMessageThenHide:(error.localizedDescription ?: @"导出失败")
-                                                    toView:self.view];
-                    return;
-                }
-                UIActivityViewController *activity = [[UIActivityViewController alloc]
-                    initWithActivityItems:@[url] applicationActivities:nil];
-                activity.popoverPresentationController.sourceView = cell;
-                activity.popoverPresentationController.sourceRect = cell.bounds;
-                [self presentViewController:activity animated:YES completion:nil];
-            });
-        });
-        return;
-    }
-
-    if ([title isEqualToString:@"导入备份"]) {
-        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-            initForOpeningContentTypes:@[UTTypeZIP]];
-        picker.delegate = self;
-        [self presentViewController:picker animated:YES completion:nil];
         return;
     }
 
@@ -258,15 +201,6 @@
         return;
     }
 
-    if ([title isEqualToString:@"外接设备按键"]) {
-        UIAlertController *help = [UIAlertController alertControllerWithTitle:@"外接设备按键"
-                                                                     message:[LWHardwareInputMapping helpTextForMachine:0]
-                                                              preferredStyle:UIAlertControllerStyleAlert];
-        [help addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
-        [self presentViewController:help animated:YES completion:nil];
-        return;
-    }
-
     // 版本号只是展示，不响应点击；其余「关于」条目都是可打开的链接。
     if ([title isEqualToString:@"版本号"]) return;
     if (value) {
@@ -277,53 +211,66 @@
 }
 
 #pragma mark - Private
-- (LWThemeMode)themeModeForRow:(NSInteger)row {
-    switch (row) {
-        case 1: return LWThemeModeLight;
-        case 2: return LWThemeModeDark;
-        case 0:
-        default: return LWThemeModeSystem;
+- (void)pushThemeOptions {
+    NSArray<NSNumber *> *modes = LWThemeModes();
+    NSMutableArray<NSString *> *titles = [NSMutableArray arrayWithCapacity:modes.count];
+    for (NSNumber *mode in modes) {
+        [titles addObject:[LWThemeManager titleForMode:(LWThemeMode)mode.integerValue]];
     }
+    LWAppearanceOptionsViewController *optionsVC = [[LWAppearanceOptionsViewController alloc]
+        initWithTitle:@"主题"
+     identifierPrefix:@"themeOptions"
+             options:titles
+             details:nil
+      selectedIndex:^NSInteger(void) {
+          NSUInteger index = [modes indexOfObject:@([LWThemeManager sharedManager].mode)];
+          return index == NSNotFound ? 0 : (NSInteger)index;
+      }
+          onSelect:^(NSInteger row) {
+              if (row >= 0 && row < (NSInteger)modes.count) {
+                  [[LWThemeManager sharedManager] setMode:(LWThemeMode)modes[row].integerValue];
+              }
+          }
+   changeNotification:LWThemeDidChangeNotification];
+    [self.navigationController pushViewController:optionsVC animated:YES];
 }
 
-- (LWLCDRenderMode)displayModeForRow:(NSInteger)row {
-    switch (row) {
-        case 0: return LWLCDRenderModePixel;
-        case 1: return LWLCDRenderModeScale2x;
-        case 2: return LWLCDRenderModeScale3x;
-        case 3: return LWLCDRenderModeMMPX;
-        default: return LWLCDRenderModePixel;
+- (void)pushDisplayOptions {
+    NSArray<NSNumber *> *modes = LWDisplayModes();
+    NSMutableArray<NSString *> *titles = [NSMutableArray arrayWithCapacity:modes.count];
+    NSMutableArray<NSString *> *details = [NSMutableArray arrayWithCapacity:modes.count];
+    for (NSNumber *mode in modes) {
+        LWLCDRenderMode renderMode = (LWLCDRenderMode)mode.integerValue;
+        [titles addObject:[LWDisplaySettings titleForMode:renderMode]];
+        [details addObject:[LWDisplaySettings detailForMode:renderMode]];
     }
+    LWAppearanceOptionsViewController *optionsVC = [[LWAppearanceOptionsViewController alloc]
+        initWithTitle:@"显示效果"
+     identifierPrefix:@"displayOptions"
+             options:titles
+             details:details
+      selectedIndex:^NSInteger(void) {
+          NSUInteger index = [modes indexOfObject:@([LWDisplaySettings sharedManager].renderMode)];
+          return index == NSNotFound ? 0 : (NSInteger)index;
+      }
+          onSelect:^(NSInteger row) {
+              if (row >= 0 && row < (NSInteger)modes.count) {
+                  [[LWDisplaySettings sharedManager] setRenderMode:(LWLCDRenderMode)modes[row].integerValue];
+              }
+          }
+   changeNotification:LWLCDRenderModeDidChangeNotification];
+    [self.navigationController pushViewController:optionsVC animated:YES];
 }
 
-- (void)themeDidChange:(NSNotification *)notification {
-    [self.tableview reloadData];
-}
-
-- (void)displayModeDidChange:(NSNotification *)notification {
-    [self.tableview reloadData];
-}
-
-#pragma mark - UIDocumentPickerDelegate
-- (void)documentPicker:(UIDocumentPickerViewController *)controller
-didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    NSURL *url = urls.firstObject;
-    if (!url) return;
-    BOOL scoped = [url startAccessingSecurityScopedResource];
-    [MBProgressHUD lw_showLoading:@"正在恢复…" toView:self.view];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSError *error = nil;
-        BOOL ok = [LWWQXBackupManager restoreBackupFromURL:url error:&error];
+- (void)appearanceDidChange:(NSNotification *)notification {
+    // Managers may post from a background thread; UIKit must run on main.
+    if ([NSThread isMainThread]) {
+        [self.tableview reloadData];
+    } else {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (scoped) [url stopAccessingSecurityScopedResource];
-            [MBProgressHUD lw_closeLoadingView:self.view];
-            [MBProgressHUD lw_showMessageThenHide:(ok ? @"已恢复备份" : (error.localizedDescription ?: @"恢复失败"))
-                                            toView:self.view];
+            [self.tableview reloadData];
         });
-    });
-}
-
-- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    }
 }
 
 @end

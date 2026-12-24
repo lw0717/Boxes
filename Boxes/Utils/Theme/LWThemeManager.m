@@ -38,6 +38,13 @@ static NSString * const LWThemeModeUserDefaultsKey = @"LWThemeMode";
 }
 
 - (void)setMode:(LWThemeMode)mode {
+    // applyToAllWindows touches UIKit windows and posts a UI-refresh notification.
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self setMode:mode];
+        });
+        return;
+    }
     if (_mode == mode) {
         return;
     }
