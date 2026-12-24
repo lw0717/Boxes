@@ -12,6 +12,7 @@ Config/Local.xcconfig
 # Users import their own dumps through the document picker.
 roms/
 ROM/
+Rom/
 *.bin
 *.nor
 *.nand
