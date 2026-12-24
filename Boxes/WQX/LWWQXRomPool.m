@@ -29,6 +29,16 @@ static NSString *LWSlotSidecarName(NSString *poolName) {
     return [NSString stringWithFormat:@".%@.slot", poolName];
 }
 
+/// Pool file names must be plain, visible filenames inside rom_pool/, never
+/// paths or hidden sidecar/temp files.  Guards pool reads/writes/deletes
+/// against `..`, path separators and dotfiles.
+static BOOL LWIsSafePoolFileName(NSString *name) {
+    if (!name.length || [name hasPrefix:@"."]) return NO;
+    if ([name rangeOfString:@"/"].location != NSNotFound) return NO;
+    if ([name rangeOfString:@"\\"].location != NSNotFound) return NO;
+    return YES;
+}
+
 static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_LENGTH]) {
     NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
     for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
@@ -131,6 +141,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 }
 
 + (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(LWWQXMachineType)machine {
+    if (machine == LWWQXMachineTypeUnknown) return @[];
     if (machine == LWWQXMachineTypeBK4980) {  // two ROM dumps + optional .gam
         if ([slot isEqualToString:LWWQXRomSlotBK8]) return @[@"bin"];
         if ([slot isEqualToString:LWWQXRomSlotBKE]) return @[@"bin"];
@@ -153,7 +164,8 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     NSMutableArray<NSDictionary *> *result = [NSMutableArray array];
     for (NSDictionary *entry in [self poolEntries]) {
         NSString *ext = [entry[@"name"] pathExtension].lowercaseString;
-        if ([exts containsObject:ext]) [result addObject:entry];
+        LWWQXMachineType entryMachine = (LWWQXMachineType)[entry[@"machine"] integerValue];
+        if (entryMachine == machine && [exts containsObject:ext]) [result addObject:entry];
     }
     return [result copy];
 }
@@ -169,7 +181,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 }
 
 + (void)writeSlotSidecarForPoolName:(NSString *)poolName slot:(nullable NSString *)slot {
-    if (!poolName.length || !slot.length) return;
+    if (!LWIsSafePoolFileName(poolName) || !slot.length) return;
     NSString *path = [[self ensurePoolDirectory] stringByAppendingPathComponent:LWSlotSidecarName(poolName)];
     NSFileManager *fm = [NSFileManager defaultManager];
     if ([fm fileExistsAtPath:path]) return;  // keep the first attribution
@@ -180,6 +192,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
 }
 
 + (nullable NSString *)slotFromSidecarForPoolName:(NSString *)poolName inDirectory:(NSString *)poolDir {
+    if (!LWIsSafePoolFileName(poolName)) return nil;
     NSString *path = [poolDir stringByAppendingPathComponent:LWSlotSidecarName(poolName)];
     NSString *slot = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     slot = [slot stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -499,6 +512,11 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     if (!name.length) {
         if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:4
                                             userInfo:@{NSLocalizedDescriptionKey: @"empty ROM name"}];
+        return NO;
+    }
+    if (!LWIsSafePoolFileName(name)) {
+        if (error) *error = [NSError errorWithDomain:@"LWWQXRomPool" code:6
+                                            userInfo:@{NSLocalizedDescriptionKey: @"非法的 ROM 文件名"}];
         return NO;
     }
     // Repeat the reference check at delete time: an archive may have started

@@ -78,6 +78,12 @@
     }
 }
 
+/// Look up an entry with bounds checks, matching the ROM pool management list.
+- (nullable NSDictionary *)entryAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section != 0 || indexPath.row < 0 || indexPath.row >= self.entries.count) return nil;
+    return self.entries[indexPath.row];
+}
+
 #pragma mark - UITableView
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
     return 1;
@@ -97,23 +103,19 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:identifier];
     }
-    NSDictionary *entry = self.entries[indexPath.row];
+    NSDictionary *entry = [self entryAtIndexPath:indexPath];
     NSString *name = entry[@"name"] ?: @"";
     NSString *kind = entry[@"kind"] ?: @"固件文件";
-    LWWQXMachineType machine = (LWWQXMachineType)[entry[@"machine"] integerValue];
     NSNumber *size = entry[@"size"] ?: @0;
     NSArray *owners = entry[@"archiveNames"] ?: @[];
 
-    // This picker is flat (not grouped by model), so prefix the kind with the
-    // model name to disambiguate e.g. NC1020 .bin from 4980 8.BIN / E.BIN.
-    NSString *displayKind = machine == LWWQXMachineTypeUnknown
-        ? kind
-        : [NSString stringWithFormat:@"%@ · %@", LWWQXMachineDisplayName(machine), kind];
+    // entries comes from availableEntriesForSlot:machine:, which already
+    // filters by model, so no model prefix is needed here.
     NSString *hash = name.stringByDeletingPathExtension;
     if (hash.length > 8) hash = [hash substringToIndex:8];
     NSString *sizeText = [NSByteCountFormatter stringFromByteCount:size.longLongValue
                                                          countStyle:NSByteCountFormatterCountStyleFile];
-    cell.textLabel.text = hash.length ? [NSString stringWithFormat:@"%@ (%@)", displayKind, hash] : displayKind;
+    cell.textLabel.text = hash.length ? [NSString stringWithFormat:@"%@ (%@)", kind, hash] : kind;
     cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · 被 %lu 个模拟器使用：%@",
         sizeText, (unsigned long)owners.count,
         owners.count ? [owners componentsJoinedByString:@"、"] : @"无"];
@@ -123,7 +125,7 @@
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    NSDictionary *entry = self.entries[indexPath.row];
+    NSDictionary *entry = [self entryAtIndexPath:indexPath];
     NSString *poolName = entry[@"name"];
     if (!poolName.length) return;
     if ([self.delegate respondsToSelector:@selector(poolFilePicker:didPickPoolName:)]) {

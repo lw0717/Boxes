@@ -673,7 +673,7 @@
     [mgr setValue:saved forKey:@"archives"];
 }
 
-- (void)testPoolFilePickerPrefixesFlatListEntriesWithModelName {
+- (void)testPoolFilePickerShowsKindWithoutModelPrefix {
     NSError *error = nil;
     NSString *bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"PICK-BIN"]
                                       originalName:@"obj_lu.bin" outCopied:NULL error:&error];
@@ -703,21 +703,24 @@
                                                          machine:LWWQXMachineTypeNC1020
                                                         delegate:delegate];
     (void)binPicker.view;
-    XCTAssertTrue([pickerCellTitle(binPicker, bin) hasPrefix:@"NC1020 · ROM 固件"]);
+    XCTAssertTrue([pickerCellTitle(binPicker, bin) hasPrefix:@"ROM 固件"]);
+    XCTAssertFalse([pickerCellTitle(binPicker, bin) containsString:@"NC1020 ·"]);
+    XCTAssertNil(pickerCellTitle(binPicker, other));
+    // An out-of-range section must not silently resolve to row 0.
+    id<UITableViewDataSource> binSource = (id)binPicker;
+    UITableView *binTable = [binPicker valueForKey:@"tableview"];
+    NSString *badSectionTitle = [binSource tableView:binTable
+                                cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]].textLabel.text;
+    XCTAssertNotEqualObjects(badSectionTitle, pickerCellTitle(binPicker, bin));
 
     LWWQXPoolFilePickerViewController *gamPicker =
         [[LWWQXPoolFilePickerViewController alloc] initWithSlot:LWWQXRomSlotGAM
                                                          machine:LWWQXMachineTypeBK4980
                                                         delegate:delegate];
     (void)gamPicker.view;
-    XCTAssertTrue([pickerCellTitle(gamPicker, gam) hasPrefix:@"4980 · 游戏资料 (.gam)"]);
-
-    // Unknown-model orphans are shown without a made-up model prefix.
-    NSArray *unknownEntries = @[@{@"name": other, @"kind": @"固件文件（未使用）",
-                                  @"machine": @(LWWQXMachineTypeUnknown), @"size": @4096,
-                                  @"archiveNames": @[]}];
-    [gamPicker setValue:unknownEntries forKey:@"entries"];
-    XCTAssertTrue([pickerCellTitle(gamPicker, other) hasPrefix:@"固件文件（未使用） ("]);
+    XCTAssertTrue([pickerCellTitle(gamPicker, gam) hasPrefix:@"游戏资料 (.gam)"]);
+    XCTAssertFalse([pickerCellTitle(gamPicker, gam) containsString:@"4980 ·"]);
+    XCTAssertNil(pickerCellTitle(gamPicker, other));
 }
 
 - (void)testOrphanBinUsesImportSlotSidecarForModel {
@@ -835,6 +838,62 @@
     XCTAssertEqualObjects(byName[norUpper][@"kind"], @"NOR 引导固件（未使用）");
     XCTAssertEqualObjects(byName[bin][@"machine"], @(LWWQXMachineTypeBK4980));
     XCTAssertEqualObjects(byName[bin][@"kind"], @"8.BIN 字体 ROM（未使用）");
+}
+
+- (void)testAvailableEntriesForSlotMatchesMachineNotJustExtension {
+    NSError *error = nil;
+    NSString *nc1020Bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MATCH-NC1020"]
+                                           originalName:@"obj_lu.bin"
+                                                  slot:LWWQXRomSlotROM
+                                              outCopied:NULL
+                                                  error:&error];
+    NSString *bk4980Bin = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MATCH-4980"]
+                                           originalName:@"8.BIN"
+                                                  slot:LWWQXRomSlotBK8
+                                              outCopied:NULL
+                                                  error:&error];
+    NSString *unknownExt = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MATCH-UNKNOWN"]
+                                            originalName:@"firmware.xyz"
+                                               outCopied:NULL
+                                                   error:&error];
+    [self.poolFilesToClean addObjectsFromArray:@[nc1020Bin, bk4980Bin, unknownExt]];
+
+    NSArray *(^namesOf)(NSArray *) = ^NSArray *(NSArray *entries) {
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSDictionary *e in entries) {
+            NSString *name = e[@"name"];
+            if ([self.poolFilesToClean containsObject:name]) [names addObject:name];
+        }
+        return names;
+    };
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotROM
+                                                                machine:LWWQXMachineTypeNC1020]),
+                          @[nc1020Bin]);
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotBK8
+                                                                machine:LWWQXMachineTypeBK4980]),
+                          @[bk4980Bin]);
+    XCTAssertEqual([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotROM
+                                                 machine:LWWQXMachineTypeUnknown].count, 0);
+    XCTAssertEqualObjects([LWWQXRomPool acceptedExtensionsForSlot:LWWQXRomSlotROM
+                                                          machine:LWWQXMachineTypeUnknown], @[]);
+}
+
+- (void)testRemoveUnreferencedRomRejectsPathTraversalNames {
+    NSString *sentinel = [[self.base stringByAppendingPathComponent:self.scratchDirName]
+                          stringByAppendingPathComponent:@"sentinel.bin"];
+    XCTAssertTrue([[@"sentinel" dataUsingEncoding:NSUTF8StringEncoding] writeToFile:sentinel atomically:YES]);
+
+    NSArray<NSString *> *badNames = @[
+        @"..", @".", @".hidden.tmp", @".sentinel.bin.slot",
+        @"rom_pool/../sentinel.bin", @"a/b.bin", @"a\\b.bin",
+        [NSString stringWithFormat:@"../%@/sentinel.bin", self.scratchDirName],
+    ];
+    for (NSString *badName in badNames) {
+        NSError *error = nil;
+        XCTAssertFalse([LWWQXRomPool removeUnreferencedRomNamed:badName error:&error], @"%@", badName);
+        XCTAssertEqual(error.code, 6, @"%@", badName);
+    }
+    XCTAssertTrue([[NSFileManager defaultManager] fileExistsAtPath:sentinel]);
 }
 
 @end

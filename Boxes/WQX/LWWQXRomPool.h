@@ -20,7 +20,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Firmware slots that may live in the global pool.  Values are also the
 /// config.json keys used inside an archive's `rom_pool_refs` dictionary.
-/// NC1020 uses only LWWQXRomSlotROM (obj_lu.bin).  NC3000 uses all four.
+/// NC1020 uses only LWWQXRomSlotROM (obj_lu.bin); NC3000 uses all four;
+/// BBK4980 uses LWWQXRomSlotBK8, LWWQXRomSlotBKE and LWWQXRomSlotGAM.
 FOUNDATION_EXPORT NSString * const LWWQXRomSlotROM;     // NC1020 obj_lu.bin / NC3000 nc3000.nor
 FOUNDATION_EXPORT NSString * const LWWQXRomSlotNAND;    // NC3000 nc3000.nand (firmware body)
 FOUNDATION_EXPORT NSString * const LWWQXRomSlotNAND0;   // NC3000 nc3000.nand0 (emulator synth area)
@@ -44,12 +45,14 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/dat
 + (nullable NSString *)sha256OfData:(NSData *)data;
 
 /// File extensions accepted for a given slot on a given machine.  Empty for
-/// slots not used by that machine.  Used to filter the pool picker so a NAND
-/// row only offers .nand files, etc.
+/// slots not used by that machine or for LWWQXMachineTypeUnknown.  Used to
+/// filter the pool picker so a NAND row only offers .nand files, etc.
 + (NSArray<NSString *> *)acceptedExtensionsForSlot:(NSString *)slot machine:(LWWQXMachineType)machine;
 
-/// Pool entries whose extension matches `slot` on `machine`, with the same
-/// dictionary shape as poolEntries (kind/machine/size/refCount/archiveNames...).
+/// Pool entries usable for `slot` on `machine`: both the extension and the
+/// entry's `machine` must match (LWWQXMachineTypeUnknown is excluded, since a
+/// firmware of unknown model cannot be safely assigned to a specific slot).
+/// Same dictionary shape as poolEntries (kind/machine/size/refCount/archiveNames...).
 + (NSArray<NSDictionary *> *)availableEntriesForSlot:(NSString *)slot machine:(LWWQXMachineType)machine;
 
 /// Register ROM bytes in the pool and return the pool file NAME (not path).
@@ -120,7 +123,8 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/dat
 
 /// Delete a pool file ONLY if no archive references it.  The reference check
 /// is repeated at delete time so a file that became referenced after the UI
-/// snapshot is not removed.  Returns NO (with an error) when still referenced.
+/// snapshot is not removed.  Returns NO (with an error) when the name is not a
+/// safe visible pool filename (error code 6) or when still referenced (code 5).
 + (BOOL)removeUnreferencedRomNamed:(NSString *)name error:(NSError **)error;
 
 @end
