@@ -104,6 +104,10 @@ NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
         if (speed != nil) self.speedUp = speed.boolValue;
         NSNumber *muted = LWConfigNumber(dict, @"muted");
         if (muted != nil) self.muted = muted.boolValue;
+        NSNumber *lastOpened = LWConfigNumber(dict, @"last_opened_at");
+        if (lastOpened != nil && lastOpened.doubleValue > 0) {
+            self.lastOpenedDate = [NSDate dateWithTimeIntervalSince1970:lastOpened.doubleValue];
+        }
     }
     return self;
 }
@@ -387,6 +391,9 @@ NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
     [dict setValue:@(self.realMachineDisplay) forKey:@"real_machine_display"];
     [dict setValue:@(self.speedUp) forKey:@"speed_up"];
     [dict setValue:@(self.muted) forKey:@"muted"];
+    if (self.lastOpenedDate) {
+        [dict setValue:@(self.lastOpenedDate.timeIntervalSince1970) forKey:@"last_opened_at"];
+    }
     return [dict copy];
 }
 

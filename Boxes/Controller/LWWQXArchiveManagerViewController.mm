@@ -18,10 +18,15 @@
 #import "LWFirstLaunchGuide.h"
 #import "LWWQXRootViewController.h"
 #import "LWRealMachineDisplayViewController.h"
+#import "LWArchiveSortSettings.h"
 
 @interface LWWQXArchiveManagerViewController () <UITableViewDelegate, UITableViewDataSource>
 
 @property (nonatomic, strong) LWTableView *tableview;
+@property (nonatomic, strong) UIBarButtonItem *sortItem;
+/// Ordered dictionary keys matching the current sort settings.  Snapshot used
+/// by every data-source callback so rows never drift from dictionary order.
+@property (nonatomic, copy) NSArray<NSString *> *sortedNames;
 
 @end
 
@@ -43,6 +48,10 @@
                                            selector:@selector(restoreDidFinish:)
                                                name:LWWQXArchiveBackupDidRestoreNotification
                                              object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(sortSettingsDidChange:)
+                                               name:LWArchiveSortSettingsDidChangeNotification
+                                             object:nil];
 }
 
 - (void)dealloc {
@@ -50,11 +59,67 @@
 }
 
 - (void)romPoolMigrationDidFinish:(NSNotification *)notification {
-    [self.tableview reloadData];
+    [self reloadSortedData];
 }
 
 - (void)restoreDidFinish:(NSNotification *)notification {
+    [self reloadSortedData];
+}
+
+- (void)sortSettingsDidChange:(NSNotification *)notification {
+    [self reloadSortedData];
+}
+
+- (void)reloadSortedData {
+    self.sortedNames = [[LWArchiveSortSettings sharedSettings]
+                        sortedNamesFromArchives:[LWWQXArchiveManager sharedInstance].archives];
+    self.sortItem.menu = [self buildSortMenu];
     [self.tableview reloadData];
+}
+
+- (UIMenu *)buildSortMenu {
+    LWArchiveSortSettings *settings = [LWArchiveSortSettings sharedSettings];
+    NSMutableArray<UIMenuElement *> *modeActions = [NSMutableArray array];
+    NSArray<NSNumber *> *modes = @[@(LWArchiveSortModeName), @(LWArchiveSortModeMachine), @(LWArchiveSortModeRecent)];
+    for (NSNumber *modeNum in modes) {
+        LWArchiveSortMode mode = (LWArchiveSortMode)modeNum.integerValue;
+        UIAction *action = [UIAction actionWithTitle:[LWArchiveSortSettings titleForMode:mode]
+                                               image:nil
+                                          identifier:nil
+                                             handler:^(__kindof UIAction * _Nonnull action) {
+            [[LWArchiveSortSettings sharedSettings] setMode:mode];
+        }];
+        action.state = (settings.mode == mode) ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [modeActions addObject:action];
+    }
+    UIMenu *modeMenu = [UIMenu menuWithTitle:@"排序方式"
+                                      image:nil
+                                 identifier:nil
+                                    options:(UIMenuOptionsDisplayInline | UIMenuOptionsSingleSelection)
+                                   children:[modeActions copy]];
+
+    UIAction *ascendingAction = [UIAction actionWithTitle:[LWArchiveSortSettings titleForAscending:YES mode:settings.mode]
+                                                     image:nil
+                                                identifier:nil
+                                                   handler:^(__kindof UIAction * _Nonnull action) {
+        [[LWArchiveSortSettings sharedSettings] setAscending:YES];
+    }];
+    ascendingAction.state = settings.ascending ? UIMenuElementStateOn : UIMenuElementStateOff;
+
+    UIAction *descendingAction = [UIAction actionWithTitle:[LWArchiveSortSettings titleForAscending:NO mode:settings.mode]
+                                                      image:nil
+                                                 identifier:nil
+                                                    handler:^(__kindof UIAction * _Nonnull action) {
+        [[LWArchiveSortSettings sharedSettings] setAscending:NO];
+    }];
+    descendingAction.state = settings.ascending ? UIMenuElementStateOff : UIMenuElementStateOn;
+
+    UIMenu *directionMenu = [UIMenu menuWithTitle:@"排列顺序"
+                                            image:nil
+                                       identifier:nil
+                                          options:UIMenuOptionsDisplayInline
+                                         children:@[ascendingAction, descendingAction]];
+    return [UIMenu menuWithTitle:@"" image:nil identifier:nil options:0 children:@[modeMenu, directionMenu]];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -81,7 +146,7 @@
     } else {
         [nav setNavigationBarHidden:NO animated:NO];
     }
-    [self.tableview reloadData];
+    [self reloadSortedData];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -139,7 +204,14 @@
     UIBarButtonItem *addItem = [[UIBarButtonItem alloc] initWithImage:addImage style:UIBarButtonItemStylePlain target:self action:@selector(addItemOnClick:)];
     addItem.tintColor = [UIColor labelColor];
     addItem.accessibilityIdentifier = @"archive.add";
-    self.navigationItem.rightBarButtonItem = addItem;
+
+    UIImage *sortImage = [UIImage systemImageNamed:@"arrow.up.arrow.down"];
+    UIBarButtonItem *sortItem = [[UIBarButtonItem alloc] initWithImage:sortImage
+                                                                  menu:[self buildSortMenu]];
+    sortItem.tintColor = [UIColor labelColor];
+    sortItem.accessibilityIdentifier = @"archive.sort";
+    self.sortItem = sortItem;
+    self.navigationItem.rightBarButtonItems = @[addItem, sortItem];
 
     UIImage *settingImage = [UIImage systemImageNamed:@"gearshape"];
     UIBarButtonItem *settingItem = [[UIBarButtonItem alloc] initWithImage:settingImage style:UIBarButtonItemStylePlain target:self action:@selector(settingItemOnClick:)];
@@ -165,7 +237,7 @@
 }
 
 - (NSInteger)tableView:(nonnull UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return [LWWQXArchiveManager sharedInstance].archives.count;
+    return self.sortedNames.count;
 }
 
 - (nonnull UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(nonnull NSIndexPath *)indexPath {
@@ -174,7 +246,10 @@
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:cellReuseIdentifier];
     }
-    NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
+    if (indexPath.row >= (NSInteger)self.sortedNames.count) {
+        return [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    }
+    NSString *name = self.sortedNames[indexPath.row];
     cell.textLabel.text = name;
     // Subtitle shows the emulator model.
     LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:name];
@@ -208,7 +283,7 @@
 
 - (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forRowAtIndexPath:(NSIndexPath *)indexPath {
     if (editingStyle != UITableViewCellEditingStyleDelete) return;
-    NSArray *names = [LWWQXArchiveManager sharedInstance].archives.allKeys;
+    NSArray *names = self.sortedNames;
     if (indexPath.row >= (NSInteger)names.count) return;
     NSString *name = names[indexPath.row];
 
@@ -223,8 +298,8 @@
         if (![[LWWQXArchiveManager sharedInstance] removeArchiveNamed:name]) {
             [MBProgressHUD lw_showMessageThenHide:@"删除失败，配置未能保存" toView:self.view];
         }
-        // Name-keyed dictionary order can shift after removal; reload all.
-        [self.tableview reloadData];
+        // Snapshot can shrink after removal; rebuild and reload all.
+        [self reloadSortedData];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -241,8 +316,13 @@
         [top isKindOfClass:[LWRealMachineDisplayViewController class]]) {
         return;
     }
-    NSString *name = [LWWQXArchiveManager sharedInstance].archives.allKeys[indexPath.row];
+    if (indexPath.row >= (NSInteger)self.sortedNames.count) return;
+    NSString *name = self.sortedNames[indexPath.row];
     LWWQXArchive *archive = [[LWWQXArchiveManager sharedInstance] archiveWithName:name];
+    if (!archive) return;
+    // Record launch time for the 最近使用 sort order (best-effort save).
+    archive.lastOpenedDate = [NSDate date];
+    [[LWWQXArchiveManager sharedInstance] save];
     UIViewController *vc;
     if (archive.realMachineDisplay) {
         vc = [[LWRealMachineDisplayViewController alloc] initWithArchive:archive];
@@ -254,7 +334,7 @@
 
 #pragma mark - Action
 - (void)editButtonOnClick:(UIButton *)button {
-    NSArray *names = [LWWQXArchiveManager sharedInstance].archives.allKeys;
+    NSArray *names = self.sortedNames;
     if (button.tag < 0 || (NSUInteger)button.tag >= names.count) {
         return;
     }

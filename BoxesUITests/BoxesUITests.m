@@ -50,6 +50,50 @@
     XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:3.0]);
 }
 
+- (XCUIElement *)sortMenuElementWithLabel:(NSString *)label {
+    XCUIApplication *app = self.app;
+    XCUIElement *button = app.buttons[label];
+    if (button.exists) return button;
+    XCUIElement *menuItem = app.menuItems[label];
+    if (menuItem.exists) return menuItem;
+    return app.staticTexts[label];
+}
+
+- (void)testArchiveSortMenuRoundTrip {
+    XCUIApplication *app = self.app;
+    XCTAssertTrue([app.tables[@"archive.list"] waitForExistenceWithTimeout:5.0]);
+    XCUIElement *sortButton = app.navigationBars.buttons[@"archive.sort"];
+    XCTAssertTrue([sortButton waitForExistenceWithTimeout:3.0], @"home list must expose the sort bar button");
+
+    [sortButton tap];
+    XCUIElement *nameAction = [self sortMenuElementWithLabel:@"名称"];
+    XCTAssertTrue([nameAction waitForExistenceWithTimeout:3.0], @"tapping sort button should present the sort menu");
+    XCTAssertTrue([self sortMenuElementWithLabel:@"机型"].exists);
+    XCTAssertTrue([self sortMenuElementWithLabel:@"最近使用"].exists);
+    XCTAssertTrue([self sortMenuElementWithLabel:@"升序"].exists);
+
+    [[self sortMenuElementWithLabel:@"机型"] tap];
+    XCTAssertTrue(sortButton.exists);
+
+    // Switch to 最近使用 and verify direction labels become 最近优先 / 最早优先.
+    [sortButton tap];
+    XCTAssertTrue([[self sortMenuElementWithLabel:@"最近使用"] waitForExistenceWithTimeout:3.0]);
+    [[self sortMenuElementWithLabel:@"最近使用"] tap];
+    [sortButton tap];
+    XCTAssertTrue([[self sortMenuElementWithLabel:@"最近优先"] waitForExistenceWithTimeout:3.0]);
+    XCTAssertTrue([self sortMenuElementWithLabel:@"最早优先"].exists);
+    [[self sortMenuElementWithLabel:@"最早优先"] tap];
+
+    // Restore default sort (名称 + 升序) so other tests see deterministic order.
+    [sortButton tap];
+    XCTAssertTrue([[self sortMenuElementWithLabel:@"名称"] waitForExistenceWithTimeout:3.0]);
+    [[self sortMenuElementWithLabel:@"名称"] tap];
+    [sortButton tap];
+    XCTAssertTrue([[self sortMenuElementWithLabel:@"升序"] waitForExistenceWithTimeout:3.0]);
+    [[self sortMenuElementWithLabel:@"升序"] tap];
+    XCTAssertTrue(sortButton.exists);
+}
+
 - (void)testMachineSelectionUpdatesRomSlotLabels {
     XCUIApplication *app = self.app;
     [app.navigationBars.buttons[@"archive.add"] tap];

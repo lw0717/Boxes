@@ -67,6 +67,10 @@ FOUNDATION_EXPORT NSUInteger const LWWQXManualStateSlotCount;
 /// Per-archive emulator preferences, persisted in config.json.
 @property (nonatomic, assign) BOOL speedUp;
 @property (nonatomic, assign) BOOL muted;
+/// Last time the user launched this archive from the home list; nil if never
+/// opened.  Persisted as `last_opened_at` (Unix timestamp) in config.json and
+/// used by the 最近使用 home sort order.
+@property (nonatomic, strong, nullable) NSDate *lastOpenedDate;
 
 /// NC3000 only: NAND dumps and optional speech DSP firmware.
 @property (nonatomic, copy) NSString *nandName;

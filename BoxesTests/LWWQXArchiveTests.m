@@ -88,6 +88,25 @@
     XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeUnknown), @"其他");
 }
 
+- (void)testLastOpenedDateRoundTripAndValidation {
+    LWWQXArchive *fresh = [[LWWQXArchive alloc] initWithName:@"fresh" directory:@"dir"];
+    XCTAssertNil(fresh.lastOpenedDate);
+    XCTAssertNil(fresh.toDictionary[@"last_opened_at"]);
+
+    fresh.lastOpenedDate = [NSDate dateWithTimeIntervalSince1970:1700000123.5];
+    NSDictionary *dict = fresh.toDictionary;
+    XCTAssertEqualObjects(dict[@"last_opened_at"], @1700000123.5);
+    LWWQXArchive *restored = [[LWWQXArchive alloc] initWithDictionary:dict];
+    XCTAssertEqualWithAccuracy(restored.lastOpenedDate.timeIntervalSince1970, 1700000123.5, 0.001);
+    XCTAssertEqualWithAccuracy(restored.copyForMigration.lastOpenedDate.timeIntervalSince1970,
+                               1700000123.5, 0.001);
+
+    LWWQXArchive *wrongType = [[LWWQXArchive alloc] initWithDictionary:@{@"name": @"x", @"last_opened_at": @"bad"}];
+    XCTAssertNil(wrongType.lastOpenedDate);
+    LWWQXArchive *negative = [[LWWQXArchive alloc] initWithDictionary:@{@"name": @"x", @"last_opened_at": @(-5)}];
+    XCTAssertNil(negative.lastOpenedDate);
+}
+
 - (void)testHasGamFileOnlyForBK4980WithExistingFile {
     LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:@{
         @"name": @"gam", @"machine": @2, @"gam": @"probe.gam"
