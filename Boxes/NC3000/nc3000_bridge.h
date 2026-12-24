@@ -25,7 +25,10 @@ struct NC3000Config {
 };
 
 // Initialize the core with explicit dump paths and start from a clean reset.
-void Initialize(const NC3000Config& config);
+// When autoResume is false, master flash and dirty maps are left clean and no
+// state or overlay file is pre-loaded (caller drives resume explicitly via
+// LoadState(true), avoiding double-loading state and master flash).
+void Initialize(const NC3000Config& config, bool autoResume = true);
 
 // Run one millisecond of emulated time.  `speed_up` is accepted for API
 // parity with nc1020; the reference core controls speed via its own globals.
@@ -77,7 +80,15 @@ bool IsMachineSleeping();
 bool IsGreyMode();
 
 // Load / save the emulator state from/to config.state_path.
-void LoadState();
+// LoadState() validates BOTH the state file and its .flash overlay before
+// touching live state, then reloads pristine master flash and layers this
+// snapshot's overlay on top. Returns false without modifying CPU/RAM or
+// flash if either file is missing/corrupt.
+// Pass masterFlashAlreadyClean = true ONLY right after Initialize(cfg, false)
+// with no intervening successful load: flash RAM is already pristine master
+// and failed LoadState attempts are side-effect free, so baseline reload can
+// be skipped. Normal callers leave it false.
+bool LoadState(bool masterFlashAlreadyClean = false);
 void SaveState();
 // Same as SaveState(), but writes through a temporary file and also persists
 // the machine's writable flash changes into <state path>.flash.  Returns NO
@@ -87,9 +98,9 @@ bool SaveStateAtomic();
 bool SaveCurrentFlashOverlay();
 // Persist the overlay to an explicit path (the auto-resume side-car).
 bool SaveFlashOverlayTo(const std::string& path);
-// Override the state file path used by LoadState/SaveState.  The backend calls
-// this to route auto-resume and manual snapshots to separate files.  An empty
-// path restores the path from the last Configure() call.
+// Set the state file path used by LoadState/SaveState, and point the writable
+// flash side-car path at "<path>.flash". The backend calls this to target a
+// specific snapshot slot and then restores it back to AUTO afterwards.
 void SetStatePath(const std::string& path);
 
 // Reset the machine (warm reset).
@@ -97,5 +108,12 @@ void Reset();
 
 }  // namespace nc3000
 }  // namespace wqx
+
+/// Lightweight C-linkage UI integrity checks (main-thread safe, O(1) size
+/// checks with no full payload read): state file magic/version/length, and
+/// overlay header + exact file length (a missing overlay file is valid: it
+/// means pristine master flash).
+extern "C" bool LWNC3000StateLooksValid(const char *path);
+extern "C" bool LWNC3000FlashOverlayLooksValid(const char *path);
 
 #endif /* NC3000_BRIDGE_H_ */

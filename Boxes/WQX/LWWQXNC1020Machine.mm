@@ -53,10 +53,15 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     NSLog(@"lw0717: NC1020 RAM path %s", rom.norFlashPath.c_str());
     NSLog(@"lw0717: NC1020 ROM path %s", rom.romPath.c_str());
     wqx::Initialize(rom);
+    // Seed baseline NOR from the archive's writable NOR backup AND build
+    // initial memory maps / CPU state via Reset() -> ResetStates() ->
+    // SwitchVolume(). Without this a fresh archive (or when every candidate
+    // below is rejected) has no memmap initialized and segfaults on frame 1.
+    wqx::Reset();
 
-    // Resume from AUTO first, then any existing manual slot. The core's
-    // LoadNC1020() validates the state size/version and loads the shared NOR
-    // backup; no per-slot NOR sidecar is needed on this machine.
+    // Resume from AUTO first, then any manual slot. LoadNC1020Checked()
+    // validates BOTH state and its <state>.nor sidecar before touching live
+    // RAM/NOR; a corrupt candidate returns NO and falls through to the next.
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
     if ([self.archive hasAutoState] && self.archive.autoStatesPath.length) {
         [candidates addObject:self.archive.autoStatesPath];
@@ -72,11 +77,26 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     for (NSString *rel in candidates) {
         std::string abs = LWAbsolutePath(base, rel);
         if (abs.empty() || ![fm fileExistsAtPath:@(abs.c_str())]) continue;
+        std::string norAbs = [self norPathForStateAbs:abs];
         wqx::SetStatesPath(abs.c_str());
-        wqx::LoadNC1020();
-        NSLog(@"lw0717: NC1020 resumed %@", rel);
-        break;
+        wqx::SetNorFlashPath(norAbs.c_str());
+        if (wqx::LoadNC1020Checked()) {
+            NSLog(@"lw0717: NC1020 resumed %@", rel);
+            break;
+        }
+        NSLog(@"lw0717: NC1020 resume candidate rejected (corrupt): %@", rel);
     }
+    [self syncSessionPathToAuto];
+}
+
+/// Per-slot NOR sidecar (<state>.nor) when it exists; otherwise the archive's
+/// shared writable NOR as a best-effort baseline for legacy state-only saves.
+- (std::string)norPathForStateAbs:(const std::string &)stateAbs {
+    NSString *sidecar = [@(stateAbs.c_str()) stringByAppendingString:@".nor"];
+    if ([[NSFileManager defaultManager] fileExistsAtPath:sidecar]) {
+        return sidecar.UTF8String ?: std::string();
+    }
+    return LWAbsolutePath([self documentsBase], self.archive.norFlashPath);
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
@@ -112,8 +132,13 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
         if (error) *error = LWNC1020SaveError(@"NC1020 存档路径为空");
         return NO;
     }
+    std::string norSidecar = abs + ".nor";
     wqx::SetStatesPath(abs.c_str());
-    if (wqx::SaveNC1020Atomic()) return YES;
+    wqx::SetNorFlashPath(norSidecar.c_str());
+    BOOL ok = wqx::SaveNC1020Atomic() ? YES : NO;
+    // Restore session paths back to AUTO so subsequent auto-saves/loads are isolated.
+    [self syncSessionPathToAuto];
+    if (ok) return YES;
     if (error) *error = LWNC1020SaveError(@"NC1020 手动存档写入失败");
     return NO;
 }
@@ -134,9 +159,15 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
         if (error) *error = LWNC1020SaveError(@"NC1020 存档路径为空");
         return NO;
     }
+    std::string norAbs = [self norPathForStateAbs:abs];
     wqx::SetStatesPath(abs.c_str());
-    wqx::LoadNC1020();
-    return YES;
+    wqx::SetNorFlashPath(norAbs.c_str());
+    BOOL ok = wqx::LoadNC1020Checked() ? YES : NO;
+    [self syncSessionPathToAuto];
+    if (!ok && error) {
+        *error = LWNC1020SaveError(@"NC1020 存档或 NOR 备份文件损坏");
+    }
+    return ok;
 }
 
 - (void)loadAutoStateImpl {
@@ -164,7 +195,11 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
 
 - (void)syncSessionPathToAuto {
     std::string abs = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
-    if (!abs.empty()) wqx::SetStatesPath(abs.c_str());
+    if (!abs.empty()) {
+        wqx::SetStatesPath(abs.c_str());
+        std::string norSidecar = abs + ".nor";
+        wqx::SetNorFlashPath(norSidecar.c_str());
+    }
 }
 
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {

@@ -1,5 +1,6 @@
 #include "nc1020.h"
 #include <string>
+#include <vector>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -728,6 +729,86 @@ void Reset() {
 
 void SetStatesPath(const char* path){
 	if (path && *path) nc1020_rom.statesPath = path;
+}
+
+void SetNorFlashPath(const char* path){
+	if (path && *path) nc1020_rom.norFlashPath = path;
+}
+
+bool LoadNC1020Checked(){
+	nc1020_states_t stateTmp;
+	FILE* sf = fopen(nc1020_rom.statesPath.c_str(), "rb");
+	if (sf == NULL) {
+		printf("load states open failed: %s\n", nc1020_rom.statesPath.c_str());
+		return false;
+	}
+	size_t sread = fread(&stateTmp, 1, sizeof(stateTmp), sf);
+	// Exact size: LWNC1020StateLooksValid() (UI corruption badge) requires an
+	// exact-sized state file, so trailing garbage must be rejected here too.
+	bool extraByte = (fgetc(sf) != EOF);
+	fclose(sf);
+	if (sread != sizeof(stateTmp) || extraByte || stateTmp.version != VERSION) {
+		printf("load states rejected (size/version): %s\n", nc1020_rom.statesPath.c_str());
+		return false;
+	}
+
+	// Stage NOR before applying state: a truncated .nor sidecar must reject
+	// the pair rather than pair CPU/RAM with partial NOR contents.
+	uint8_t* norRaw = NULL;
+	bool haveNor = false;
+	FILE* nf = fopen(nc1020_rom.norFlashPath.c_str(), "rb");
+	if (nf != NULL) {
+		norRaw = (uint8_t*)malloc(NOR_SIZE);
+		if (norRaw == NULL) { fclose(nf); return false; }
+		size_t nread = fread(norRaw, 1, NOR_SIZE, nf);
+		// Exact size, matching LWNC1020NorLooksValid() (UI corruption badge).
+		bool norExtra = (fgetc(nf) != EOF);
+		fclose(nf);
+		if (nread != NOR_SIZE || norExtra) {
+			printf("load nor rejected (short read): %s\n", nc1020_rom.norFlashPath.c_str());
+			free(norRaw);
+			return false;
+		}
+		haveNor = true;
+	}
+
+	// Both inputs validated: apply using the same post-load sequence as LoadStates().
+	ResetStates();
+	nc1020_states = stateTmp;
+	if (slept) {
+		should_wake_up = true;
+		wake_up_pending = false;
+		slept = false;
+	}
+	SwitchVolume();
+	if (haveNor) {
+		ProcessBinary(nor_buff, norRaw, NOR_SIZE);
+		free(norRaw);
+	}
+	return true;
+}
+
+extern "C" bool LWNC1020StateLooksValid(const char *path){
+	if (!path || !*path) return false;
+	FILE* f = fopen(path, "rb");
+	if (!f) return false;
+	fseek(f, 0, SEEK_END);
+	long fsize = ftell(f);
+	rewind(f);
+	size_t ver = 0;
+	size_t vread = fread(&ver, 1, sizeof(ver), f);
+	fclose(f);
+	return fsize == (long)sizeof(nc1020_states_t) && vread == sizeof(ver) && ver == VERSION;
+}
+
+extern "C" bool LWNC1020NorLooksValid(const char *path){
+	if (!path || !*path) return false;
+	FILE* f = fopen(path, "rb");
+	if (!f) return true;  // missing sidecar: legacy save / fallback
+	fseek(f, 0, SEEK_END);
+	long fsize = ftell(f);
+	fclose(f);
+	return fsize == (long)NOR_SIZE;
 }
 
 void LoadStates(){

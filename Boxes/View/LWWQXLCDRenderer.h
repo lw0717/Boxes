@@ -24,8 +24,8 @@ typedef NS_ENUM(NSInteger, LWLCDRenderMode) {
     /// 边缘锐化 3×3（Scale3x + 对角棋盘格约束）。
     LWLCDRenderModeScale3x = 4,
     /// MMPX 2×（McGuire & Gagiu, JCGT 2021，MIT，见 MMPX/）。
-    /// Values 3/4/5 are kept from earlier builds so persisted choices stay
-    /// valid; other legacy values fall back to LWLCDRenderModePixel.
+    /// Explicit persisted tags (not contiguous indices); values 1 and 2 are
+    /// intentionally unused and fall back to LWLCDRenderModePixel.
     LWLCDRenderModeMMPX = 5,
 };
 

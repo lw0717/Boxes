@@ -21,6 +21,7 @@ extern std::string rom_path;
 void SetKeyWayback(int code_y, int code_x, bool down_or_up);
 bool is_clk_off();
 void warm_reset();
+void super_switch();
 void init_parameters();
 void handle_rom();
 void cold_reset();
@@ -44,7 +45,7 @@ static void AutoWakeAfterLoadIfNeeded() {
     }
 }
 
-void Initialize(const NC3000Config& config) {
+void Initialize(const NC3000Config& config, bool autoResume) {
     g_config = config;
 
     // Select NC3000 mode and the validated CPU/IO backends used by headless.
@@ -83,10 +84,12 @@ void Initialize(const NC3000Config& config) {
     // Boxes: per-archive writable flash lives beside the resume snapshot.
     // Start a session with a clean dirty map, then LoadNC2k() layers the file
     // (if any) on top of the imported NOR/NAND dumps.
-    LWBeginFlashSession(nc2k_rom.statesPath + ".flash");
+    // Empty overlay path when !autoResume so LoadNC2k() skips applying any
+    // sidecar overlay on top of the freshly loaded master flash.
+    LWBeginFlashSession(autoResume ? (nc2k_rom.statesPath + ".flash") : std::string());
 
     // Resume from the saved state if the user previously saved one.
-    {
+    if (autoResume) {
         FILE* f = std::fopen(nc2k_rom.statesPath.c_str(), "rb");
         if (f) {
             std::fclose(f);
@@ -95,7 +98,7 @@ void Initialize(const NC3000Config& config) {
     }
 
     LoadNC2k();
-    AutoWakeAfterLoadIfNeeded();
+    if (autoResume) AutoWakeAfterLoadIfNeeded();
 }
 
 void RunTimeSlice(size_t milliseconds, bool speed_up) {
@@ -139,15 +142,26 @@ bool IsGreyMode() {
     return ::is_grey_mode();
 }
 
-void LoadState() {
+bool LoadState(bool masterFlashAlreadyClean) {
     if (!g_config.state_path.empty()) {
         nc2k_rom.statesPath = g_config.state_path;
     }
-    // CPU/RAM state comes from the snapshot; the emulated flash changes are
-    // kept in a separate side-car file so imported NOR/NAND dumps stay pristine.
-    load_state();
-    LWApplyFlashOverlayFrom(nc2k_rom.statesPath + ".flash");
+    // Validate BOTH files before applying either: a corrupt overlay must not
+    // pair a restored CPU/RAM snapshot with unrelated flash contents.
+    const std::string overlayPath = nc2k_rom.statesPath + ".flash";
+    if (!LWValidateFlashOverlayFile(overlayPath)) return false;
+    if (!load_state()) return false;
+    // Restore master flash baseline before applying this snapshot's overlay
+    // so dirty pages from the pre-load session do not leak into it.
+    if (!masterFlashAlreadyClean) LWReloadMasterFlashBaseline();
+    LWApplyFlashOverlayFrom(overlayPath);
+    // Rebuild memmap pointers from the restored IO bank registers. load_state()
+    // only memcpy's nc2k_states; without super_switch() memmap keeps the pre-load
+    // mapping (e.g. memmap[2] pointing at RAM instead of the snapshot's bank) and
+    // the CPU immediately fetches garbage. Mirrors LoadNC2k()'s post-load step.
+    super_switch();
     AutoWakeAfterLoadIfNeeded();
+    return true;
 }
 
 void SaveState() {
@@ -232,3 +246,13 @@ uint32_t AudioSampleRate() {
 
 }  // namespace nc3000
 }  // namespace wqx
+
+extern "C" bool LWNC3000StateLooksValid(const char *path) {
+    return state_file_looks_valid(path);
+}
+
+extern "C" bool LWNC3000FlashOverlayLooksValid(const char *path) {
+    if (!path || !*path) return false;
+    return LWValidateFlashOverlayHeaderSize(path);
+}
+

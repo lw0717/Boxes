@@ -126,11 +126,102 @@ void LWMarkNandDirty(size_t byteOffset, size_t length) {
     }
 }
 
+void LWReloadMasterFlashBaseline() {
+    ensureMaps();
+    // Same master-dump load sequence as LoadNC2k(), without touching CPU/RAM
+    // state. These loaders do not mark pages dirty; clear maps afterwards.
+    init_nor();
+    read_nand0_file();
+    read_nand_file();
+    std::fill(g_norDirty.begin(), g_norDirty.end(), 0);
+    std::fill(g_nandDirty.begin(), g_nandDirty.end(), 0);
+    g_infoDirty = false;
+}
+
+bool LWValidateFlashOverlayFile(const std::string& path) {
+    if (path.empty()) return false;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return true;  // missing overlay: pristine master flash baseline
+    bool ok = true;
+    uint8_t head[8 + 4 + 4 + 4 + 1 + 4];
+    if (std::fread(head, 1, sizeof(head), f) != sizeof(head) ||
+        std::memcmp(head, kMagic, sizeof(kMagic)) != 0 ||
+        get32(head + 8) != kVersion) {
+        ok = false;
+    } else {
+        uint32_t norCount = get32(head + 12);
+        bool hasInfo = head[20] != 0;
+        uint32_t nandCount = get32(head + 21);
+        ensureMaps();
+        const size_t norPages = sizeof(nor_buff) / kNorPageSize;
+        const size_t nandPages = nand_page_count();
+        std::vector<uint8_t> seenNor(norPages, 0), seenNand(g_nandDirty.size(), 0);
+        if (norCount > norPages || nandCount > nandPages) ok = false;
+
+        std::vector<uint8_t> entry(4 + (kNorPageSize > kNandPageSize ? kNorPageSize : kNandPageSize));
+        for (uint32_t i = 0; ok && i < norCount; ++i) {
+            if (std::fread(entry.data(), 1, 4 + kNorPageSize, f) != 4 + kNorPageSize) { ok = false; break; }
+            uint32_t idx = get32(entry.data());
+            if (idx >= norPages || seenNor[idx]) { ok = false; break; }
+            seenNor[idx] = 1;
+        }
+        if (ok && hasInfo) {
+            if (std::fread(entry.data(), 1, kInfoBlockSize, f) != kInfoBlockSize) ok = false;
+        }
+        for (uint32_t i = 0; ok && i < nandCount; ++i) {
+            if (std::fread(entry.data(), 1, 4 + kNandPageSize, f) != 4 + kNandPageSize) { ok = false; break; }
+            uint32_t idx = get32(entry.data());
+            if (idx >= nandPages || (seenNand[idx / 8] & (1u << (idx % 8)))) { ok = false; break; }
+            seenNand[idx / 8] |= (uint8_t)(1u << (idx % 8));
+        }
+    }
+    // Reject trailing bytes after the declared entries (same exact-length rule
+    // as LWValidateFlashOverlayHeaderSize()).
+    if (ok && std::fgetc(f) != EOF) ok = false;
+    std::fclose(f);
+    if (!ok) std::printf("[flash overlay] invalid/corrupt overlay rejected: %s\n", path.c_str());
+    return ok;
+}
+
+bool LWValidateFlashOverlayHeaderSize(const std::string& path) {
+    if (path.empty()) return false;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return true;  // missing overlay: pristine master flash baseline
+    bool ok = false;
+    uint8_t head[8 + 4 + 4 + 4 + 1 + 4];
+    if (std::fread(head, 1, sizeof(head), f) == sizeof(head) &&
+        std::memcmp(head, kMagic, sizeof(kMagic)) == 0 &&
+        get32(head + 8) == kVersion) {
+        uint32_t norCount = get32(head + 12);
+        bool hasInfo = head[20] != 0;
+        uint32_t nandCount = get32(head + 21);
+        // Deliberately avoid ensureMaps() / g_nandDirty here: this runs on the
+        // main thread while the emulation thread may be touching dirty maps.
+        const size_t norPages = sizeof(nor_buff) / kNorPageSize;
+        const size_t nandPages = nand_page_count();
+        if (norCount <= norPages && nandCount <= nandPages) {
+            const uint64_t expected =
+                (uint64_t)sizeof(head) +
+                (uint64_t)norCount * (uint64_t)(4 + kNorPageSize) +
+                (hasInfo ? (uint64_t)kInfoBlockSize : 0ULL) +
+                (uint64_t)nandCount * (uint64_t)(4 + kNandPageSize);
+            if (std::fseek(f, 0, SEEK_END) == 0) {
+                long fsize = std::ftell(f);
+                ok = (fsize >= 0 && (uint64_t)fsize == expected);
+            }
+        }
+    }
+    std::fclose(f);
+    return ok;
+}
+
 void LWApplyFlashOverlayFrom(const std::string& path) {
     if (path.empty()) return;
     ensureMaps();
     // Loading a different snapshot discards both RAM and flash changes from
     // the previous run; the overlay about to be applied is the new baseline.
+    // Callers loading a different session must first restore master dumps
+    // via LWReloadMasterFlashBaseline() (bridge LoadState() does).
     std::fill(g_norDirty.begin(), g_norDirty.end(), 0);
     std::fill(g_nandDirty.begin(), g_nandDirty.end(), 0);
     g_infoDirty = false;

@@ -466,15 +466,15 @@ static bool FileExists(const char *path) {
 // UI integrity checks only need the exact byte length, not the payload: a
 // 2 MB flash sidecar must not be fread on the main thread just to check size.
 static bool FileSize(const char *path, size_t &out) {
-	if (!path || !*path) return false;
-	FILE *f = std::fopen(path, "rb");
-	if (!f) return false;
-	if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return false; }
-	long len = std::ftell(f);
-	std::fclose(f);
-	if (len < 0) return false;
-	out = (size_t)len;
-	return true;
+    if (!path || !*path) return false;
+    FILE *f = std::fopen(path, "rb");
+    if (!f) return false;
+    if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return false; }
+    long len = std::ftell(f);
+    std::fclose(f);
+    if (len < 0) return false;
+    out = (size_t)len;
+    return true;
 }
 
 size_t StateSize() { return retro_serialize_size(); }
@@ -681,17 +681,17 @@ bool ShutdownRequested() { return g_shutdown; }
 uint64_t FrameCount() { return g_frames; }
 
 extern "C" bool LWBK4980StateLooksValid(const char *path) {
-	if (!path || !*path) return false;
-	size_t n = StateSize();
-	if (n == 0) return FileExists(path);  // core not initialized yet; size unknown
-	size_t got = 0;
-	return FileSize(path, got) && got == n;
+    if (!path || !*path) return false;
+    size_t n = StateSize();
+    if (n == 0) return FileExists(path);  // core not initialized yet; size unknown
+    size_t got = 0;
+    return FileSize(path, got) && got == n;
 }
 
 extern "C" bool LWBK4980FlashLooksValid(const char *path) {
-	if (!path || !*path || !FileExists(path)) return true;  // legacy state-only save
-	size_t got = 0;
-	return FileSize(path, got) && got == FLASH_SIZE;
+    if (!path || !*path || !FileExists(path)) return true;  // legacy state-only save
+    size_t got = 0;
+    return FileSize(path, got) && got == FLASH_SIZE;
 }
 
 }  // namespace bk4980

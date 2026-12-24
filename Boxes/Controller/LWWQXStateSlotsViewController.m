@@ -14,6 +14,10 @@
 // headers are needed here). A missing flash sidecar is valid (legacy saves).
 extern bool LWBK4980StateLooksValid(const char *path);
 extern bool LWBK4980FlashLooksValid(const char *path);
+extern bool LWNC1020StateLooksValid(const char *path);
+extern bool LWNC1020NorLooksValid(const char *path);
+extern bool LWNC3000StateLooksValid(const char *path);
+extern bool LWNC3000FlashOverlayLooksValid(const char *path);
 
 @interface LWWQXStateSlotsViewController () <UITableViewDelegate, UITableViewDataSource>
 
@@ -89,21 +93,33 @@ extern bool LWBK4980FlashLooksValid(const char *path);
     }];
 }
 
-/// Detect a truncated/corrupt 4980 state or flash companion file using the
-/// core's size checks, so the list warns about an incomplete pair instead of
-/// showing a normal date. Returns nil for empty or healthy slots; legacy saves
-/// without a sidecar are left alone (best-effort load).
+/// Detect a truncated/corrupt state or flash/NOR companion file for any of
+/// the three machines so the list warns instead of showing a normal date.
+/// Returns nil for empty or healthy slots; a missing sidecar (legacy state-
+/// only save / pristine flash) is left alone.
 - (nullable NSString *)corruptionWarningForStatePath:(NSString *)statePath {
-    if (!statePath.length || self.archive.machine != LWWQXMachineTypeBK4980) return nil;
+    if (!statePath.length) return nil;
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *base = [LWFileTools documentDirectoryPath];
     NSString *stateAbs = [base stringByAppendingPathComponent:statePath];
     if (![fm attributesOfItemAtPath:stateAbs error:nil]) return nil;  // empty slot
 
-    NSString *sidecarRel = [self.archive flashOverlayPathForStatePath:statePath];
-    NSString *sidecarAbs = [base stringByAppendingPathComponent:sidecarRel];
-    if (!LWBK4980StateLooksValid(stateAbs.UTF8String)) return @"存档文件损坏";
-    if (!LWBK4980FlashLooksValid(sidecarAbs.UTF8String)) return @"闪存文件损坏";
+    const char *stateCPath = stateAbs.UTF8String;
+    if (self.archive.machine == LWWQXMachineTypeBK4980) {
+        NSString *sidecarRel = [self.archive flashOverlayPathForStatePath:statePath];
+        NSString *sidecarAbs = [base stringByAppendingPathComponent:sidecarRel];
+        if (!LWBK4980StateLooksValid(stateCPath)) return @"存档文件损坏";
+        if (!LWBK4980FlashLooksValid(sidecarAbs.UTF8String)) return @"闪存文件损坏";
+    } else if (self.archive.machine == LWWQXMachineTypeNC1020) {
+        NSString *norAbs = [stateAbs stringByAppendingString:@".nor"];
+        if (!LWNC1020StateLooksValid(stateCPath)) return @"存档文件损坏";
+        if (!LWNC1020NorLooksValid(norAbs.UTF8String)) return @"NOR 备份文件损坏";
+    } else if (self.archive.machine == LWWQXMachineTypeNC3000) {
+        NSString *sidecarRel = [self.archive flashOverlayPathForStatePath:statePath];
+        NSString *sidecarAbs = [base stringByAppendingPathComponent:sidecarRel];
+        if (!LWNC3000StateLooksValid(stateCPath)) return @"存档文件损坏";
+        if (!LWNC3000FlashOverlayLooksValid(sidecarAbs.UTF8String)) return @"闪存差异文件损坏";
+    }
     return nil;
 }
 

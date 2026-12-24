@@ -110,12 +110,12 @@ void delete_state(string file_name){
 	}
 }
 
-void load_state(){
+bool load_state(){
 	const char *path = nc2k_rom.statesPath.c_str();
 	FILE* file = fopen(path, "rb");
 	if (file == NULL) {
 		printf("states file %s open failed, skip loading!\n", path);
-		return;
+		return false;
 	}
 
 	const size_t payloadNow = &nc2k_states.SAVE_STATE_END - &nc2k_states.SAVE_STATE_BEGIN;
@@ -128,9 +128,13 @@ void load_state(){
 		uint32_t version = read_u32_le(file);
 		uint32_t payloadSize = read_u32_le(file);
 		if (version == kStateVersion && payloadSize <= payloadNow) {
-			size_t ret = fread(&nc2k_states.SAVE_STATE_BEGIN, 1, payloadSize, file);
+			// Stage in a temp buffer so a truncated file cannot partially
+			// overwrite live nc2k_states before failing.
+			std::vector<uint8_t> tmp(payloadSize);
+			size_t ret = payloadSize ? fread(tmp.data(), 1, payloadSize, file) : 0;
 			if (ret == payloadSize) {
-				loaded = true;  // fields beyond payloadSize keep init() defaults
+				if (payloadSize) memcpy(&nc2k_states.SAVE_STATE_BEGIN, tmp.data(), payloadSize);
+				loaded = true;  // fields beyond payloadSize keep previous values
 			} else {
 				printf("state load incomplete: %u/%u bytes\n", (unsigned)ret, payloadSize);
 			}
@@ -144,9 +148,11 @@ void load_state(){
 		long fsize = ftell(file);
 		fseek(file, 0, SEEK_SET);
 		if (fsize == (long)kLegacyPayloadSize && kLegacyPayloadSize <= payloadNow) {
-			size_t ret = fread(&nc2k_states.SAVE_STATE_BEGIN, 1, kLegacyPayloadSize, file);
+			std::vector<uint8_t> tmp(kLegacyPayloadSize);
+			size_t ret = fread(tmp.data(), 1, kLegacyPayloadSize, file);
 			if (ret == kLegacyPayloadSize) {
-				loaded = true;  // newly appended fields keep init() defaults
+				memcpy(&nc2k_states.SAVE_STATE_BEGIN, tmp.data(), kLegacyPayloadSize);
+				loaded = true;  // newly appended fields keep previous values
 			} else {
 				printf("legacy state load incomplete: %zu/%u bytes\n", ret, kLegacyPayloadSize);
 			}
@@ -156,8 +162,37 @@ void load_state(){
 		}
 	}
 	fclose(file);
-	printf("loaded states from %s, %s\n", path, loaded ? "ok" : "SKIPPED (kept init state)");
+	printf("loaded states from %s, %s\n", path, loaded ? "ok" : "SKIPPED (live state untouched)");
 	//super_switch();
+	return loaded;
+}
+
+// Size + header check matching load_state()'s accepted formats, without
+// reading the payload (for UI slot corruption hints).
+bool state_file_looks_valid(const char* path){
+	if (!path || !*path) return false;
+	FILE* file = fopen(path, "rb");
+	if (!file) return false;
+	fseek(file, 0, SEEK_END);
+	long fsize = ftell(file);
+	rewind(file);
+
+	const long payloadNow = (long)(&nc2k_states.SAVE_STATE_END - &nc2k_states.SAVE_STATE_BEGIN);
+	bool ok = false;
+	uint8_t magic[8] = {0};
+	if (fsize >= 16 && fread(magic, 1, sizeof(magic), file) == sizeof(magic) &&
+	    memcmp(magic, kStateMagic, sizeof(kStateMagic)) == 0) {
+		uint32_t version = read_u32_le(file);
+		uint32_t payloadSize = read_u32_le(file);
+		if (version == kStateVersion && (long)payloadSize <= payloadNow &&
+		    fsize >= 16L + (long)payloadSize) {
+			ok = true;
+		}
+	} else if (fsize == (long)kLegacyPayloadSize) {
+		ok = true;
+	}
+	fclose(file);
+	return ok;
 }
 
 void LoadNC2k(){

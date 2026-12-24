@@ -52,8 +52,9 @@
 - (BOOL)saveStateAutoImplWithError:(NSError **)error;
 - (void)loadAutoStateImpl;
 - (BOOL)loadAutoStateImplWithError:(NSError **)error;
-/// Point the core's session path back at this archive's AUTO slot without
-/// touching any files (used to restore isolation after failed-save tests).
+/// Point the core's session state/NOR/overlay paths back at this archive's
+/// AUTO slot without touching any files (restores path isolation after a
+/// slot-targeted load/save, or after tests that changed session paths).
 - (void)syncSessionPathToAuto;
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRateImpl;

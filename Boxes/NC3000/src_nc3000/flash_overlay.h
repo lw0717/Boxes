@@ -25,6 +25,19 @@ void LWSetFlashOverlayPath(const std::string& path);
 void LWApplyFlashOverlay();
 // Apply an arbitrary overlay file (used when loading a manual snapshot).
 void LWApplyFlashOverlayFrom(const std::string& path);
+// Pure read-only check of an overlay file's header, entry lengths and page
+// indices. A missing file is valid (no differences from master dumps).
+bool LWValidateFlashOverlayFile(const std::string& path);
+// Lightweight O(1) variant for UI slot badges on the main thread: checks only
+// the 25-byte header (magic/version/page-count bounds) and exact file length,
+// never reading entry payloads or touching shared dirty-tracking vectors.
+// A missing file is valid. Duplicate page indices are only checked by the
+// full LWValidateFlashOverlayFile() above.
+bool LWValidateFlashOverlayHeaderSize(const std::string& path);
+// Reload pristine master NOR/NAND/info-block into RAM (same sequence as
+// LoadNC2k) and clear dirty tracking. Must precede applying a target
+// snapshot's overlay so pages modified in the previous session cannot leak.
+void LWReloadMasterFlashBaseline();
 
 // Write the current dirty pages to `path` (or the registered path) atomically.
 bool LWSaveFlashOverlayTo(const std::string& path);

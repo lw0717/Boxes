@@ -386,4 +386,54 @@
     [fm removeItemAtPath:dir error:nil];
 }
 
+- (void)testRealBackendsRejectCorruptSnapshotsWithoutReportingSuccess {
+    NSString *relDir = [@"bx_corrupt_load_" stringByAppendingString:NSUUID.UUID.UUIDString];
+    NSString *base = [LWFileTools documentDirectoryPath];
+    NSString *dir = [base stringByAppendingPathComponent:relDir];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+
+    for (NSNumber *type in @[@(LWWQXMachineTypeNC1020), @(LWWQXMachineTypeNC3000)]) {
+        LWWQXArchive *archive = [[LWWQXArchive alloc] init];
+        archive.machine = (LWWQXMachineType)type.integerValue;
+        archive.directory = relDir;
+        NSString *slot1 = [archive manualStatePathForSlot:1];
+        NSString *autoRel = archive.autoStatesPath;
+
+        // Corrupt manual slot 1 (short garbage file).
+        [@"bad" writeToFile:[base stringByAppendingPathComponent:slot1]
+                 atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        // Corrupt AUTO state file.
+        [@"also bad" writeToFile:[base stringByAppendingPathComponent:autoRel]
+                      atomically:YES encoding:NSUTF8StringEncoding error:nil];
+
+        LWWQXMachineBackend *backend = [LWWQXMachineBackend machineWithArchive:archive];
+        NSError *error = nil;
+        XCTAssertFalse([backend loadStateFromRelativePath:slot1 error:&error],
+                       "machine %@ must not report corrupt manual load as success", type);
+        XCTAssertNotNil(error, "machine %@", type);
+
+        error = nil;
+        XCTAssertFalse([backend loadAutoStateWithError:&error],
+                       "machine %@ must not report corrupt auto load as success", type);
+        XCTAssertNotNil(error, "machine %@", type);
+
+        // Missing manual slot must also return NO rather than wiping RAM and returning YES.
+        [fm removeItemAtPath:[base stringByAppendingPathComponent:slot1] error:nil];
+        error = nil;
+        XCTAssertFalse([backend loadStateFromRelativePath:slot1 error:&error], "machine %@", type);
+        XCTAssertNotNil(error, "machine %@", type);
+    }
+
+    [fm removeItemAtPath:dir error:nil];
+
+    // Restore session paths for NC1020/NC3000 to default AUTO slots.
+    for (NSNumber *type in @[@(LWWQXMachineTypeNC1020), @(LWWQXMachineTypeNC3000)]) {
+        LWWQXArchive *archive = [[LWWQXArchive alloc] init];
+        archive.machine = (LWWQXMachineType)type.integerValue;
+        LWWQXMachineBackend *backend = [LWWQXMachineBackend machineWithArchive:archive];
+        [backend syncSessionPathToAuto];
+    }
+}
+
 @end

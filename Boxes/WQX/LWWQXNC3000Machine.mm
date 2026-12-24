@@ -89,7 +89,9 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         BOOL ok = wqx::nc3000::LoadFirmware(dspCppPath);
         NSLog(@"lw0717: 061.dat firmware %@", ok ? @"accepted" : @"REJECTED (bad header/size)");
     }
-    wqx::nc3000::Initialize(config);
+    // Boot with clean master flash and no pre-loaded snapshot/overlay; the
+    // resume loop below owns slot selection so nothing is loaded twice.
+    wqx::nc3000::Initialize(config, false);
     _hasAudio = wqx::nc3000::HasFirmware();
 
     // Resume from AUTO first, then any existing manual slot. The core's
@@ -110,10 +112,20 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         std::string abs = LWAbsolutePath(base, rel);
         if (abs.empty() || ![fm fileExistsAtPath:@(abs.c_str())]) continue;
         wqx::nc3000::SetStatePath(abs);
-        wqx::nc3000::LoadState();
-        NSLog(@"lw0717: NC3000 resumed %@", rel);
-        break;
+        // Only stop once a pair actually loaded; a corrupt AUTO must fall
+        // through to the manual slots rather than overwrite live state.
+        // masterFlashAlreadyClean = true: Initialize(config, false) just
+        // loaded pristine master flash with no overlay, and every failed
+        // LoadState() attempt above is side-effect free, so master flash is
+        // still clean for the first candidate that succeeds here.
+        if (wqx::nc3000::LoadState(true)) {
+            NSLog(@"lw0717: NC3000 resumed %@", rel);
+            break;
+        }
+        NSLog(@"lw0717: NC3000 resume candidate rejected (corrupt): %@", rel);
     }
+    // Point subsequent auto-saves and flash overlay writes at AUTO.
+    [self syncSessionPathToAuto];
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
@@ -156,7 +168,10 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         return NO;
     }
     wqx::nc3000::SetStatePath(abs);
-    if (wqx::nc3000::SaveStateAtomic()) return YES;
+    BOOL ok = wqx::nc3000::SaveStateAtomic() ? YES : NO;
+    // Restore session state/overlay path back to AUTO after targeting a slot.
+    [self syncSessionPathToAuto];
+    if (ok) return YES;
     if (error) *error = LWNC3000SaveError(@"NC3000 手动存档写入失败");
     return NO;
 }
@@ -172,8 +187,12 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         return NO;
     }
     wqx::nc3000::SetStatePath(abs);
-    wqx::nc3000::LoadState();
-    return YES;
+    BOOL ok = wqx::nc3000::LoadState() ? YES : NO;
+    [self syncSessionPathToAuto];
+    if (!ok && error) {
+        *error = LWNC3000SaveError(@"NC3000 存档或闪存差异文件损坏");
+    }
+    return ok;
 }
 
 - (void)loadAutoStateImpl {
