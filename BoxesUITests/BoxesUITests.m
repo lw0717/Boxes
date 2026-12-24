@@ -217,6 +217,20 @@
     [alert.buttons[@"删除"] tap];
     XCTAssertTrue([app.staticTexts[@"archive.emptyHint"] waitForExistenceWithTimeout:3.0],
                   @"deleted archive must leave an empty list");
+
+    // Re-seed the ROM-less archive and delete it from the edit screen: saving
+    // an edit with a missing required ROM offers a one-tap delete action.
+    [self.app terminate];
+    [self.app launch];
+    XCTAssertTrue([app.cells[@"archive.cell.UI Smoke"] waitForExistenceWithTimeout:5.0]);
+    [app.buttons[@"archive.edit.UI Smoke"] tap];
+    XCTAssertTrue([app.textFields[@"archive.add.name"] waitForExistenceWithTimeout:3.0]);
+    [app.navigationBars.buttons[@"archive.add.finish"] tap];
+    XCUIElement *missingAlert = app.alerts[@"缺少固件文件"];
+    XCTAssertTrue([missingAlert waitForExistenceWithTimeout:3.0]);
+    [missingAlert.buttons[@"删除模拟器"] tap];
+    XCTAssertTrue([app.staticTexts[@"archive.emptyHint"] waitForExistenceWithTimeout:3.0],
+                  @"one-tap delete from edit must leave an empty list");
 }
 
 @end

@@ -136,26 +136,26 @@
     BOOL isDirectory = NO;
     NSString *documentPath = [LWFileTools documentDirectoryPath];
     LWWQXMachineType m = self.archive.machine;
-    NSString *firstPath, *secondPath, *firstTip, *secondTip;
+    NSString *firstPath, *secondPath, *firstFile, *secondFile;
     if (m == LWWQXMachineTypeBK4980) {
         firstPath = [documentPath stringByAppendingPathComponent:self.archive.bk8Path];
         secondPath = [documentPath stringByAppendingPathComponent:self.archive.bkEPath];
-        firstTip = @"请先选择 8.BIN 字体 ROM";
-        secondTip = @"请先选择 E.BIN 系统 ROM";
+        firstFile = @"8.BIN 字体 ROM";
+        secondFile = @"E.BIN 系统 ROM";
     } else {
         firstPath = [documentPath stringByAppendingPathComponent:self.archive.romPath];
-        firstTip = m == LWWQXMachineTypeNC3000 ? @"请先选择 NOR 文件" : @"请先选择 Rom 文件";
+        firstFile = m == LWWQXMachineTypeNC3000 ? @"NOR 文件" : @"Rom 文件";
         secondPath = m == LWWQXMachineTypeNC3000
             ? [documentPath stringByAppendingPathComponent:self.archive.nandPath]
             : [documentPath stringByAppendingPathComponent:self.archive.flsPath];
-        secondTip = m == LWWQXMachineTypeNC3000 ? @"请先选择 NAND 文件" : @"请先选择 fls 文件";
+        secondFile = m == LWWQXMachineTypeNC3000 ? @"NAND 文件" : @"fls 文件";
     }
     if (![LWFileTools fileExistsAtPath:firstPath isDirectory:&isDirectory]) {
-        [MBProgressHUD lw_showMessageThenHide:firstTip toView:self.view];
+        [self handleMissingRequiredFileNamed:firstFile];
         return;
     }
     if (![LWFileTools fileExistsAtPath:secondPath isDirectory:&isDirectory]) {
-        [MBProgressHUD lw_showMessageThenHide:secondTip toView:self.view];
+        [self handleMissingRequiredFileNamed:secondFile];
         return;
     }
     BOOL saved = NO;
@@ -183,6 +183,34 @@
 }
 
 #pragma mark - Private
+/// 新建时提示先去选择固件；编辑时文件行已锁定，改为提供一键删除该模拟器的入口。
+- (void)handleMissingRequiredFileNamed:(NSString *)fileName {
+    if (!self.originalName.length) {
+        [MBProgressHUD lw_showMessageThenHide:[NSString stringWithFormat:@"请先选择 %@", fileName] toView:self.view];
+        return;
+    }
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"缺少固件文件"
+                         message:[NSString stringWithFormat:@"「%@」缺少 %@，无法保存。删除该模拟器后可重新创建。", self.originalName, fileName]
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"删除模拟器" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [weakSelf deleteEditedArchive];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+/// 一键删除当前正在编辑的档案并返回列表。
+- (void)deleteEditedArchive {
+    if (!self.originalName.length) return;
+    if (![[LWWQXArchiveManager sharedInstance] removeArchiveNamed:self.originalName]) {
+        [MBProgressHUD lw_showMessageThenHide:@"删除失败，配置未能保存" toView:self.view];
+        return;
+    }
+    [self.navigationController popViewControllerAnimated:YES];
+}
+
 - (UIDocumentPickerViewController *)documentPickerVC {
     if (_documentPickerVC == nil) {
         self.documentPickerVC = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData]];
