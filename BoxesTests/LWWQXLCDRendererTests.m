@@ -113,6 +113,23 @@ static void LWWQXFillSolid(uint8_t *buf, NSUInteger stride, NSUInteger w, NSUInt
     XCTAssertTrue(LWWQXLCDRenderMMPX(src, w, h, stride, &out));
     for (NSUInteger i = 0; i < (w * 2) * (h * 2); ++i) XCTAssertEqual(out[i], 0);
     free(out);
+    out = NULL;
+
+    // Clamp-to-border regression: alternate solid ink / solid background so a
+    // recycled heap block may hold the opposite luma. MMPX's right/bottom
+    // 3-pixel border must never read past abgr and leak 255 into a blank frame.
+    for (NSUInteger round = 0; round < 8; ++round) {
+        LWWQXFillSolid(src, stride, w, h, 255);
+        XCTAssertTrue(LWWQXLCDRenderMMPX(src, w, h, stride, &out));
+        free(out);
+        out = NULL;
+
+        LWWQXFillSolid(src, stride, w, h, 0);
+        XCTAssertTrue(LWWQXLCDRenderMMPX(src, w, h, stride, &out));
+        for (NSUInteger i = 0; i < (w * 2) * (h * 2); ++i) XCTAssertEqual(out[i], 0);
+        free(out);
+        out = NULL;
+    }
 
     uint8_t *bad = (uint8_t *)0x1;
     XCTAssertFalse(LWWQXLCDRenderMMPX(NULL, w, h, stride, &bad));

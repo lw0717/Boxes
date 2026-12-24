@@ -2,6 +2,10 @@
     Copyright 2020 Morgan McGuire & Mara Gagiu.
     Available under the MIT license.
     https://casual-effects.com/research/McGuire2021PixelArt/index.html
+
+    Local fix: clamp() compared `min > max` instead of `v > max`, so the upper
+    bound was never enforced and src() read past the input buffer along the
+    right/bottom 3-pixel border.
 */
 
 #include <stdint.h>
@@ -46,7 +50,7 @@ static inline bool none_eq4(uint32_t B, uint32_t A0, uint32_t A1, uint32_t A2, u
 
 static inline int clamp(int v, int min, int max)
 {
-    return v < min ? min : min > max ? max : v;
+    return v < min ? min : (v > max ? max : v);
 }
 
 struct Meta
