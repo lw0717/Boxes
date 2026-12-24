@@ -37,11 +37,16 @@ struct BK4980Config {
     BK4980Config() : system_dir(nullptr) {}
 };
 
+// The vendored core keeps all state in process-global statics; the bridge is
+// likewise single-instance and NOT thread-safe. Initialize() resets the core
+// and the staged ROM directory, so do not run two 4980 backends concurrently
+// or call bridge APIs from multiple threads without external serialization.
+//
 // Install libretro callback stubs, then call retro_init(). Loads 8.BIN/E.BIN
 // from <system_dir>/gam4980/ (or the staged explicit paths) and runs the core's
 // initialization loop. Returns false on staging failure or if the core calls
-// SHUTDOWN (e.g. missing ROM); that condition is also exposed via
-// ShutdownRequested().
+// SHUTDOWN (e.g. missing ROM); in both cases ShutdownRequested() becomes true
+// and RunTimeSlice() is blocked so the uninitialized core is never entered.
 bool Initialize(const BK4980Config &cfg);
 
 // Advance one 1/60s video frame (core runs at fixed 60fps timing).
@@ -62,8 +67,10 @@ void SetKey(uint8_t code);
 
 // Load a .gam game/data file into the core's flash and jump to its entry.
 // This is the libretro retro_load_game() path (sys_load). Must be called
-// after Initialize(). Core rejects files larger than 0x1e0000 (1920 KiB).
-// Returns false on null/oversized data or before Initialize().
+// after Initialize(). Core rejects files larger than 0x1e0000 (1920 KiB);
+// the bridge also requires at least 0x46 bytes, the minimum header sys_load()
+// reads.
+// Returns false on null/short/oversized data or before Initialize().
 bool LoadGameFromData(const uint8_t *data, size_t size);
 bool LoadGameFromFile(const char *path);
 
@@ -85,6 +92,11 @@ bool LoadState(const void *src, size_t size);
 // bytes). Both use an atomic temp-file + rename on save.
 bool SaveStateToFile(const char *path);
 bool LoadStateFromFile(const char *path);
+// Load a (state, flash) pair together. Both files are fully read and validated
+// before either is applied, so a corrupt/missing sidecar never pairs an old
+// CPU/RAM state with current flash. Returns false without changing live state
+// or flash when either file is unreadable or has the wrong size.
+bool LoadSnapshotPairFromFile(const char *statePath, const char *flashPath);
 
 // Full writable flash image. The core's sys.flash is 0x200000 bytes; it only
 // exposes the first 0x14000 as RETRO_MEMORY_SAVE_RAM, but in-game saves live
@@ -110,7 +122,9 @@ bool SaveSnapshotAtomic(const char *statePath, const char *flashPath);
 // with the current flash, as an atomic state+sidecar pair. Used when the core
 // exits a .gam via BRK_HOOK: saving the live (post-BRK) state would put PC in
 // the 0x0260 BRK trap and make the next launch exit immediately. Returns false
-// if no pre-key state was captured.
+// if no pre-key state was captured, or if shutdown happened more than 600
+// emulated frames (10s at 1x) after the key press (avoiding a stale snapshot
+// for event-driven BRKs without truncating slow game exits).
 bool SavePreKeySnapshotAtomic(const char *statePath, const char *flashPath);
 
 // The core has no audio output callback wired up (confirmed by source
@@ -131,5 +145,12 @@ uint64_t FrameCount();
 
 }  // namespace bk4980
 }  // namespace wqx
+
+/// Snapshot integrity checks for the UI: exact byte-size checks matching
+/// LoadSnapshotPairFromFile's size requirements, without reading the full
+/// payload on the main thread. Strict loading still validates the full files.
+/// A missing flash sidecar is valid (legacy state-only saves).
+extern "C" bool LWBK4980StateLooksValid(const char *path);
+extern "C" bool LWBK4980FlashLooksValid(const char *path);
 
 #endif  // WQX_BBK4980_BRIDGE_H

@@ -36,8 +36,8 @@
 `E.BIN`（系统，`0xe00000-0xffffff`），从真机导出。二者含步步高版权数据，
 **不随本项目分发，也不进入版本库**。
 
-本地验证时把 ROM 放到仓库根的 `ROM/BBK4980/gam4980/`（已被 `.gitignore` 的
-`ROM/` 规则忽略），以 `ROM/BBK4980` 作为 `<systemdir>` 传给 bridge。
+本地验证时把 ROM 放到仓库根的 `Rom/BBK4980/gam4980/`（已被 `.gitignore` 的
+`Rom/` 规则忽略），以 `Rom/BBK4980` 作为 `<systemdir>` 传给 bridge。
 当前本地那份是社区流通的 **4988 ROM**（SHA1 `8.BIN`=`dddb2d3b…`、
 `E.BIN`=`159b7e65…`），仅用于验证核心可用，不是 4980 真机 ROM。
 
@@ -58,7 +58,7 @@ bank 值）判断 4980/4988，且依赖 `sys_init()` 跑完的固件初始化循
 则 `Initialize` 失败；假 ROM（全 `0xFF`）会让初始化循环死循环。只有真 ROM +
 `.gam` 能正常进游戏（已验证伏魔记完美版 v1.0 标题画面）。
 
-本地 `.gam` 样本放在 `ROM/BBK4980/games/`（被 gitignore 忽略，不入库）。
+本地 `.gam` 样本放在 `Rom/BBK4980/games/`（被 gitignore 忽略，不入库）。
 
 ## 存档：state + flash sidecar
 
@@ -73,18 +73,34 @@ bank 值）判断 4980/4988，且依赖 `sys_init()` 跑完的固件初始化循
   两步 rename 不是跨文件事务，但若 state 已提交而 flash 提交失败，会回滚 state 到旧字节
   （或删除新 state），避免留下新 state 配旧 flash。
 - 后端 save/auto 调 `SaveSnapshotAtomic`；load 先恢复 state 再叠 flash；启动时自动恢复
-  auto 快照（回退 manual，旧存档缺 sidecar 时 best-effort）。`persistFlashImpl` 为 no-op，
-  flash 随快照一起写，避免断电时重复写造成「新 flash + 旧 CPU/RAM」错配。
-- 两个文件都在 archive 的 privateRels 中，备份 / 删除 / 重置自动覆盖。
+  auto 快照（AUTO 损坏时回退 manual，旧存档缺 sidecar 时 best-effort）。**4980 的所有持久化
+  都是 `(state, flash)` 成对提交，不单独写任何一份 flash**：没有独立的 `*.live.flash`
+  文件，也没有单独的 flash 持久化接口。需要保住进度的两条特殊停止路径各自也写完整的一对——
+  电源键在 keydown 时先 `saveStateAutoWithError`（固件清屏前），BRK 退出时
+  `SavePreKeySnapshotAtomic` 存按键前一帧（BRK 后 CPU 的 PC 停在 0x0260 陷阱，直接存会立刻
+  再退出）。这样 AUTO 损坏回退 MANUAL 时天然得到自洽的 state+flash，不会出现
+  「旧 CPU/RAM + 新 flash」错配。旧存档遗留的 `*.live.flash` 仅在 privateRels 中随删除/重置清理。
+- 快照 state 与 flash sidecar 都在 archive 的 privateRels 中，备份 / 删除 / 重置自动覆盖。
 
 ## Bridge API 与 headless 测试
 
 `bk4980_bridge.h` 暴露与 `nc1020.h` 同形状的 C++ API：`Initialize`/`RunTimeSlice`/
 `RunFrames`/`RunTimeSliceMs`/`SetKey`/`CopyLcdBuffer`/`LoadState`/`SaveState`/
 `SaveStateToFile`/`LoadStateFromFile`/`LoadGameFromData`/`LoadGameFromFile`/
-`SaveFlashToFile`/`LoadFlashFromFile`/`SaveSnapshotAtomic`/`ReadAudio`/`HasAudio`/
-`CleanupStagedRomFiles`。vendored 核心源码保持原样，libretro 宿主依赖由 bridge 以回调
-stub 满足。
+`SaveFlashToFile`/`LoadFlashFromFile`/`SaveSnapshotAtomic`/
+`LoadSnapshotPairFromFile`/`SavePreKeySnapshotAtomic`/`ReadAudio`/`HasAudio`/
+`CleanupStagedRomFiles`/
+`ShutdownRequested`/`FrameCount`。vendored 核心源码保持原样，libretro 宿主依赖由 bridge 以回调
+stub 满足。bridge 为进程级单实例、非线程安全（核心全局状态由 `Initialize` 重置）。
+
+## 已知上游限制（vendored 核心未改动）
+
+- `src/libretro.c:801` 的 `(size >> 16) * 0xff` 应为 `& 0xff`，`.gam ≥ 64 KiB` 时
+  写入头部的长度高位有误；bridge 侧不改核心，仅拒绝 `< 0x46` 字节的畸形 `.gam`。
+- `sys_state` 不含 `sys_step()` 的 `cycles/ticked`、`sys_timer()` 的 `t[5]` 与
+  `frame_cb` 的 `static ms`，读档后定时器/RTC 相位可能重置。
+- LCD 渲染的 159×96 有效像素从第 0 列开始，解码器不再对 4980 擦除首列
+  （NC1020/NC3000 的 160×80 保留历史首列清零行为）。
 
 ```bash
 bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_test
@@ -96,7 +112,9 @@ bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_t
 # 进度往返、原子写失败隔离、截断 flash 被拒且不污染 live flash
 /tmp/bbk4980_bridge_test --verify <systemdir> <workdir>
 # 60fps 时间累加、frame_time -> sys_rtc() 每秒推进、裸 state API 大小校验、
-# 读档立即刷新 LCD、flash commit 失败回滚 state、staged ROM 清理后无悬垂指针
+# 读档立即刷新 LCD、flash commit 失败回滚 state、损坏 sidecar 拒绝成对加载、
+# 短 .gam 拒绝、读档重绘触发 BRK 的标志恢复、pre-key 快照过期、
+# staged ROM 清理与初始化失败的关机/安全防护
 ```
 
 ## 发音

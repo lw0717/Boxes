@@ -59,11 +59,11 @@
 
     uint8_t raw[1920];
     memset(raw, 0, sizeof(raw));
-    raw[20] = 0x40;  // row 1, pixel 1 (row 1 starts at byte 20)
+    raw[20] = 0xC0;  // row 1, pixels 0 and 1 (row 1 starts at byte 20)
     uint8_t dst[160 * 96];
     XCTAssertTrue(LWWQXLCDDecodeFrame(raw, sizeof(raw), NO, 159, 96,
                                       _alpha1bpp, _alpha2bpp, dst, sizeof(dst)));
-    XCTAssertEqual(dst[1 * 160 + 0], 0, @"first column erased");
+    XCTAssertEqual(dst[1 * 160 + 0], 0xFF, @"BBK4980 pixel 0 is a real pixel");
     XCTAssertEqual(dst[1 * 160 + 1], 0xFF, @"lit dot on row 1 pixel 1");
     XCTAssertEqual(dst[1 * 160 + 2], 0x00);
     XCTAssertEqual(dst[0 * 160 + 159], 0x00, @"row 1 must not bleed into row 0");

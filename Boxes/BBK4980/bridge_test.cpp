@@ -344,6 +344,138 @@ static int RunVerifyTest(const char *systemDir, const char *workDir) {
     }
     ::rmdir(flashPath.c_str());
 
+    // A corrupt flash sidecar must reject the entire pair load without
+    // applying the new CPU/RAM state (which would pair with the old flash).
+    {
+        wqx::bk4980::SetKey(0x03);
+        if (!wqx::bk4980::SaveSnapshotAtomic(statePath.c_str(), flashPath.c_str())) {
+            std::fprintf(stderr, "verify: pair baseline snapshot failed\n");
+            return 1;
+        }
+        const std::string liveState = base + "/verify_live.state";
+        const std::string liveFlash = base + "/verify_live.flash";
+        std::vector<uint8_t> beforeState, beforeFlash, badFlash;
+        if (!wqx::bk4980::SaveStateToFile(liveState.c_str()) ||
+            !wqx::bk4980::SaveFlashToFile(liveFlash.c_str()) ||
+            !ReadFileBytes(liveState.c_str(), beforeState) ||
+            !ReadFileBytes(liveFlash.c_str(), beforeFlash) ||
+            !ReadFileBytes(flashPath.c_str(), badFlash)) {
+            return 1;
+        }
+        badFlash.resize(wqx::bk4980::FLASH_SIZE - 1);
+        FILE *f = std::fopen(flashPath.c_str(), "wb");
+        if (!f) return 1;
+        bool wrote = std::fwrite(&badFlash[0], 1, badFlash.size(), f) == badFlash.size();
+        if (std::fclose(f) != 0 || !wrote) return 1;
+        if (wqx::bk4980::LoadSnapshotPairFromFile(statePath.c_str(),
+                                                  flashPath.c_str())) {
+            std::fprintf(stderr, "verify: corrupt sidecar pair was accepted\n");
+            return 1;
+        }
+        if (!wqx::bk4980::SaveStateToFile(liveState.c_str()) ||
+            !wqx::bk4980::SaveFlashToFile(liveFlash.c_str())) return 1;
+        std::vector<uint8_t> afterState, afterFlash;
+        if (!ReadFileBytes(liveState.c_str(), afterState) ||
+            !ReadFileBytes(liveFlash.c_str(), afterFlash) ||
+            afterState != beforeState || afterFlash != beforeFlash) {
+            std::fprintf(stderr, "verify: corrupt sidecar modified live state/flash\n");
+            return 1;
+        }
+        // Restore a valid pair and confirm it loads together.
+        if (!wqx::bk4980::SaveSnapshotAtomic(statePath.c_str(), flashPath.c_str()) ||
+            !LWBK4980StateLooksValid(statePath.c_str()) ||
+            !LWBK4980FlashLooksValid(flashPath.c_str()) ||
+            !wqx::bk4980::LoadSnapshotPairFromFile(statePath.c_str(),
+                                                   flashPath.c_str())) {
+            std::fprintf(stderr, "verify: valid snapshot pair failed to load\n");
+            return 1;
+        }
+        // A truncated old state must not block saving: overwriting it with a
+        // fresh consistent pair is how the user repairs a damaged slot.
+        {
+            FILE *f = std::fopen(statePath.c_str(), "wb");
+            if (!f) return 1;
+            bool wrote = std::fwrite(&badFlash[0], 1, n - 1, f) == n - 1;
+            if (std::fclose(f) != 0 || !wrote) return 1;
+        }
+        if (LWBK4980StateLooksValid(statePath.c_str()) ||
+            !LWBK4980FlashLooksValid(flashPath.c_str()) ||
+            !wqx::bk4980::SaveSnapshotAtomic(statePath.c_str(), flashPath.c_str()) ||
+            !LWBK4980StateLooksValid(statePath.c_str()) ||
+            !wqx::bk4980::LoadSnapshotPairFromFile(statePath.c_str(),
+                                                   flashPath.c_str())) {
+            std::fprintf(stderr, "verify: could not repair a corrupt state/flash pair\n");
+            return 1;
+        }
+        std::remove(liveState.c_str());
+        std::remove(liveFlash.c_str());
+    }
+
+    // sys_load() reads gam[0x40..0x45] and gam[6..0x0f] unconditionally; a
+    // short .gam must be rejected before the core can read past the buffer.
+    {
+        std::vector<uint8_t> tiny(0x45, 0);
+        if (wqx::bk4980::LoadGameFromData(&tiny[0], tiny.size()) ||
+            wqx::bk4980::LoadGameFromData(nullptr, 0x46) ||
+            wqx::bk4980::ShutdownRequested()) {
+            std::fprintf(stderr, "verify: short .gam was not rejected cleanly\n");
+            return 1;
+        }
+    }
+
+    // A BRK during the redraw frame of LoadState must not leave g_exitDetected
+    // set (only g_shutdown was restored before): craft a state with PC at a
+    // 0x00 (BRK) opcode in page 1 (sys.ram), then verify a normal key press
+    // can still capture a pre-key snapshot afterwards.
+    {
+        std::vector<uint8_t> brk(n, 0);
+        if (!wqx::bk4980::SaveState(&brk[0], n)) return 1;
+        brk[0x0100] = 0x00;  // BRK opcode
+        brk[0x8000] = 0x00;  // cpu.pc = 0x0100 (sys_state: ram[0x8000] + s6502_t)
+        brk[0x8001] = 0x01;
+        if (!wqx::bk4980::LoadState(&brk[0], n) ||
+            wqx::bk4980::ShutdownRequested()) {
+            std::fprintf(stderr, "verify: BRK during redraw killed the load\n");
+            return 1;
+        }
+        const std::string preState = base + "/prekey.state";
+        const std::string preFlash = base + "/prekey.flash";
+        wqx::bk4980::SetKey(0x01);
+        if (!wqx::bk4980::SavePreKeySnapshotAtomic(preState.c_str(),
+                                                   preFlash.c_str())) {
+            std::fprintf(stderr, "verify: pre-key snapshot frozen after redraw BRK\n");
+            return 1;
+        }
+    }
+
+    // A pre-key snapshot must expire: a BRK long after the key press must not
+    // resurrect an old CPU state paired with current flash. Re-init first so
+    // the core is no longer sitting on the crafted BRK state above.
+    if (!wqx::bk4980::Initialize(cfg)) {
+        std::fprintf(stderr, "verify: re-init before pre-key expiry failed\n");
+        return 1;
+    }
+    {
+        const std::string preState = base + "/prekey_expired.state";
+        const std::string preFlash = base + "/prekey_expired.flash";
+        // A slower exit (e.g. 60 frames of exit animation, or 4x speedUp)
+        // must still be able to save the AUTO snapshot.
+        wqx::bk4980::SetKey(0x01);
+        wqx::bk4980::RunFrames(60);
+        if (!wqx::bk4980::SavePreKeySnapshotAtomic(preState.c_str(),
+                                                   preFlash.c_str())) {
+            std::fprintf(stderr, "verify: in-window pre-key snapshot was rejected\n");
+            return 1;
+        }
+        wqx::bk4980::SetKey(0x01);
+        wqx::bk4980::RunFrames(601);
+        if (wqx::bk4980::SavePreKeySnapshotAtomic(preState.c_str(),
+                                                  preFlash.c_str())) {
+            std::fprintf(stderr, "verify: stale pre-key snapshot was accepted\n");
+            return 1;
+        }
+    }
+
     // Staged ROM cleanup must not leave a dangling g_system_dir for retro_init.
     const std::string font = std::string(systemDir) + "/gam4980/8.BIN";
     const std::string sysrom = std::string(systemDir) + "/gam4980/E.BIN";
@@ -360,8 +492,43 @@ static int RunVerifyTest(const char *systemDir, const char *workDir) {
         return 1;
     }
 
+    // A failed Initialize must report shutdown via ShutdownRequested() and
+    // must not let SetKey/RunTimeSlice reach an uninitialized core. Cover both
+    // failure paths: ROM staging failure (retro_init never ran, so core
+    // mem_ir/mem_iw are NULL) and missing ROM inside retro_init().
+    // ClearCallbacks() is defense-in-depth; its cleared frame-time callback is
+    // not observable through the public API while g_shutdown is set.
+    {
+        wqx::bk4980::BK4980Config badCfg;
+        badCfg.system_dir = "/nonexistent/bbk4980_missing_roms";
+        if (wqx::bk4980::Initialize(badCfg) ||
+            !wqx::bk4980::ShutdownRequested()) {
+            std::fprintf(stderr, "verify: failed init (missing ROM) did not report shutdown\n");
+            return 1;
+        }
+        wqx::bk4980::SetKey(0x01);
+        wqx::bk4980::RunTimeSlice();
+    }
+    {
+        wqx::bk4980::BK4980Config badCfg;
+        badCfg.system_dir = "";
+        badCfg.font_rom_path = "/nonexistent/bbk4980_missing_8.BIN";
+        badCfg.system_rom_path = "/nonexistent/bbk4980_missing_E.BIN";
+        if (wqx::bk4980::Initialize(badCfg) ||
+            !wqx::bk4980::ShutdownRequested()) {
+            std::fprintf(stderr, "verify: failed init (staging) did not report shutdown\n");
+            return 1;
+        }
+        wqx::bk4980::SetKey(0x01);
+        wqx::bk4980::RunTimeSlice();
+        wqx::bk4980::RunTimeSliceMs(20);
+    }
+
     std::printf("verify PASS: 60fps accumulator, RTC tick, state API guards, "
-                "immediate LCD refresh, snapshot rollback, staged ROM cleanup\n");
+                "immediate LCD refresh, snapshot rollback, pair load guard, "
+                "short .gam guard, "
+                "redraw BRK recovery, pre-key expiry, staged ROM cleanup, "
+                "failed init shutdown & safety\n");
     return 0;
 }
 

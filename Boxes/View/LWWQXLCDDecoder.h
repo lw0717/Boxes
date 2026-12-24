@@ -29,7 +29,10 @@ NSUInteger LWWQXLCDAlphaStride(NSUInteger pixelWidth);
 
 /// Decode `raw` into `dst` (alpha bytes). Returns NO when `dstCapacity` is
 /// too small for the geometry, or when pixelWidth/pixelHeight are zero.
-/// Clears the first column of every row (padded row stride erases those dots).
+/// For widths that are a multiple of 8 (no padded column, e.g. 160px
+/// NC1020/NC3000), clears the first column of every row to preserve legacy
+/// rendering. Padded 159px BBK4980 rows keep their first column, which is a
+/// real pixel in the core's framebuffer.
 BOOL LWWQXLCDDecodeFrame(const uint8_t *raw, size_t rawCapacity, BOOL greyMode,
                          NSUInteger pixelWidth, NSUInteger pixelHeight,
                          const uint8_t *alpha1bpp, const uint8_t *alpha2bpp,

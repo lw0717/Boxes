@@ -67,9 +67,13 @@ uint64_t g_frame_tick_accum = 0;
 uint64_t g_rtc_frame_index = 0;
 // State captured right before each key injection, so a BRK_HOOK game exit can
 // be saved as the screen the user was on before pressing the exit key. Frozen
-// once shutdown is detected so further keys cannot overwrite it.
+// once shutdown is detected so further keys cannot overwrite it. g_preKeyFrame
+// bounds its age: only a shutdown within 600 emulated frames (10s at 1x,
+// ~2.5s wall at 4x speedUp) of the key press may consume it, otherwise a
+// timer/event-driven BRK would pair an old CPU state with current flash.
 std::vector<uint8_t> g_preKeyState;
 bool g_preKeyValid = false;
+uint64_t g_preKeyFrame = 0;
 bool g_exitDetected = false;
 
 static bool CopyFile(const char *src, const char *dst) {
@@ -260,6 +264,17 @@ static const KeyPair kKeyMap[] = {
     {0x39, RETROK_RIGHT}, {0x3a, RETROK_PAGEUP}, {0x3b, RETROK_PAGEDOWN},
 };
 
+// Called when Initialize fails so no bridge callback can reach an
+// uninitialized core (in particular SetKey -> g_keyboard_cb -> sys.ram,
+// RunTimeSlice -> g_frame_time_cb). Callers must set g_shutdown = true first.
+// The core's environ_cb cannot be unregistered safely: upstream
+// retro_set_environment() dereferences cb unconditionally. g_shutdown blocks
+// RunTimeSlice(), so SHUTDOWN has no further effect.
+static void ClearCallbacks() {
+    g_keyboard_cb = nullptr;
+    g_frame_time_cb = retro_frame_time_callback{nullptr, 0};
+}
+
 }  // namespace
 
 bool Initialize(const BK4980Config &cfg) {
@@ -274,13 +289,20 @@ bool Initialize(const BK4980Config &cfg) {
     g_rtc_frame_index = 0;
     g_preKeyState.clear();
     g_preKeyValid = false;
+    g_preKeyFrame = 0;
     g_exitDetected = false;
     std::memset(g_lcd, 0, sizeof(g_lcd));
 
     if (cfg.font_rom_path && *cfg.font_rom_path &&
         cfg.system_rom_path && *cfg.system_rom_path) {
         const char *staged = StageRomFiles(cfg.font_rom_path, cfg.system_rom_path);
-        if (!staged) return false;
+        if (!staged) {
+            // retro_init() was never called: core mem_ir/mem_iw are NULL, so
+            // RunTimeSlice() must be blocked just like on a SHUTDOWN.
+            g_shutdown = true;
+            ClearCallbacks();
+            return false;
+        }
         g_system_dir = staged;
     } else {
         CleanupStagedRomFiles();  // no staging this time; drop any previous dir
@@ -294,7 +316,11 @@ bool Initialize(const BK4980Config &cfg) {
     retro_set_input_poll(input_poll);
     retro_set_input_state(input_state);
     retro_init();  // reads <system_dir>/gam4980/{8,E}.BIN, runs init loop
-    return !g_shutdown;
+    if (g_shutdown) {
+        ClearCallbacks();
+        return false;
+    }
+    return true;
 }
 
 void RunTimeSlice() {
@@ -338,6 +364,7 @@ void SetKey(uint8_t code) {
                 if (n > 0) {
                     g_preKeyState.resize(n);
                     g_preKeyValid = retro_serialize(&g_preKeyState[0], n);
+                    if (g_preKeyValid) g_preKeyFrame = g_frames;
                 }
             }
             g_keyboard_cb(true, kp.retrok, 0, 0);
@@ -347,14 +374,19 @@ void SetKey(uint8_t code) {
 }
 
 bool LoadGameFromData(const uint8_t *data, size_t size) {
-    if (!data || size == 0 || size > 0x1e0000) return false;
+    // sys_load() in libretro.c unconditionally reads gam[0x40..0x45] (entry
+    // address and data offset) and gam[6..0x0f] (header). Reject anything
+    // shorter than 0x46 bytes before it can read past the buffer.
+    if (!data || size < 0x46 || size > 0x1e0000) return false;
     if (g_shutdown) return false;
     struct retro_game_info game;
     std::memset(&game, 0, sizeof(game));
     game.path = "";
     game.data = data;
     game.size = size;
-    return retro_load_game(&game);
+    bool ok = retro_load_game(&game);
+    if (ok) g_preKeyValid = false;
+    return ok;
 }
 
 bool LoadGameFromFile(const char *path) {
@@ -431,6 +463,20 @@ static bool FileExists(const char *path) {
 #endif
 }
 
+// UI integrity checks only need the exact byte length, not the payload: a
+// 2 MB flash sidecar must not be fread on the main thread just to check size.
+static bool FileSize(const char *path, size_t &out) {
+	if (!path || !*path) return false;
+	FILE *f = std::fopen(path, "rb");
+	if (!f) return false;
+	if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return false; }
+	long len = std::ftell(f);
+	std::fclose(f);
+	if (len < 0) return false;
+	out = (size_t)len;
+	return true;
+}
+
 size_t StateSize() { return retro_serialize_size(); }
 
 static uint8_t *FlashBase();
@@ -452,8 +498,13 @@ static void RefreshLcdAfterStateLoad() {
     std::vector<uint8_t> savedFlash;
     if (flash) savedFlash.assign(flash, flash + FLASH_SIZE);
     bool wasShutdown = g_shutdown;
+    bool wasExitDetected = g_exitDetected;
     retro_run();
-    g_shutdown = wasShutdown;  // a BRK during redraw must not kill a fresh load
+    // A BRK during redraw triggers environ_cb(RETRO_ENVIRONMENT_SHUTDOWN),
+    // which sets BOTH flags; restoring only g_shutdown would leave the pre-key
+    // snapshot permanently frozen and break future auto-saves.
+    g_shutdown = wasShutdown;
+    g_exitDetected = wasExitDetected;
     retro_unserialize(&saved[0], n);
     if (flash && !savedFlash.empty())
         std::memcpy(flash, &savedFlash[0], FLASH_SIZE);
@@ -467,6 +518,7 @@ bool SaveState(void *dst, size_t size) {
 bool LoadState(const void *src, size_t size) {
     if (!src || size != StateSize()) return false;
     if (!retro_unserialize(src, size)) return false;
+    g_preKeyValid = false;  // a pre-key snapshot from before the load is stale
     RefreshLcdAfterStateLoad();
     return true;
 }
@@ -487,6 +539,7 @@ bool LoadStateFromFile(const char *path) {
     std::vector<uint8_t> buf;
     if (!ReadFileBytes(path, buf) || buf.size() != n) return false;
     if (!retro_unserialize(&buf[0], n)) return false;
+    g_preKeyValid = false;
     RefreshLcdAfterStateLoad();
     return true;
 }
@@ -527,6 +580,27 @@ bool LoadFlashFromFile(const char *path) {
     return true;
 }
 
+bool LoadSnapshotPairFromFile(const char *statePath, const char *flashPath) {
+    size_t n = StateSize();
+    if (n == 0 || !statePath || !*statePath || !flashPath || !*flashPath) return false;
+    uint8_t *flash = FlashBase();
+    if (!flash) return false;
+    // Validate BOTH files before touching the core: loading the state first
+    // and discovering a corrupt sidecar afterwards would leave CPU/RAM from
+    // this pair paired with the previous flash image.
+    std::vector<uint8_t> stateBuf, flashBuf;
+    if (!ReadFileBytes(statePath, stateBuf) || stateBuf.size() != n) return false;
+    if (!ReadFileBytes(flashPath, flashBuf) || flashBuf.size() != FLASH_SIZE) return false;
+    if (!retro_unserialize(&stateBuf[0], n)) return false;
+    g_preKeyValid = false;
+    // Apply the snapshot flash before the redraw frame: RefreshLcdAfterStateLoad
+    // preserves whatever flash is live across retro_run(), so swapping it first
+    // makes the redraw use the same (state, flash) pair as the snapshot.
+    std::memcpy(flash, &flashBuf[0], FLASH_SIZE);
+    RefreshLcdAfterStateLoad();
+    return true;
+}
+
 // See bk4980_bridge.h: stage both files, then commit both. The state and flash
 // are captured under the caller's core lock with no slice in between, so the
 // pair is a consistent point-in-time snapshot. Two renames are not a cross-file
@@ -550,17 +624,14 @@ static bool SaveSnapshotPair(const std::vector<uint8_t> &state,
         return false;
     }
 
-    // If an existing state file cannot be read, abort before committing
-    // anything: otherwise a later flash commit failure would delete the
-    // existing good save while trying to roll back an unreadable baseline.
-    bool stateExists = FileExists(statePath);
+    // Only a complete, readable old state is a rollback baseline. A corrupt
+    // or truncated old state must not block saving: replacing it with a fresh
+    // consistent pair is how the user repairs a damaged slot. If the flash
+    // commit fails afterwards, remove the newly committed state instead of
+    // trying to restore a broken baseline.
     std::vector<uint8_t> oldState;
-    bool hadOldState = ReadFileBytes(statePath, oldState);
-    if (stateExists && !hadOldState) {
-        std::remove(stateTmp.c_str());
-        std::remove(flashTmp.c_str());
-        return false;
-    }
+    bool hadOldState = ReadFileBytes(statePath, oldState) && oldState.size() == n;
+    if (!hadOldState) oldState.clear();
 
     bool stateOK = CommitStagedFile(stateTmp, statePath);
     if (!stateOK) {
@@ -570,11 +641,7 @@ static bool SaveSnapshotPair(const std::vector<uint8_t> &state,
     if (!CommitStagedFile(flashTmp, flashPath)) {
         if (hadOldState) {
             std::string rollbackTmp;
-            if (!StageFile(statePath,
-                           oldState.empty()
-                               ? static_cast<const void *>("")
-                               : static_cast<const void *>(&oldState[0]),
-                           oldState.size(), rollbackTmp) ||
+            if (!StageFile(statePath, &oldState[0], oldState.size(), rollbackTmp) ||
                 !CommitStagedFile(rollbackTmp, statePath)) {
                 std::remove(statePath);  // no state beats a mismatched pair
             }
@@ -597,6 +664,11 @@ bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
 bool SavePreKeySnapshotAtomic(const char *statePath, const char *flashPath) {
     if (!g_preKeyValid || g_preKeyState.empty() ||
         g_preKeyState.size() != StateSize()) return false;
+    // Only consume a snapshot captured within 600 emulated frames of the exit
+    // key (10s at 1x, ~2.5s wall at 4x speedUp); a BRK reaching SHUTDOWN much
+    // later must not resurrect an old CPU state, while a slow exit animation
+    // must not lose the AUTO snapshot.
+    if (g_frames - g_preKeyFrame > 600) return false;
     return SaveSnapshotPair(g_preKeyState, statePath, flashPath);
 }
 
@@ -607,6 +679,20 @@ bool HasAudio() { return false; }
 bool ShutdownRequested() { return g_shutdown; }
 
 uint64_t FrameCount() { return g_frames; }
+
+extern "C" bool LWBK4980StateLooksValid(const char *path) {
+	if (!path || !*path) return false;
+	size_t n = StateSize();
+	if (n == 0) return FileExists(path);  // core not initialized yet; size unknown
+	size_t got = 0;
+	return FileSize(path, got) && got == n;
+}
+
+extern "C" bool LWBK4980FlashLooksValid(const char *path) {
+	if (!path || !*path || !FileExists(path)) return true;  // legacy state-only save
+	size_t got = 0;
+	return FileSize(path, got) && got == FLASH_SIZE;
+}
 
 }  // namespace bk4980
 }  // namespace wqx

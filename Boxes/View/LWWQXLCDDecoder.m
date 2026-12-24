@@ -59,9 +59,14 @@ BOOL LWWQXLCDDecodeFrame(const uint8_t *raw, size_t rawCapacity, BOOL greyMode,
         }
     }
 
-    // Erases first column pixels of the lcd buffer (row stride is padded).
-    for (NSUInteger row = 0; row < pixelHeight; ++row) {
-        dst[row * stride] = 0;
+    // NC1020/NC3000 (160x80, no padded column) historically erase the first
+    // column of every row. BBK4980 is 159x96 with a padded 160-alpha row
+    // stride; its raw byte 0 bit 7 is a real pixel (x=0) written by the core,
+    // so erasing dst[row * stride] would blank a real 1-pixel left border.
+    if (pixelWidth % 8 == 0) {
+        for (NSUInteger row = 0; row < pixelHeight; ++row) {
+            dst[row * stride] = 0;
+        }
     }
     return YES;
 }
