@@ -97,14 +97,24 @@ FOUNDATION_EXPORT NSNotificationName const LWWQXBackendDidRequestShutdownNotific
 /// the error explains which file failed.  The void variants remain for
 /// callers that do not surface errors (and for test backends).
 - (BOOL)saveStateWithError:(NSError **)error;
+/// Multi-slot manual snapshot at an arbitrary path relative to Documents.
+/// The backend pairs it with the machine-specific flash sidecar (NC3000/4980)
+/// and serialises access with the same lock as the legacy save/load methods.
+- (BOOL)saveStateToRelativePath:(NSString *)relativeStatePath error:(NSError **)error;
+- (void)loadStateFromRelativePath:(NSString *)relativeStatePath;
+/// Error-reporting read variants used by the snapshot manager. NO means the
+/// snapshot (or its paired flash sidecar) was unreadable and the emulator was
+/// not updated; the error explains which file failed.
+- (BOOL)loadStateFromRelativePath:(NSString *)relativeStatePath error:(NSError **)error;
+- (BOOL)loadAutoStateWithError:(NSError **)error;
 /// Auto-resume snapshot: written when the emulator is suspended/covered.
 /// Kept in a separate file so it never overwrites the manual snapshot.
 - (void)saveStateAuto;
 - (BOOL)saveStateAutoWithError:(NSError **)error;
-/// Persist machine-specific writable flash (NC3000 overlay / NC1020 NOR
-/// backup) independently of the snapshot.  Called on power-off as well, so
-/// in-machine downloads survive even when no state file is written.
-- (BOOL)persistFlashWithError:(NSError **)error;
+/// YES when a game image (.gam) was actually loaded into the running core.
+/// The UI uses this rather than archive.hasGamFile so a corrupt/unloadable
+/// .gam does not hide the machine's system function keys.
+- (BOOL)hasActiveGam;
 /// YES when a manual state file exists for this archive yet.
 - (BOOL)hasSavedState;
 /// YES when an auto-resume state file exists for this archive.

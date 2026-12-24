@@ -153,11 +153,12 @@ static CGFloat LWLcdAspectForMachine(LWWQXMachineType machine) {
     LWFunctionKeyboardView *function = set.function;
     LWSpecialKeyboardView *special = set.special;
     LWPracticalKeyboardView *practical = set.practical;
+    BOOL showFunction = !self.hidesFunctionArea;
 
     if (style == LWScreenStylePortrait) {
         [self addSubview:self.lcdView];
         [self addSubview:special];
-        [self addSubview:function];
+        if (showFunction) [self addSubview:function];
         [self addSubview:practical];
 
         // Key rows share one height, clamped into a comfortable tap range.
@@ -186,28 +187,34 @@ static CGFloat LWLcdAspectForMachine(LWWQXMachineType machine) {
         }];
         self.specialHeightConstraint = [self lw_heightConstraintForView:special];
 
-        [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.width.equalTo(self);
-            make.left.equalTo(self);
-            make.top.equalTo(special.lw_bottom).offset(kLWKeyboardGap);
-        }];
-        self.functionHeightConstraint = [self lw_heightConstraintForView:function];
+        if (showFunction) {
+            [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+                make.width.equalTo(self);
+                make.left.equalTo(self);
+                make.top.equalTo(special.lw_bottom).offset(kLWKeyboardGap);
+            }];
+            self.functionHeightConstraint = [self lw_heightConstraintForView:function];
+        }
 
+        UIView *practicalTopAnchor = showFunction ? (UIView *)function : (UIView *)special;
         [practical lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.top.equalTo(function.lw_bottom).offset(kLWKeyboardGap);
+            make.top.equalTo(practicalTopAnchor.lw_bottom).offset(kLWKeyboardGap);
             make.left.right.equalTo(self);
         }];
         self.practicalHeightConstraint = [self lw_heightConstraintForView:practical];
     } else {
         [self addSubview:special];
         [self addSubview:self.lcdView];
-        [self addSubview:function];
+        if (showFunction) [self addSubview:function];
         [self addSubview:practical];
 
-        // Top row: special | LCD | function (left to right).
+        // Top row: special | LCD | function (left to right). When the function
+        // area is hidden, special keeps a quarter-width slot and the LCD keeps
+        // its half-width slot (5pt after special) so the layout does not jump.
         [special lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.left.top.equalTo(self);
-            make.width.equalTo(function);
+            if (showFunction) make.width.equalTo(function);
+            else make.width.equalTo(self).multipliedBy(0.25);
             make.height.equalTo(self.lcdView);
         }];
         CGFloat invAspect = 1.0 / LWLcdAspectForMachine(self.machine);
@@ -217,16 +224,27 @@ static CGFloat LWLcdAspectForMachine(LWWQXMachineType machine) {
             make.left.equalTo(special.lw_right).offset(5.0);
             make.top.equalTo(self);
         }];
-        [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
-            make.left.equalTo(self.lcdView.lw_right).offset(5.0);
-            make.top.right.equalTo(self);
-            make.height.equalTo(self.lcdView);
-        }];
+        if (showFunction) {
+            [function lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
+                make.left.equalTo(self.lcdView.lw_right).offset(5.0);
+                make.top.right.equalTo(self);
+                make.height.equalTo(self.lcdView);
+            }];
+        }
         [practical lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
             make.top.equalTo(self.lcdView.lw_bottom).offset(5.0);
             make.left.right.bottom.equalTo(self);
         }];
     }
+}
+
+- (void)setHidesFunctionArea:(BOOL)hidesFunctionArea {
+    if (self.hidesFunctionArea == hidesFunctionArea) return;
+    [super setHidesFunctionArea:hidesFunctionArea];
+    // Rebuild the active layout when the value changes after initialization
+    // (e.g. once the 4980 core reports whether its .gam actually loaded).
+    [self applyLayoutForStyle:self.style];
+    [self setNeedsLayout];
 }
 
 - (void)layoutSubviews {
@@ -248,14 +266,15 @@ static CGFloat LWLcdAspectForMachine(LWWQXMachineType machine) {
     self.lastMetricSize = size;
 
     CGFloat specialRows = MAX((CGFloat)self.portraitKeys.special.rowCount, 1.0);
-    CGFloat functionRows = MAX((CGFloat)self.portraitKeys.function.rowCount, 1.0);
+    BOOL showFunction = !self.hidesFunctionArea;
+    CGFloat functionRows = showFunction ? MAX((CGFloat)self.portraitKeys.function.rowCount, 1.0) : 0.0;
     CGFloat practicalRows = MAX((CGFloat)self.portraitKeys.practical.rowCount, 1.0);
     CGFloat totalRows = specialRows + functionRows + practicalRows;
 
     // Height left for the keys after an ideal full-width LCD (2:1).  Clamp the
     // shared row height so small screens stay tappable and tall screens don't
     // grow giant keys — any surplus becomes a bottom margin.
-    CGFloat gaps = 3.0 * kLWKeyboardGap;
+    CGFloat gaps = (showFunction ? 3.0 : 2.0) * kLWKeyboardGap;
     CGFloat idealLcdHeight = size.width / LWLcdAspectForMachine(self.machine);
     CGFloat idealRowHeight = (size.height - idealLcdHeight - gaps) / totalRows;
     CGFloat rowHeight = MIN(MAX(idealRowHeight, kLWKeyRowMinHeight), kLWKeyRowMaxHeight);
@@ -269,7 +288,9 @@ static CGFloat LWLcdAspectForMachine(LWWQXMachineType machine) {
 
     self.lcdHeightConstraint.constant = lcdHeight;
     self.specialHeightConstraint.constant = rowHeight * specialRows;
-    self.functionHeightConstraint.constant = rowHeight * functionRows;
+    if (self.functionHeightConstraint) {
+        self.functionHeightConstraint.constant = rowHeight * functionRows;
+    }
     self.practicalHeightConstraint.constant = rowHeight * practicalRows;
 }
 

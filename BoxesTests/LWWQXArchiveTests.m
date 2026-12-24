@@ -5,6 +5,7 @@
 
 #import <XCTest/XCTest.h>
 #import "LWWQXArchive.h"
+#import "LWFileTools.h"
 
 @interface LWWQXArchiveTests : XCTestCase
 @end
@@ -65,16 +66,15 @@
     XCTAssertEqualObjects(out[@"real_machine_display"], @YES);
 }
 
-- (void)testLoadStateWarningMessageMentionsFlashOnlyForNC3000AndBK4980 {
+- (void)testLoadStateWarningMessageMentionsFlashForAllThreeMachines {
     LWWQXArchive *archive = [[LWWQXArchive alloc] init];
-    archive.machine = 0;
+    archive.machine = LWWQXMachineTypeUnknown;
     XCTAssertEqualObjects(archive.loadStateWarningMessage, @"当前未保存的进度将会丢失。");
-    archive.machine = 1;
-    XCTAssertEqualObjects(archive.loadStateWarningMessage,
-                          @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。");
-    archive.machine = 2;
-    XCTAssertEqualObjects(archive.loadStateWarningMessage,
-                          @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。");
+    for (NSInteger machine = 0; machine <= 2; ++machine) {
+        archive.machine = machine;
+        XCTAssertEqualObjects(archive.loadStateWarningMessage,
+                              @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。");
+    }
 }
 
 - (void)testMachineTypeRawValuesAndDisplayNames {
@@ -86,6 +86,31 @@
     XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeNC3000), @"NC3000");
     XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeBK4980), @"4980");
     XCTAssertEqualObjects(LWWQXMachineDisplayName(LWWQXMachineTypeUnknown), @"其他");
+}
+
+- (void)testHasGamFileOnlyForBK4980WithExistingFile {
+    LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:@{
+        @"name": @"gam", @"machine": @2, @"gam": @"probe.gam"
+    }];
+    XCTAssertFalse(archive.hasGamFile);  // file not on disk yet
+
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *base = [LWFileTools documentDirectoryPath];
+    NSString *dir = [base stringByAppendingPathComponent:archive.directory];
+    NSString *gamAbs = [base stringByAppendingPathComponent:archive.gamPath];
+    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"gam" writeToFile:gamAbs atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    XCTAssertTrue(archive.hasGamFile);
+
+    archive.machine = LWWQXMachineTypeNC1020;
+    XCTAssertFalse(archive.hasGamFile);
+    archive.machine = LWWQXMachineTypeBK4980;
+    archive.gamName = nil;
+    XCTAssertFalse(archive.hasGamFile);
+
+    [fm removeItemAtPath:gamAbs error:nil];
+    XCTAssertFalse(archive.hasGamFile);
+    [fm removeItemAtPath:dir error:nil];
 }
 
 @end

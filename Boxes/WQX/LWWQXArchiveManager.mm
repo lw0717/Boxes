@@ -173,14 +173,7 @@ static dispatch_once_t _wqx_once_token;
     // may also be shared.  Unused pooled files are cleaned from the ROM pool
     // screen.  All these path getters resolve to the private directory.
     NSMutableArray<NSString *> *privateRels = [NSMutableArray array];
-    if (archive.statesPath.length) {
-        [privateRels addObject:archive.statesPath];
-        [privateRels addObject:[archive flashOverlayPathForStatePath:archive.statesPath]];
-    }
-    if (archive.autoStatesPath.length) {
-        [privateRels addObject:archive.autoStatesPath];
-        [privateRels addObject:[archive flashOverlayPathForStatePath:archive.autoStatesPath]];
-    }
+    [privateRels addObjectsFromArray:[archive allSnapshotRelativePaths]];
     if (archive.norFlashPath.length) [privateRels addObject:archive.norFlashPath];
     if (archive.flsPath.length) [privateRels addObject:archive.flsPath];
     if (archive.bk4980FlashPath.length) [privateRels addObject:archive.bk4980FlashPath];
@@ -191,14 +184,7 @@ static dispatch_once_t _wqx_once_token;
     NSMutableSet<NSString *> *otherPrivateRels = [NSMutableSet set];
     for (LWWQXArchive *other in _archives.allValues) {
         if (other == archive) continue;
-        if (other.statesPath.length) {
-            [otherPrivateRels addObject:other.statesPath];
-            [otherPrivateRels addObject:[other flashOverlayPathForStatePath:other.statesPath]];
-        }
-        if (other.autoStatesPath.length) {
-            [otherPrivateRels addObject:other.autoStatesPath];
-            [otherPrivateRels addObject:[other flashOverlayPathForStatePath:other.autoStatesPath]];
-        }
+        [otherPrivateRels addObjectsFromArray:[other allSnapshotRelativePaths]];
         if (other.norFlashPath.length) [otherPrivateRels addObject:other.norFlashPath];
         if (other.flsPath.length) [otherPrivateRels addObject:other.flsPath];
         if (other.bk4980FlashPath.length) [otherPrivateRels addObject:other.bk4980FlashPath];

@@ -62,6 +62,7 @@
 		6BF929CFA6E24FB91AFD51C4 /* LWAudioOutput.mm in Sources */ = {isa = PBXBuildFile; fileRef = 71CE2E9389D8FDECC4423407 /* LWAudioOutput.mm */; };
 		6C344D5D633053318C312C27 /* UIButton+LW.m in Sources */ = {isa = PBXBuildFile; fileRef = 17A7D8D289F678509026F7C8 /* UIButton+LW.m */; };
 		6DEB2026EB5F366A4FBCCBED /* LWWQXGMUDScreenView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 052BD4E7D923C982230C0EDF /* LWWQXGMUDScreenView.mm */; };
+		6E5805912DD3C05FA8029520 /* LWWQXStateSlotsViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = F646CFEBC3EA0E031E908527 /* LWWQXStateSlotsViewController.m */; };
 		6E897ADF1FC80063624CF2B3 /* NekoDriverIO.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4A30D24152091644729FDBC0 /* NekoDriverIO.cpp */; };
 		70C01A4FD7188C483273EA4A /* LWThemeManager.m in Sources */ = {isa = PBXBuildFile; fileRef = 50EEE56D939C6E9F491AAC5B /* LWThemeManager.m */; };
 		72071F13110EE3503FFBC291 /* spce061_bridge.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F18D2ED1C6665265EFFE20C9 /* spce061_bridge.cpp */; };
@@ -223,6 +224,7 @@
 		279CDA61C15322DAF496D813 /* mem.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = mem.cpp; sourceTree = "<group>"; };
 		291C446F246FE84F4BEB8B0F /* LWAddWQXArchiveViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWAddWQXArchiveViewController.h; sourceTree = "<group>"; };
 		2A21E52A761FCE024072FC30 /* spce061_bridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = spce061_bridge.h; sourceTree = "<group>"; };
+		2B1104A0B05F9C163C8AF8DC /* LWWQXStateSlotsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWWQXStateSlotsViewController.h; sourceTree = "<group>"; };
 		2D155885FE33CE575CFAAF58 /* LWSpecialKeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWSpecialKeyboardView.h; sourceTree = "<group>"; };
 		2DFF1A91279D31CC8A6FE787 /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
 		2E34D52A9173D6F8A27EC62C /* LWThemeManagerTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWThemeManagerTests.m; sourceTree = "<group>"; };
@@ -413,6 +415,7 @@
 		F29A8850DEB839B52CE02356 /* state.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = state.h; sourceTree = "<group>"; };
 		F3FB59AF9B7E62E8E9F2AFBE /* key.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = key.h; sourceTree = "<group>"; };
 		F43C6297E9BED992ADBB1267 /* rom.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = rom.h; sourceTree = "<group>"; };
+		F646CFEBC3EA0E031E908527 /* LWWQXStateSlotsViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LWWQXStateSlotsViewController.m; sourceTree = "<group>"; };
 		F76A6362A55C8FA1961D502C /* LWGMUDNC1020KeyboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LWGMUDNC1020KeyboardView.h; sourceTree = "<group>"; };
 		F9619F5185EBF798CB79518A /* iv_uart.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = iv_uart.h; sourceTree = "<group>"; };
 		FBDB2B11FBB09A20BBCC8240 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
@@ -842,6 +845,8 @@
 				6DC91AED2BCC22E7F6DB54C8 /* LWWQXRomPoolViewController.m */,
 				AF52A8D6776E5D88FE02AC44 /* LWWQXRootViewController.h */,
 				B2E2683F37280B2409FB7CE0 /* LWWQXRootViewController.mm */,
+				2B1104A0B05F9C163C8AF8DC /* LWWQXStateSlotsViewController.h */,
+				F646CFEBC3EA0E031E908527 /* LWWQXStateSlotsViewController.m */,
 			);
 			path = Controller;
 			sourceTree = "<group>";
@@ -1252,6 +1257,7 @@
 				3E7B2225AB9069AF07A3A100 /* LWWQXRomPoolViewController.m in Sources */,
 				A183DD84BCA0A0C6764AF201 /* LWWQXRootViewController.mm in Sources */,
 				0C7BA54CBBAA3365BC17A211 /* LWWQXScreenView.mm in Sources */,
+				6E5805912DD3C05FA8029520 /* LWWQXStateSlotsViewController.m in Sources */,
 				02D4A625DAFB7B0A5B836ADE /* MBProgressHUD+LW.m in Sources */,
 				D5D005DD013E353968599D6A /* MBProgressHUD.m in Sources */,
 				6E897ADF1FC80063624CF2B3 /* NekoDriverIO.cpp in Sources */,

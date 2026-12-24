@@ -22,6 +22,10 @@ typedef NS_ENUM(NSInteger, LWWQXMachineType) {
 /// User-facing model name used in settings, ROM pool, and archive lists.
 FOUNDATION_EXPORT NSString *LWWQXMachineDisplayName(LWWQXMachineType machine);
 
+/// Number of manual snapshot slots per archive. Slot 0 is the legacy
+/// `statesName` file so pre-existing saves remain readable.
+FOUNDATION_EXPORT NSUInteger const LWWQXManualStateSlotCount;
+
 @interface LWWQXArchive : NSObject
 
 @property (nonatomic, copy) NSString *name;
@@ -84,23 +88,46 @@ FOUNDATION_EXPORT NSString *LWWQXMachineDisplayName(LWWQXMachineType machine);
 - (NSString *)bk8Path;
 - (NSString *)bkEPath;
 - (nullable NSString *)gamPath;
-/// BBK4980 persistent flash image (loaded .gam + in-game saves), kept
-/// independently of CPU snapshots so a core shutdown cannot lose in-game saves.
+/// YES when a BBK4980 archive has a .gam file on disk (non-directory).
+/// Whether the core actually loaded it is reported by backend.hasActiveGam,
+/// which is what decides whether to hide the system function keys.
+- (BOOL)hasGamFile;
+/// Legacy BBK4980 standalone *.live.flash path, no longer written or read.
+/// Retained only so old archives' leftovers are removed on delete/reset.
 - (NSString *)bk4980FlashPath;
 - (NSString *)statesPath;
+/// Path of the manual snapshot in `slot` (0 .. LWWQXManualStateSlotCount-1).
+/// Slot 0 is `statesPath`; extra slots use a `_slotN` suffix. Returns nil for
+/// an out-of-range slot.
+- (NSString *)manualStatePathForSlot:(NSUInteger)slot;
 /// Path of the auto-resume state file (derived from statesName if unset).
 - (NSString *)autoStatesPath;
-/// YES when an explicit manual save file exists.
+/// YES when an explicit manual save file exists (slot 0).
 - (BOOL)hasManualState;
+- (BOOL)hasManualStateForSlot:(NSUInteger)slot;
+/// YES when any file belonging to the manual slot exists (state or a leftover
+/// flash/NOR sidecar), so the snapshot list can offer cleanup of orphans.
+- (BOOL)hasManualSnapshotDataForSlot:(NSUInteger)slot;
 /// YES when an auto-resume state file exists.
 - (BOOL)hasAutoState;
+/// YES when any file belonging to the auto slot exists (state or a leftover
+/// flash/NOR sidecar), so the list can offer cleanup of orphans.
+- (BOOL)hasAutoSnapshotData;
 /// Modification dates used by the in-app snapshot list.
 - (nullable NSDate *)manualStateDate;
+- (nullable NSDate *)manualStateDateForSlot:(NSUInteger)slot;
 - (nullable NSDate *)autoStateDate;
+/// Delete a manual slot's state file together with its flash/NOR sidecars.
+- (void)deleteManualStateForSlot:(NSUInteger)slot;
+/// Delete the auto-resume state file and its flash/NOR sidecars.
+- (void)deleteAutoSnapshot;
+/// Every private snapshot file (all manual slots + auto, state and flash
+/// sidecars), used by archive delete/reset cleanup.
+- (NSArray<NSString *> *)allSnapshotRelativePaths;
 /// NC3000 keeps writable flash differences beside each snapshot.
 - (NSString *)flashOverlayPathForStatePath:(NSString *)stateRelativePath;
-/// Warning shown before restoring a snapshot. NC3000/BBK4980 roll back
-/// in-machine flash together with CPU/RAM; NC1020's NOR backup does not.
+/// Warning shown before restoring a snapshot. All three machines roll back
+/// in-machine flash together with CPU/RAM (NC1020 uses a per-slot NOR sidecar).
 - (NSString *)loadStateWarningMessage;
 - (NSString *)nandPath;
 - (NSString *)nand0Path;

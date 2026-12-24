@@ -30,8 +30,9 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     NSString *base = [LWFileTools documentDirectoryPath];
     rom.romPath = LWAbsolutePath(base, archive.romPath);
     rom.norFlashPath = LWAbsolutePath(base, archive.norFlashPath);
-    // Auto-resume reads the auto file; legacy archives that only have the
-    // manual file fall back to it so existing saves are not lost.
+    // Default session path for saving / NOR backup: AUTO when present,
+    // otherwise the legacy manual slot. Startup resume is handled by
+    // initializeCoreImpl by trying AUTO then the manual slots.
     NSString *resumeName = [archive hasAutoState] ? archive.autoStatesPath : archive.statesPath;
     rom.statesPath = LWAbsolutePath(base, resumeName);
     return rom;
@@ -52,7 +53,30 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     NSLog(@"lw0717: NC1020 RAM path %s", rom.norFlashPath.c_str());
     NSLog(@"lw0717: NC1020 ROM path %s", rom.romPath.c_str());
     wqx::Initialize(rom);
-    wqx::LoadNC1020();
+
+    // Resume from AUTO first, then any existing manual slot. The core's
+    // LoadNC1020() validates the state size/version and loads the shared NOR
+    // backup; no per-slot NOR sidecar is needed on this machine.
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+    if ([self.archive hasAutoState] && self.archive.autoStatesPath.length) {
+        [candidates addObject:self.archive.autoStatesPath];
+    }
+    for (NSUInteger slot = 0; slot < LWWQXManualStateSlotCount; ++slot) {
+        NSString *rel = [self.archive manualStatePathForSlot:slot];
+        if (rel.length && ![candidates containsObject:rel]) {
+            [candidates addObject:rel];
+        }
+    }
+    NSString *base = [self documentsBase];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *rel in candidates) {
+        std::string abs = LWAbsolutePath(base, rel);
+        if (abs.empty() || ![fm fileExistsAtPath:@(abs.c_str())]) continue;
+        wqx::SetStatesPath(abs.c_str());
+        wqx::LoadNC1020();
+        NSLog(@"lw0717: NC1020 resumed %@", rel);
+        break;
+    }
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
@@ -75,11 +99,27 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
     return [LWFileTools documentDirectoryPath];
 }
 
+- (void)loadStateFromRelativePathImpl:(NSString *)relativeStatePath {
+    NSError *error = nil;
+    if (![self loadStateFromRelativePathImpl:relativeStatePath error:&error]) {
+        NSLog(@"lw0717: NC1020 load from %@ failed: %@", relativeStatePath, error);
+    }
+}
+
+- (BOOL)saveStateToRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    std::string abs = LWAbsolutePath([self documentsBase], relativeStatePath);
+    if (abs.empty()) {
+        if (error) *error = LWNC1020SaveError(@"NC1020 存档路径为空");
+        return NO;
+    }
+    wqx::SetStatesPath(abs.c_str());
+    if (wqx::SaveNC1020Atomic()) return YES;
+    if (error) *error = LWNC1020SaveError(@"NC1020 手动存档写入失败");
+    return NO;
+}
+
 - (void)loadStateImpl {
-    // Manual Load always reads the manual snapshot.
-    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
-    wqx::SetStatesPath(manual.c_str());
-    wqx::LoadNC1020();
+    [self loadStateFromRelativePathImpl:self.archive.statesPath];
 }
 
 - (BOOL)hasSavedStateImpl {
@@ -88,36 +128,43 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
            [[NSFileManager defaultManager] fileExistsAtPath:@(path.c_str())];
 }
 
-- (void)loadAutoStateImpl {
-    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
-    wqx::SetStatesPath(autoPath.c_str());
+- (BOOL)loadStateFromRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    std::string abs = LWAbsolutePath([self documentsBase], relativeStatePath);
+    if (abs.empty()) {
+        if (error) *error = LWNC1020SaveError(@"NC1020 存档路径为空");
+        return NO;
+    }
+    wqx::SetStatesPath(abs.c_str());
     wqx::LoadNC1020();
+    return YES;
+}
+
+- (void)loadAutoStateImpl {
+    [self loadStateFromRelativePathImpl:self.archive.autoStatesPath];
+}
+
+- (BOOL)loadAutoStateImplWithError:(NSError **)error {
+    return [self loadStateFromRelativePathImpl:self.archive.autoStatesPath error:error];
 }
 
 - (BOOL)saveStateImplWithError:(NSError **)error {
-    // Manual Save writes the manual snapshot (and the writable NOR backup).
-    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
-    wqx::SetStatesPath(manual.c_str());
-    if (wqx::SaveNC1020Atomic()) return YES;
-    if (error) *error = LWNC1020SaveError(@"NC1020 手动存档写入失败");
-    return NO;
+    return [self saveStateToRelativePathImpl:self.archive.statesPath error:error];
 }
 
 - (BOOL)saveStateAutoImplWithError:(NSError **)error {
-    // Auto-resume writes a separate file so it never clobbers the manual one.
-    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
-    wqx::SetStatesPath(autoPath.c_str());
-    if (wqx::SaveNC1020Atomic()) return YES;
+    // Auto-resume writes a separate file so it never clobbers a manual slot.
+    NSError *localError = nil;
+    if ([self saveStateToRelativePathImpl:self.archive.autoStatesPath error:&localError]) {
+        return YES;
+    }
+    NSLog(@"lw0717: NC1020 auto save failed: %@", localError);
     if (error) *error = LWNC1020SaveError(@"NC1020 自动存档写入失败");
     return NO;
 }
 
-- (BOOL)persistFlashImplWithError:(NSError **)error {
-    // NC1020 keeps its writable NOR backup in a private file; never touch the
-    // state files here (power-off must leave the last saved screen intact).
-    if (wqx::SaveNorAtomic()) return YES;
-    if (error) *error = LWNC1020SaveError(@"NC1020 NOR 备份写入失败");
-    return NO;
+- (void)syncSessionPathToAuto {
+    std::string abs = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    if (!abs.empty()) wqx::SetStatesPath(abs.c_str());
 }
 
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {

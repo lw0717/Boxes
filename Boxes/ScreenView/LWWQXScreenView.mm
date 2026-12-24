@@ -22,9 +22,14 @@
 }
 
 - (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(LWWQXMachineType)machine delegate:(id<LWKeyboardViewDelegate>)delegate {
+    return [self initWithFrame:frame style:style machine:machine hidesFunctionArea:NO delegate:delegate];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(LWWQXMachineType)machine hidesFunctionArea:(BOOL)hidesFunctionArea delegate:(id<LWKeyboardViewDelegate>)delegate {
     if (self = [super initWithFrame:frame]) {
         self.delegate = delegate;
         _machine = machine;
+        _hidesFunctionArea = hidesFunctionArea;
         [self setupViewWithStyle:style];
         self.style = style;
     }

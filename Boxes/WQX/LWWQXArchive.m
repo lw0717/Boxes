@@ -11,7 +11,10 @@
 #import "LWFileTools.h"
 
 @interface LWWQXArchive ()
-
+/// Relative paths of a snapshot and all machine-specific sidecars.
+- (NSArray<NSString *> *)snapshotFilesForStatePath:(NSString *)statePath;
+- (BOOL)hasSnapshotDataForStatePath:(NSString *)statePath;
+- (void)deleteSnapshotFilesForStatePath:(NSString *)statePath;
 @end
 
 // config.json is user-writable and may come from an older version or a
@@ -26,6 +29,8 @@ static NSNumber *LWConfigNumber(NSDictionary *dict, NSString *key) {
     id value = dict[key];
     return [value isKindOfClass:[NSNumber class]] ? value : nil;
 }
+
+NSUInteger const LWWQXManualStateSlotCount = 3;
 
 NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
     switch (machine) {
@@ -187,14 +192,33 @@ NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
     return [self pooledPathForSlot:LWWQXRomSlotGAM privateName:self.gamName];
 }
 
-// BBK4980 writable flash survives core shutdown (BRK_HOOK) even when no CPU
-// snapshot is saved; in-game saves live here, not in the CPU/RAM state.
+- (BOOL)hasGamFile {
+    if (self.machine != LWWQXMachineTypeBK4980) return NO;
+    NSString *rel = self.gamPath;
+    if (!rel.length) return NO;
+    NSString *abs = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:rel];
+    BOOL isDirectory = NO;
+    return [[NSFileManager defaultManager] fileExistsAtPath:abs isDirectory:&isDirectory] && !isDirectory;
+}
+
+// Legacy BBK4980 standalone *.live.flash path from before flash was committed
+// only as a (state, flash) pair. Never written or read now; kept in privateRels
+// so old archives' leftovers are still cleaned up on delete/reset.
 - (NSString *)bk4980FlashPath {
     return [self.statesPath stringByAppendingString:@".live.flash"];
 }
 
 - (NSString *)statesPath {
     return [self.directory stringByAppendingPathComponent:self.statesName];
+}
+
+- (NSString *)manualStatePathForSlot:(NSUInteger)slot {
+    if (slot >= LWWQXManualStateSlotCount) return nil;
+    if (slot == 0) return self.statesPath;
+    NSString *base = self.statesName.stringByDeletingPathExtension ?: @"archive_nc1020";
+    NSString *ext = self.statesName.pathExtension.length ? self.statesName.pathExtension : @"sts";
+    NSString *name = [NSString stringWithFormat:@"%@_slot%lu.%@", base, (unsigned long)slot, ext];
+    return [self.directory stringByAppendingPathComponent:name];
 }
 
 // Old archives have no explicit auto name; derive one next to the manual
@@ -214,15 +238,39 @@ NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
 }
 
 - (BOOL)hasManualState {
+    return [self hasManualStateForSlot:0];
+}
+
+- (BOOL)hasManualStateForSlot:(NSUInteger)slot {
+    NSString *rel = [self manualStatePathForSlot:slot];
+    if (!rel.length) return NO;
     NSString *base = [LWFileTools documentDirectoryPath];
     return [[NSFileManager defaultManager] fileExistsAtPath:
-            [base stringByAppendingPathComponent:self.statesPath]];
+            [base stringByAppendingPathComponent:rel]];
+}
+
+- (BOOL)hasManualSnapshotDataForSlot:(NSUInteger)slot {
+    return [self hasSnapshotDataForStatePath:[self manualStatePathForSlot:slot]];
 }
 
 - (BOOL)hasAutoState {
     NSString *base = [LWFileTools documentDirectoryPath];
     return [[NSFileManager defaultManager] fileExistsAtPath:
             [base stringByAppendingPathComponent:self.autoStatesPath]];
+}
+
+- (BOOL)hasAutoSnapshotData {
+    return [self hasSnapshotDataForStatePath:self.autoStatesPath];
+}
+
+- (BOOL)hasSnapshotDataForStatePath:(NSString *)statePath {
+    if (!statePath.length) return NO;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *base = [LWFileTools documentDirectoryPath];
+    for (NSString *file in [self snapshotFilesForStatePath:statePath]) {
+        if ([fm fileExistsAtPath:[base stringByAppendingPathComponent:file]]) return YES;
+    }
+    return NO;
 }
 
 - (NSDate *)modificationDateForRelativePath:(NSString *)relativePath {
@@ -232,11 +280,59 @@ NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
 }
 
 - (NSDate *)manualStateDate {
-    return [self modificationDateForRelativePath:self.statesPath];
+    return [self manualStateDateForSlot:0];
+}
+
+- (NSDate *)manualStateDateForSlot:(NSUInteger)slot {
+    return [self modificationDateForRelativePath:[self manualStatePathForSlot:slot]];
 }
 
 - (NSDate *)autoStateDate {
     return [self modificationDateForRelativePath:self.autoStatesPath];
+}
+
+- (NSArray<NSString *> *)snapshotFilesForStatePath:(NSString *)statePath {
+    if (!statePath.length) return @[];
+    NSMutableArray<NSString *> *files = [NSMutableArray arrayWithObject:statePath];
+    [files addObject:[self flashOverlayPathForStatePath:statePath]];
+    // NC1020 keeps a per-slot NOR backup beside each snapshot so manual/auto
+    // slots restore self-consistent writable flash.
+    if (self.machine == LWWQXMachineTypeNC1020) {
+        [files addObject:[statePath stringByAppendingString:@".nor"]];
+    }
+    return [files copy];
+}
+
+- (void)deleteManualStateForSlot:(NSUInteger)slot {
+    if (slot >= LWWQXManualStateSlotCount) return;
+    [self deleteSnapshotFilesForStatePath:[self manualStatePathForSlot:slot]];
+}
+
+- (void)deleteAutoSnapshot {
+    [self deleteSnapshotFilesForStatePath:self.autoStatesPath];
+}
+
+- (void)deleteSnapshotFilesForStatePath:(NSString *)statePath {
+    if (!statePath.length) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *base = [LWFileTools documentDirectoryPath];
+    for (NSString *rel in [self snapshotFilesForStatePath:statePath]) {
+        NSString *abs = [base stringByAppendingPathComponent:rel];
+        if (![fm fileExistsAtPath:abs]) continue;
+        NSError *error = nil;
+        if (![fm removeItemAtPath:abs error:&error]) {
+            NSLog(@"lw0717: failed to remove snapshot %@: %@", rel, error);
+        }
+    }
+}
+
+- (NSArray<NSString *> *)allSnapshotRelativePaths {
+    NSMutableArray<NSString *> *paths = [NSMutableArray array];
+    for (NSUInteger slot = 0; slot < LWWQXManualStateSlotCount; ++slot) {
+        [paths addObjectsFromArray:[self snapshotFilesForStatePath:[self manualStatePathForSlot:slot]]];
+    }
+    [paths addObjectsFromArray:[self snapshotFilesForStatePath:self.autoStatesPath]];
+    return [paths copy];
 }
 
 - (NSString *)flashOverlayPathForStatePath:(NSString *)stateRelativePath {
@@ -244,7 +340,9 @@ NSString *LWWQXMachineDisplayName(LWWQXMachineType machine) {
 }
 
 - (NSString *)loadStateWarningMessage {
-    return (self.machine == LWWQXMachineTypeNC3000 || self.machine == LWWQXMachineTypeBK4980)
+    return (self.machine == LWWQXMachineTypeNC1020 ||
+            self.machine == LWWQXMachineTypeNC3000 ||
+            self.machine == LWWQXMachineTypeBK4980)
         ? @"当前未保存的进度将会丢失，机器内的闪存内容会一起恢复。"
         : @"当前未保存的进度将会丢失。";
 }

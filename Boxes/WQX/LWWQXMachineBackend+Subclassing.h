@@ -46,9 +46,15 @@
 // Optional error-aware overrides.  Default implementations delegate to the
 // void hooks above and report success, so existing test backends keep working.
 - (BOOL)saveStateImplWithError:(NSError **)error;
+- (BOOL)saveStateToRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error;
+- (void)loadStateFromRelativePathImpl:(NSString *)relativeStatePath;
+- (BOOL)loadStateFromRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error;
 - (BOOL)saveStateAutoImplWithError:(NSError **)error;
 - (void)loadAutoStateImpl;
-- (BOOL)persistFlashImplWithError:(NSError **)error;
+- (BOOL)loadAutoStateImplWithError:(NSError **)error;
+/// Point the core's session path back at this archive's AUTO slot without
+/// touching any files (used to restore isolation after failed-save tests).
+- (void)syncSessionPathToAuto;
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRateImpl;
 

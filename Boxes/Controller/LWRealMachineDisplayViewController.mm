@@ -7,6 +7,7 @@
 #import "LWWQXArchive.h"
 #import "LWWQXArchiveManager.h"
 #import "LWWQXMachineBackend.h"
+#import "LWWQXStateSlotsViewController.h"
 #import "LWWQXLCDView.h"
 #import "LWAudioOutput.h"
 #import "LWRealMachineKeyPositions.h"
@@ -355,37 +356,23 @@ static UIColor *LWRealKeyHighlightColor(void) {
     return YES;
 }
 
-- (void)requestLoadState {
-    if (![self.backend hasSavedState]) {
-        [MBProgressHUD lw_showMessageThenHide:@"没有存档" toView:self.view];
-        return;
-    }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"恢复存档？"
-                                                                   message:[self.archive loadStateWarningMessage]
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
-        [self.backend loadState];
-        [self.lcdView setNeedsDisplay];
-        [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.view];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
+/// Both 存档 and 读档 open the shared multi-slot snapshot manager.
+- (void)showStateSlots {
+    // Do not manually stop emulation here: start/stop are paired with
+    // viewDidDisappear/viewWillAppear, and stopping on iPad (where a page sheet
+    // triggers neither) would leave the runner stopped after dismissing.
+    LWWQXStateSlotsViewController *slotsVC =
+        [[LWWQXStateSlotsViewController alloc] initWithArchive:self.archive backend:self.backend];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:slotsVC];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    [self presentViewController:nav animated:YES completion:nil];
 }
 
 - (void)handleCustomKeyAction:(NSInteger)code {
     switch (code) {
-        case kWQXCustomKeyCodeSave: {
-            NSError *error = nil;
-            if ([self.backend saveStateWithError:&error]) {
-                [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.view];
-            } else {
-                [MBProgressHUD lw_showMessageThenHide:(error.localizedDescription ?: @"保存失败")
-                                              toView:self.view];
-            }
-            break;
-        }
+        case kWQXCustomKeyCodeSave:
         case kWQXCustomKeyCodeLoad:
-            [self requestLoadState];
+            [self showStateSlots];
             break;
         case kWQXCustomKeyCodeSeppdup:
             if ([self setSpeedUpAndPersist:YES]) {
@@ -494,11 +481,6 @@ static UIColor *LWRealKeyHighlightColor(void) {
     if (!self.emulationRunner.running) return;
     [self.emulationRunner stop];
 
-    NSError *flashError = nil;
-    if (![self.backend persistFlashWithError:&flashError]) {
-        NSLog(@"lw0717: flash persist failed: %@", flashError);
-    }
-
     [self.audioOutput stop];
     self.audioOutput = nil;
 
@@ -539,7 +521,10 @@ static UIColor *LWRealKeyHighlightColor(void) {
     } else {
         [nav setNavigationBarHidden:YES animated:NO];
     }
-    if (!_stoppedForPowerOff) [self startEmulation];
+    if (!_stoppedForPowerOff) {
+        [self startEmulation];
+        [self.lcdView setNeedsDisplay];
+    }
 }
 
 - (void)viewDidDisappear:(BOOL)animated {

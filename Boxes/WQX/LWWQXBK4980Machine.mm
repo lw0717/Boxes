@@ -34,6 +34,7 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
 @implementation LWWQXBK4980Machine {
     BOOL _initialized;
     BOOL _shutdownLogged;
+    BOOL _gamLoaded;
 }
 
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {
@@ -53,6 +54,10 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     return NO;  // vendored core has no audio output path
 }
 
+- (BOOL)hasActiveGam {
+    return _gamLoaded;
+}
+
 - (BOOL)isMachineSleepingImpl {
     return NO;  // core has no sleep concept
 }
@@ -66,6 +71,7 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
 }
 
 - (void)initializeCoreImpl {
+    _gamLoaded = NO;
     NSString *base = [LWFileTools documentDirectoryPath];
     NSString *font = [base stringByAppendingPathComponent:self.archive.bk8Path];
     NSString *system = [base stringByAppendingPathComponent:self.archive.bkEPath];
@@ -91,50 +97,40 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
 
     // Optional .gam game/data: load into flash after the core boots, so the
     // archive opens straight into the game (e.g. 伏魔记).
-    NSString *gamRel = self.archive.gamPath;
-    if (_initialized && gamRel.length) {
-        NSString *gam = [base stringByAppendingPathComponent:gamRel];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:gam]) {
-            BOOL loaded = wqx::bk4980::LoadGameFromFile(gam.UTF8String);
-            NSLog(@"lw0717: BK4980 game %@ %@", gam.lastPathComponent, loaded ? @"loaded" : @"FAILED");
-        }
+    if (_initialized && [self.archive hasGamFile]) {
+        NSString *gam = [base stringByAppendingPathComponent:self.archive.gamPath];
+        _gamLoaded = wqx::bk4980::LoadGameFromFile(gam.UTF8String);
+        NSLog(@"lw0717: BK4980 game %@ %@", gam.lastPathComponent,
+              _gamLoaded ? @"loaded" : @"FAILED");
     }
 
     // Auto-resume on launch, same policy as NC1020/NC3000: prefer the AUTO
-    // snapshot, fall back to the manual one for archives that only have that.
-    // Must run AFTER LoadGameFromFile: the full flash sidecar (game + in-game
-    // progress) overwrites the freshly loaded image.
+    // snapshot, then try every manual slot. Must run AFTER LoadGameFromFile:
+    // the full flash sidecar (game + in-game progress) overwrites the freshly
+    // loaded image.
+    // Every 4980 save is a (state, flash) pair committed together by
+    // SaveSnapshotAtomic / SavePreKeySnapshotAtomic; there is no standalone
+    // flash file to layer on top, so a corrupt candidate cleanly falls back
+    // to the next self-consistent pair (or a legacy state-only save).
     if (_initialized) {
-        NSString *resumeName = [self.archive hasAutoState]
-            ? self.archive.autoStatesPath : self.archive.statesPath;
-        NSString *stateAbs = resumeName.length
-            ? [base stringByAppendingPathComponent:resumeName] : nil;
-        if (stateAbs.length &&
-            [[NSFileManager defaultManager] fileExistsAtPath:stateAbs]) {
-            BOOL stateOK = wqx::bk4980::LoadStateFromFile(stateAbs.UTF8String);
-            // Only layer the flash sidecar onto a successfully restored state;
-            // otherwise CPU/RAM and flash would come from different moments.
-            // Old archives created before flash sidecars existed have no
-            // sidecar; loading is best-effort so RAM/CPU still resume.
-            BOOL flashOK = NO;
-            if (stateOK) {
-                std::string flashPath = LWAbsolutePath4980(
-                    base, [self.archive flashOverlayPathForStatePath:resumeName]);
-                flashOK = wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
+        NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+        NSString *autoPath = [self.archive hasAutoState] ? self.archive.autoStatesPath : nil;
+        if (autoPath.length) [candidates addObject:autoPath];
+        for (NSUInteger slot = 0; slot < LWWQXManualStateSlotCount; ++slot) {
+            NSString *manualPath = [self.archive manualStatePathForSlot:slot];
+            if (manualPath.length && ![candidates containsObject:manualPath]) {
+                [candidates addObject:manualPath];
             }
-            NSLog(@"lw0717: BK4980 resume state=%d flash=%d (%@)",
-                  (int)stateOK, (int)flashOK, resumeName);
         }
-    }
-
-    // In-game saves (and the loaded .gam) live in the 2 MB flash, not in the
-    // CPU snapshot. Layer the persistent live flash LAST so a shutdown that
-    // saved flash only (without a CPU snapshot whose PC would sit in the BRK
-    // exit trap) is never overwritten by an older snapshot sidecar.
-    if (_initialized) {
-        std::string livePath = LWAbsolutePath4980(base, self.archive.bk4980FlashPath);
-        if (livePath.length() && wqx::bk4980::LoadFlashFromFile(livePath.c_str())) {
-            NSLog(@"lw0717: BK4980 live flash restored");
+        NSFileManager *fm = [NSFileManager defaultManager];
+        for (NSString *resumeName in candidates) {
+            if (!resumeName.length) continue;
+            NSString *stateAbs = [base stringByAppendingPathComponent:resumeName];
+            if (![fm fileExistsAtPath:stateAbs]) continue;
+            NSError *error = nil;
+            BOOL ok = [self loadSnapshotPairAtRelativePath:resumeName error:&error];
+            NSLog(@"lw0717: BK4980 resume %@ ok=%d error=%@", resumeName, (int)ok, error);
+            if (ok) break;  // corrupt pair falls through to the next candidate
         }
     }
 }
@@ -193,44 +189,61 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
 }
 
 // A 4980 snapshot is two files: the CPU/RAM state plus a full flash sidecar
-// (statePath + ".flash", per LWWQXArchive). Restore state FIRST so the core
-// rebuilds its bank pointers, then layer the flash contents back on top.
-- (void)loadStateImpl {
-    if (!_initialized) return;
-    NSString *base = [self documentsBase];
-    NSString *rel = self.archive.statesPath;
-    std::string path = LWAbsolutePath4980(base, rel);
-    if (!wqx::bk4980::LoadStateFromFile(path.c_str())) return;
-    // Best-effort for old saves without a sidecar, but never apply flash
-    // when the state itself failed to load.
-    std::string flashPath = LWAbsolutePath4980(
-        base, [self.archive flashOverlayPathForStatePath:rel]);
-    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
-    [self saveLiveFlashWithError:nil];
-}
-
-- (void)loadAutoStateImpl {
-    if (!_initialized) return;
-    NSString *base = [self documentsBase];
-    NSString *rel = self.archive.autoStatesPath;
-    std::string path = LWAbsolutePath4980(base, rel);
-    if (!wqx::bk4980::LoadStateFromFile(path.c_str())) return;
-    std::string flashPath = LWAbsolutePath4980(
-        base, [self.archive flashOverlayPathForStatePath:rel]);
-    wqx::bk4980::LoadFlashFromFile(flashPath.c_str());
-    [self saveLiveFlashWithError:nil];
-}
-
-- (BOOL)saveStateImplWithError:(NSError **)error {
+// (statePath + ".flash", per LWWQXArchive). LoadSnapshotPairFromFile validates
+// both before applying either, so a damaged sidecar never pairs an old CPU/RAM
+// state with the current flash. Old archives created before sidecars existed
+// still load state-only as a best-effort fallback.
+- (BOOL)loadSnapshotPairAtRelativePath:(NSString *)relativeStatePath error:(NSError **)error {
     if (!_initialized) {
         if (error) *error = LWBK4980SaveError(@"4980 核心未初始化");
         return NO;
     }
+    if (!relativeStatePath.length) {
+        if (error) *error = LWBK4980SaveError(@"4980 存档路径为空");
+        return NO;
+    }
     NSString *base = [self documentsBase];
-    NSString *rel = self.archive.statesPath;
-    std::string path = LWAbsolutePath4980(base, rel);
+    std::string path = LWAbsolutePath4980(base, relativeStatePath);
+    NSString *flashRel = [self.archive flashOverlayPathForStatePath:relativeStatePath];
+    NSString *flashAbs = [base stringByAppendingPathComponent:flashRel];
+    BOOL hasSidecar = [[NSFileManager defaultManager] fileExistsAtPath:flashAbs];
+    BOOL ok = NO;
+    if (hasSidecar) {
+        std::string flashPath = LWAbsolutePath4980(base, flashRel);
+        ok = wqx::bk4980::LoadSnapshotPairFromFile(path.c_str(), flashPath.c_str());
+        if (!ok && error) *error = LWBK4980SaveError(@"4980 存档或闪存文件损坏");
+    } else {
+        ok = wqx::bk4980::LoadStateFromFile(path.c_str());
+        if (!ok && error) *error = LWBK4980SaveError(@"4980 存档读取失败");
+    }
+    return ok;
+}
+
+- (void)loadStateFromRelativePathImpl:(NSString *)relativeStatePath {
+    [self loadSnapshotPairAtRelativePath:relativeStatePath error:nil];
+}
+
+- (BOOL)loadStateFromRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    return [self loadSnapshotPairAtRelativePath:relativeStatePath error:error];
+}
+
+- (BOOL)loadAutoStateImplWithError:(NSError **)error {
+    return [self loadSnapshotPairAtRelativePath:self.archive.autoStatesPath error:error];
+}
+
+- (BOOL)saveStateToRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    if (!_initialized) {
+        if (error) *error = LWBK4980SaveError(@"4980 核心未初始化");
+        return NO;
+    }
+    if (!relativeStatePath.length) {
+        if (error) *error = LWBK4980SaveError(@"4980 存档路径为空");
+        return NO;
+    }
+    NSString *base = [self documentsBase];
+    std::string path = LWAbsolutePath4980(base, relativeStatePath);
     std::string flashPath = LWAbsolutePath4980(
-        base, [self.archive flashOverlayPathForStatePath:rel]);
+        base, [self.archive flashOverlayPathForStatePath:relativeStatePath]);
     // Stage-then-commit both files: a failure leaves the old state/flash pair
     // intact instead of a new CPU/RAM snapshot paired with stale flash.
     if (!wqx::bk4980::SaveSnapshotAtomic(path.c_str(), flashPath.c_str())) {
@@ -240,45 +253,26 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     return YES;
 }
 
+- (void)loadStateImpl {
+    [self loadStateFromRelativePathImpl:self.archive.statesPath];
+}
+
+- (void)loadAutoStateImpl {
+    [self loadStateFromRelativePathImpl:self.archive.autoStatesPath];
+}
+
+- (BOOL)saveStateImplWithError:(NSError **)error {
+    return [self saveStateToRelativePathImpl:self.archive.statesPath error:error];
+}
+
 - (BOOL)saveStateAutoImplWithError:(NSError **)error {
-    if (!_initialized) {
-        if (error) *error = LWBK4980SaveError(@"4980 核心未初始化");
-        return NO;
+    NSError *localError = nil;
+    if ([self saveStateToRelativePathImpl:self.archive.autoStatesPath error:&localError]) {
+        return YES;
     }
-    NSString *base = [self documentsBase];
-    NSString *rel = self.archive.autoStatesPath;
-    std::string path = LWAbsolutePath4980(base, rel);
-    std::string flashPath = LWAbsolutePath4980(
-        base, [self.archive flashOverlayPathForStatePath:rel]);
-    if (!wqx::bk4980::SaveSnapshotAtomic(path.c_str(), flashPath.c_str())) {
-        if (error) *error = LWBK4980SaveError(@"4980 自动存档写入失败");
-        return NO;
-    }
-    // Keep the live flash in sync with the auto snapshot so a later flash-only
-    // shutdown save is never stale against this sidecar.
-    NSError *liveError = nil;
-    if (![self saveLiveFlashWithError:&liveError]) {
-        NSLog(@"lw0717: BK4980 live flash sync failed: %@", liveError);
-    }
-    return YES;
-}
-
-- (BOOL)saveLiveFlashWithError:(NSError **)error {
-    if (!_initialized) return YES;
-    std::string path = LWAbsolutePath4980([self documentsBase], self.archive.bk4980FlashPath);
-    if (path.empty() || !wqx::bk4980::SaveFlashToFile(path.c_str())) {
-        if (error) *error = LWBK4980SaveError(@"4980 闪存写入失败");
-        return NO;
-    }
-    return YES;
-}
-
-- (BOOL)persistFlashImplWithError:(NSError **)error {
-    // Called on every stop, including explicit power-off and core BRK shutdown
-    // (where no CPU snapshot is saved because its PC would sit in the BRK exit
-    // trap). In-game saves live in flash, so persist it independently of the
-    // CPU/RAM snapshot; initializeCoreImpl layers it last on launch.
-    return [self saveLiveFlashWithError:error];
+    NSLog(@"lw0717: BK4980 auto save failed: %@", localError);
+    if (error) *error = LWBK4980SaveError(@"4980 自动存档写入失败");
+    return NO;
 }
 
 - (BOOL)hasSavedStateImpl {
@@ -292,6 +286,7 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
 }
 
 - (uint32_t)audioSampleRateImpl {
+    // Declared core rate; no output path is wired (hasAudioImpl == NO).
     return 44100;
 }
 

@@ -311,13 +311,24 @@ static NSError *LWMakeBackendError(NSString *description) {
 }
 
 - (void)loadAutoState {
+    NSError *error = nil;
+    if (![self loadAutoStateWithError:&error]) {
+        NSLog(@"lw0717: auto load failed: %@", error);
+    }
+}
+
+- (BOOL)loadAutoStateWithError:(NSError **)error {
     [_lock lock];
     @try {
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
-        [self loadAutoStateImpl];
+        if (![self loadAutoStateImplWithError:error]) {
+            if (error && !*error) *error = LWMakeBackendError(@"自动存档读取失败");
+            return NO;
+        }
         _lcdSnapshotValid = NO;
         _lcdDirty.store(true);
         [self refreshMachineSleepingStateLocked];
+        return YES;
     } @finally {
         [_lock unlock];
     }
@@ -344,6 +355,54 @@ static NSError *LWMakeBackendError(NSString *description) {
     }
 }
 
+- (BOOL)saveStateToRelativePath:(NSString *)relativeStatePath error:(NSError **)error {
+    if (!relativeStatePath.length) {
+        if (error) *error = LWMakeBackendError(@"存档路径为空");
+        return NO;
+    }
+    [_lock lock];
+    @try {
+        [self flushPendingKeyReleases];
+        BOOL ok = [self saveStateToRelativePathImpl:relativeStatePath error:error];
+        if (!ok && error && !*error) *error = LWMakeBackendError(@"手动存档写入失败");
+        return ok;
+    } @finally {
+        [_lock unlock];
+    }
+}
+
+- (void)loadStateFromRelativePath:(NSString *)relativeStatePath {
+    NSError *error = nil;
+    if (![self loadStateFromRelativePath:relativeStatePath error:&error]) {
+        NSLog(@"lw0717: load from %@ failed: %@", relativeStatePath, error);
+    }
+}
+
+- (BOOL)loadStateFromRelativePath:(NSString *)relativeStatePath error:(NSError **)error {
+    if (!relativeStatePath.length) {
+        if (error) *error = LWMakeBackendError(@"存档路径为空");
+        return NO;
+    }
+    [_lock lock];
+    @try {
+        memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
+        if (![self loadStateFromRelativePathImpl:relativeStatePath error:error]) {
+            if (error && !*error) *error = LWMakeBackendError(@"手动存档读取失败");
+            return NO;
+        }
+        _lcdSnapshotValid = NO;
+        _lcdDirty.store(true);
+        [self refreshMachineSleepingStateLocked];
+        return YES;
+    } @finally {
+        [_lock unlock];
+    }
+}
+
+- (BOOL)hasActiveGam {
+    return NO;
+}
+
 - (BOOL)saveStateAutoWithError:(NSError **)error {
     [_lock lock];
     @try {
@@ -360,17 +419,6 @@ static NSError *LWMakeBackendError(NSString *description) {
     NSError *error = nil;
     if (![self saveStateAutoWithError:&error]) {
         NSLog(@"lw0717: auto save failed: %@", error);
-    }
-}
-
-- (BOOL)persistFlashWithError:(NSError **)error {
-    [_lock lock];
-    @try {
-        BOOL ok = [self persistFlashImplWithError:error];
-        if (!ok && error && !*error) *error = LWMakeBackendError(@"机器内闪存保存失败");
-        return ok;
-    } @finally {
-        [_lock unlock];
     }
 }
 
@@ -431,6 +479,21 @@ static void LWWQXMissingOverride(id object, SEL selector) {
     [self saveStateImpl];
     return YES;
 }
+// Simple/test backends that do not implement multi-slot paths keep using their
+// single legacy snapshot.
+- (BOOL)saveStateToRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    (void)relativeStatePath;
+    return [self saveStateImplWithError:error];
+}
+- (void)loadStateFromRelativePathImpl:(NSString *)relativeStatePath {
+    (void)relativeStatePath;
+    [self loadStateImpl];
+}
+- (BOOL)loadStateFromRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    (void)error;
+    [self loadStateFromRelativePathImpl:relativeStatePath];
+    return YES;
+}
 - (BOOL)saveStateAutoImplWithError:(NSError **)error {
     (void)error;
     [self saveStateAutoImpl];
@@ -439,10 +502,12 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 - (void)loadAutoStateImpl {
     [self loadStateImpl];
 }
-- (BOOL)persistFlashImplWithError:(NSError **)error {
+- (BOOL)loadAutoStateImplWithError:(NSError **)error {
     (void)error;
+    [self loadAutoStateImpl];
     return YES;
 }
+- (void)syncSessionPathToAuto {}
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames {
     LWWQXMissingOverride(self, _cmd);
     return 0;

@@ -178,13 +178,9 @@
     if (self.originalName.length &&
         ![(self.originalGamName ?: @"") isEqualToString:(self.archive.gamName ?: @"")]) {
         NSFileManager *fm = [NSFileManager defaultManager];
-        NSArray<NSString *> *stale = @[
-            self.archive.statesPath,
-            self.archive.autoStatesPath,
-            [self.archive flashOverlayPathForStatePath:self.archive.statesPath],
-            [self.archive flashOverlayPathForStatePath:self.archive.autoStatesPath],
-            self.archive.bk4980FlashPath,
-        ];
+        NSMutableArray<NSString *> *stale = [NSMutableArray array];
+        [stale addObjectsFromArray:[self.archive allSnapshotRelativePaths]];
+        [stale addObject:self.archive.bk4980FlashPath];
         for (NSString *relative in stale) {
             if (!relative.length) continue;
             [fm removeItemAtPath:[documentPath stringByAppendingPathComponent:relative] error:nil];

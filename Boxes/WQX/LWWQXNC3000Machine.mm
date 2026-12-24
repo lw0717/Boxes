@@ -55,8 +55,9 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         [[NSFileManager defaultManager] fileExistsAtPath:nand0Abs]) {
         config.nand0_path = nand0Abs.UTF8String;
     }
-    // Auto-resume reads the auto file; legacy archives with only a manual
-    // save fall back to it.
+    // Default session path for saving / overlay writes: AUTO when present,
+    // otherwise the legacy manual slot.  Startup resume is handled by
+    // initializeCoreImpl by trying AUTO then the manual slots.
     NSString *resumeName = [archive hasAutoState] ? archive.autoStatesPath : archive.statesPath;
     config.state_path = LWAbsolutePath(base, resumeName);
     return config;
@@ -90,6 +91,29 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     }
     wqx::nc3000::Initialize(config);
     _hasAudio = wqx::nc3000::HasFirmware();
+
+    // Resume from AUTO first, then any existing manual slot. The core's
+    // LoadState() applies the state and its .flash overlay together.
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+    if ([self.archive hasAutoState] && self.archive.autoStatesPath.length) {
+        [candidates addObject:self.archive.autoStatesPath];
+    }
+    for (NSUInteger slot = 0; slot < LWWQXManualStateSlotCount; ++slot) {
+        NSString *rel = [self.archive manualStatePathForSlot:slot];
+        if (rel.length && ![candidates containsObject:rel]) {
+            [candidates addObject:rel];
+        }
+    }
+    NSString *base = [self documentsBase];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *rel in candidates) {
+        std::string abs = LWAbsolutePath(base, rel);
+        if (abs.empty() || ![fm fileExistsAtPath:@(abs.c_str())]) continue;
+        wqx::nc3000::SetStatePath(abs);
+        wqx::nc3000::LoadState();
+        NSLog(@"lw0717: NC3000 resumed %@", rel);
+        break;
+    }
 }
 
 - (void)runTimeSliceImpl:(size_t)milliseconds {
@@ -118,43 +142,66 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     return [LWFileTools documentDirectoryPath];
 }
 
-- (void)loadStateImpl {
-    // Manual Load reads the manual snapshot.
-    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
-    wqx::nc3000::SetStatePath(manual);
-    wqx::nc3000::LoadState();
+- (void)loadStateFromRelativePathImpl:(NSString *)relativeStatePath {
+    NSError *error = nil;
+    if (![self loadStateFromRelativePathImpl:relativeStatePath error:&error]) {
+        NSLog(@"lw0717: NC3000 load from %@ failed: %@", relativeStatePath, error);
+    }
 }
 
-- (void)loadAutoStateImpl {
-    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
-    wqx::nc3000::SetStatePath(autoPath);
-    wqx::nc3000::LoadState();
-}
-
-- (BOOL)saveStateImplWithError:(NSError **)error {
-    std::string manual = LWAbsolutePath([self documentsBase], self.archive.statesPath);
-    wqx::nc3000::SetStatePath(manual);
+- (BOOL)saveStateToRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    std::string abs = LWAbsolutePath([self documentsBase], relativeStatePath);
+    if (abs.empty()) {
+        if (error) *error = LWNC3000SaveError(@"NC3000 存档路径为空");
+        return NO;
+    }
+    wqx::nc3000::SetStatePath(abs);
     if (wqx::nc3000::SaveStateAtomic()) return YES;
     if (error) *error = LWNC3000SaveError(@"NC3000 手动存档写入失败");
     return NO;
 }
 
+- (void)loadStateImpl {
+    [self loadStateFromRelativePathImpl:self.archive.statesPath];
+}
+
+- (BOOL)loadStateFromRelativePathImpl:(NSString *)relativeStatePath error:(NSError **)error {
+    std::string abs = LWAbsolutePath([self documentsBase], relativeStatePath);
+    if (abs.empty()) {
+        if (error) *error = LWNC3000SaveError(@"NC3000 存档路径为空");
+        return NO;
+    }
+    wqx::nc3000::SetStatePath(abs);
+    wqx::nc3000::LoadState();
+    return YES;
+}
+
+- (void)loadAutoStateImpl {
+    [self loadStateFromRelativePathImpl:self.archive.autoStatesPath];
+}
+
+- (BOOL)loadAutoStateImplWithError:(NSError **)error {
+    return [self loadStateFromRelativePathImpl:self.archive.autoStatesPath error:error];
+}
+
+- (BOOL)saveStateImplWithError:(NSError **)error {
+    return [self saveStateToRelativePathImpl:self.archive.statesPath error:error];
+}
+
 - (BOOL)saveStateAutoImplWithError:(NSError **)error {
-    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
-    wqx::nc3000::SetStatePath(autoPath);
-    if (wqx::nc3000::SaveStateAtomic()) return YES;
+    // Auto-resume writes a separate file so it never clobbers a manual slot.
+    NSError *localError = nil;
+    if ([self saveStateToRelativePathImpl:self.archive.autoStatesPath error:&localError]) {
+        return YES;
+    }
+    NSLog(@"lw0717: NC3000 auto save failed: %@", localError);
     if (error) *error = LWNC3000SaveError(@"NC3000 自动存档写入失败");
     return NO;
 }
 
-- (BOOL)persistFlashImplWithError:(NSError **)error {
-    // Save dirty NOR/NAND pages without touching the imported dumps.  Always
-    // use the auto-resume side-car so power-off (which writes no state) still
-    // restores the same flash contents on next launch.
-    std::string autoPath = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
-    if (wqx::nc3000::SaveFlashOverlayTo(autoPath + ".flash")) return YES;
-    if (error) *error = LWNC3000SaveError(@"NC3000 闪存差异写入失败");
-    return NO;
+- (void)syncSessionPathToAuto {
+    std::string abs = LWAbsolutePath([self documentsBase], self.archive.autoStatesPath);
+    if (!abs.empty()) wqx::nc3000::SetStatePath(abs);
 }
 
 - (BOOL)hasSavedStateImpl {

@@ -15,6 +15,7 @@
 #import "LWAudioOutput.h"
 #import "LWWQXArchive.h"
 #import "LWWQXArchiveManager.h"
+#import "LWWQXStateSlotsViewController.h"
 #import "LWFileTools.h"
 #import "MBProgressHUD+LW.h"
 #import "UIColor+LW.h"
@@ -106,7 +107,7 @@
 
     self.defaultScreenView = YES;
     _appliedScreenStyle = [self getScreenStyle];
-    self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:_appliedScreenStyle machine:self.archive.machine delegate:self];
+    self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:_appliedScreenStyle machine:self.archive.machine hidesFunctionArea:[self shouldHideFunctionArea] delegate:self];
     self.screenView.accessibilityIdentifier = @"emulator.screen";
 
     // The C++ emulator core is a process-global singleton shared by every
@@ -121,6 +122,9 @@
     // process-global C++ objects owned by this backend.
     self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
     [self.backend initializeCore];
+    // A configured .gam may be corrupt or unloadable; only hide the system
+    // function keys when the core actually loaded it.
+    self.screenView.hidesFunctionArea = [self shouldHideFunctionArea];
 
     __weak typeof(self) weakSelf = self;
     self.emulationRunner = [[LWEmulationRunner alloc] initWithBackend:self.backend redrawBlock:^{
@@ -170,7 +174,7 @@
     if (!self.screenView) {
         BOOL useDefault = self.defaultScreenView;
         self.screenView = useDefault
-            ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self]
+            ? [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine hidesFunctionArea:[self shouldHideFunctionArea] delegate:self]
             : [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
     }
     [[self.screenView lcdView] setBackend:self.backend];
@@ -188,14 +192,6 @@
 - (void)stopEmulationWithSaveState:(BOOL)saveState {
     if (!self.emulationRunner.running) return;
     [self.emulationRunner stop];
-
-    // Writable machine flash (NC3000 NOR/NAND differences, NC1020 NOR backup)
-    // is persisted on every stop, including explicit power-off.  Otherwise
-    // dictionaries/downloads made inside the emulated machine would vanish.
-    NSError *flashError = nil;
-    if (![self.backend persistFlashWithError:&flashError]) {
-        NSLog(@"lw0717: flash persist failed: %@", flashError);
-    }
 
     [self.audioOutput stop];
     self.audioOutput = nil;
@@ -249,6 +245,7 @@
     // user explicitly powered off (that path already popped this VC).
     if (!_stoppedForPowerOff) {
         [self startEmulation];
+        [[self.screenView lcdView] setNeedsDisplay];
     }
 }
 
@@ -321,7 +318,7 @@
     LWScreenStyle style = [self getScreenStyle];
     _appliedScreenStyle = style;
     if (self.defaultScreenView) {
-        self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:style machine:self.archive.machine delegate:self];
+        self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:style machine:self.archive.machine hidesFunctionArea:[self shouldHideFunctionArea] delegate:self];
     } else {
         self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:style machine:self.archive.machine delegate:self];
     }
@@ -333,6 +330,12 @@
 }
 
 #pragma mark - Private
+/// True only when the running core actually loaded a .gam (BBK4980). Before
+/// initializeCore runs, fall back to whether the archive has a .gam file.
+- (BOOL)shouldHideFunctionArea {
+    return self.backend ? self.backend.hasActiveGam : [self.archive hasGamFile];
+}
+
 /// iPad always uses the portrait layout regardless of how the window is sized
 /// (Split View, stage manager, etc.).  Only iPhone follows the orientation.
 - (LWScreenStyle)screenStyleForLandscape:(BOOL)landscape {
@@ -404,64 +407,22 @@
 
 #pragma mark - LWKeyboardViewDelegate
 
-- (NSString *)formattedStateDate:(NSDate *)date {
-    if (!date) return @"无";
-    NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
-    formatter.dateStyle = NSDateFormatterShortStyle;
-    formatter.timeStyle = NSDateFormatterShortStyle;
-    return [formatter stringFromDate:date];
-}
-
-/// The old 读档 button now opens a small snapshot manager: manual save,
-/// auto-resume progress, or a clean restart of the current machine.
-- (void)showArchiveActionsWithSourceView:(UIView *)sourceView {
-    BOOL hasManual = [self.archive hasManualState];
-    BOOL hasAuto = [self.archive hasAutoState];
-    NSString *message = [NSString stringWithFormat:@"手动存档：%@\n上次进度：%@",
-                         [self formattedStateDate:[self.archive manualStateDate]],
-                         [self formattedStateDate:[self.archive autoStateDate]]];
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"存档管理"
-                                                                   message:message
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
-    UIAlertAction *manual = [UIAlertAction actionWithTitle:@"读取手动存档"
-                                                    style:UIAlertActionStyleDestructive
-                                                  handler:^(UIAlertAction * _Nonnull action) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self requestLoadState]; });
-    }];
-    manual.enabled = hasManual;
-    UIAlertAction *automatic = [UIAlertAction actionWithTitle:@"回到上次进度"
-                                                       style:UIAlertActionStyleDefault
-                                                     handler:^(UIAlertAction * _Nonnull action) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self confirmLoadAutoState]; });
-    }];
-    automatic.enabled = hasAuto;
-    [sheet addAction:manual];
-    [sheet addAction:automatic];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"重新开始（清除本机进度）"
-                                              style:UIAlertActionStyleDestructive
-                                            handler:^(UIAlertAction * _Nonnull action) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self confirmResetMachine]; });
-    }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    UIPopoverPresentationController *popover = sheet.popoverPresentationController;
-    if (popover) {
-        popover.sourceView = sourceView ?: self.safeView;
-        popover.sourceRect = sourceView ? sourceView.bounds : self.safeView.bounds;
-    }
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-- (void)confirmLoadAutoState {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"回到上次进度？"
-                                                                   message:[self.archive loadStateWarningMessage]
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"恢复" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
-        [self.backend loadAutoState];
-        [[self.screenView lcdView] setNeedsDisplay];
-        [MBProgressHUD lw_showMessageThenHide:@"已回到上次进度" toView:self.safeView];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
+/// Both 存档 and 读档 open the shared multi-slot snapshot manager.
+- (void)showStateSlots {
+    // Do not manually stop emulation here: start/stop are paired with
+    // viewDidDisappear/viewWillAppear, and stopping on iPad (where a page sheet
+    // triggers neither) would leave the runner stopped after dismissing.
+    LWWQXStateSlotsViewController *slotsVC =
+        [[LWWQXStateSlotsViewController alloc] initWithArchive:self.archive backend:self.backend];
+    __weak typeof(self) weakSelf = self;
+    slotsVC.onResetMachine = ^{
+        [weakSelf dismissViewControllerAnimated:YES completion:^{
+            [weakSelf confirmResetMachine];
+        }];
+    };
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:slotsVC];
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    [self presentViewController:nav animated:YES completion:nil];
 }
 
 - (void)confirmResetMachine {
@@ -480,13 +441,9 @@
 
     NSString *base = [LWFileTools documentDirectoryPath];
     NSFileManager *fm = [NSFileManager defaultManager];
-    NSArray<NSString *> *relativePaths = @[
-        self.archive.statesPath,
-        self.archive.autoStatesPath,
-        [self.archive flashOverlayPathForStatePath:self.archive.statesPath],
-        [self.archive flashOverlayPathForStatePath:self.archive.autoStatesPath],
-        self.archive.bk4980FlashPath,
-    ];
+    NSMutableArray<NSString *> *relativePaths = [NSMutableArray array];
+    [relativePaths addObjectsFromArray:[self.archive allSnapshotRelativePaths]];
+    [relativePaths addObject:self.archive.bk4980FlashPath];
     for (NSString *relative in relativePaths) {
         if (!relative.length) continue;
         [fm removeItemAtPath:[base stringByAppendingPathComponent:relative] error:nil];
@@ -503,25 +460,9 @@
     }
 
     [self.backend initializeCore];
+    self.screenView.hidesFunctionArea = [self shouldHideFunctionArea];
     [self startEmulation];
     [MBProgressHUD lw_showMessageThenHide:@"已重新开始" toView:self.safeView];
-}
-
-- (void)requestLoadState {
-    if (![self.backend hasSavedState]) {
-        [MBProgressHUD lw_showMessageThenHide:@"没有存档" toView:self.safeView];
-        return;
-    }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"读取手动存档？"
-                                                                   message:[self.archive loadStateWarningMessage]
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"读档" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
-        [self.backend loadState];
-        [[self.screenView lcdView] setNeedsDisplay];
-        [MBProgressHUD lw_showMessageThenHide:@"已读档" toView:self.safeView];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {
@@ -566,18 +507,9 @@
                 [self switchScreenLayout];
                 break;
             case kWQXCustomKeyCodeLoad:
-                [self showArchiveActionsWithSourceView:[self.view viewWithTag:keyCode]];
+            case kWQXCustomKeyCodeSave:
+                [self showStateSlots];
                 break;
-            case kWQXCustomKeyCodeSave: {
-                NSError *error = nil;
-                if ([self.backend saveStateWithError:&error]) {
-                    [MBProgressHUD lw_showMessageThenHide:@"保存完毕" toView:self.safeView];
-                } else {
-                    [MBProgressHUD lw_showMessageThenHide:(error.localizedDescription ?: @"保存失败")
-                                                  toView:self.safeView];
-                }
-                break;
-            }
             case kWQXCustomKeyCodeSeppdup:
                 if ([self setSpeedUpAndPersist:YES]) {
                     [self applyCustomKeyStateTitles];

@@ -26,9 +26,15 @@ typedef NS_ENUM(NSUInteger, LWScreenStyle) {
 /// so subclasses can pick the correct keyboard layout.
 @property (nonatomic, assign) LWWQXMachineType machine;
 
+/// When YES, LWWQXDefaultScreenView omits the function keyboard area entirely
+/// (BBK4980 with a loaded .gam: its system function keys exit the running game).
+/// Changing it after initialization re-runs the active layout.
+@property (nonatomic, assign) BOOL hidesFunctionArea;
+
 - (instancetype)initWithFrame:(CGRect)frame delegate:(id<LWKeyboardViewDelegate>)delegate;
 - (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style delegate:(id<LWKeyboardViewDelegate>)delegate;
 - (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(LWWQXMachineType)machine delegate:(id<LWKeyboardViewDelegate>)delegate;
+- (instancetype)initWithFrame:(CGRect)frame style:(LWScreenStyle)style machine:(LWWQXMachineType)machine hidesFunctionArea:(BOOL)hidesFunctionArea delegate:(id<LWKeyboardViewDelegate>)delegate;
 
 - (LWWQXLCDView *)lcdView;
 
