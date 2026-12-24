@@ -27,8 +27,20 @@
 | `src/libretro.h` | libretro API 定义 |
 | `COPYING` | GPL-3.0 全文 |
 
-**vendored 源码保持原样，未作任何修改。** libretro 宿主依赖由 `bk4980_bridge.cpp`
-在外部以回调 stub 的方式满足，核心不感知 Boxes 的存在。
+vendored 源码仅保留以下最小本地补丁（其余保持上游原样，补丁处均有
+`Local guard (Boxes)` / `Local fix (Boxes)` 注释）：
+
+- `src/libretro.c` `sys_init()`：初始化 `while (sys.ram[_MTCT] != 0xfe)` 循环加 10000 次
+  上限（有效 ROM 约 266 次），超限发 `RETRO_ENVIRONMENT_SHUTDOWN` 并返回，避免截断/
+  错误 ROM 在 App 主线程死循环。
+- `src/libretro.c` `sys_load()` / `retro_load_game()`：`sys_load()` 改为返回 `bool`，
+  机型不匹配（`bk_sys_d` 非 0x0ea8/0x0e88）时返回 `false`，避免 bridge 把未加载的
+  `.gam` 误报为成功。
+- `src/libretro.c` `frame_cb()`：`ms > 1000` 改为 `ms >= 1000`，使 60 帧 16/17ms 精确
+  推进 1 秒（上游首秒要到第 61 帧）。
+
+libretro 宿主依赖由 `bk4980_bridge.cpp` 在外部以回调 stub 的方式满足，核心不感知
+Boxes 的存在。
 
 ## ROM（不入库）
 
@@ -90,13 +102,17 @@ bank 值）判断 4980/4988，且依赖 `sys_init()` 跑完的固件初始化循
 `SaveFlashToFile`/`LoadFlashFromFile`/`SaveSnapshotAtomic`/
 `LoadSnapshotPairFromFile`/`SavePreKeySnapshotAtomic`/`ReadAudio`/`HasAudio`/
 `CleanupStagedRomFiles`/
-`ShutdownRequested`/`FrameCount`。vendored 核心源码保持原样，libretro 宿主依赖由 bridge 以回调
+`ShutdownRequested`/`FrameCount`。vendored 核心仅含上述最小本地补丁，libretro 宿主依赖由 bridge 以回调
 stub 满足。bridge 为进程级单实例、非线程安全（核心全局状态由 `Initialize` 重置）。
+`Initialize` 在 staging / `retro_init` 前校验两个 ROM 均为 2 MiB；加载状态时拒绝
+CPU 停在 0x0260 BRK 陷阱（`PC==0x0260 && RAM[0x260]==0`）的快照，避免 post-BRK
+状态把 AUTO 变成启动即退出循环。
 
-## 已知上游限制（vendored 核心未改动）
+## 已知上游限制（未改动的部分）
 
-- `src/libretro.c:801` 的 `(size >> 16) * 0xff` 应为 `& 0xff`，`.gam ≥ 64 KiB` 时
-  写入头部的长度高位有误；bridge 侧不改核心，仅拒绝 `< 0x46` 字节的畸形 `.gam`。
+- `src/libretro.c` 的 `sys_load()` 写 `.gam` 头部时 `(size >> 16) * 0xff` 应为
+  `& 0xff`，`.gam ≥ 64 KiB` 时长度高位有误；bridge 侧不改此处，仅拒绝
+  `< 0x46` 字节或 `> 0x1e0000` 字节的 `.gam`。
 - `sys_state` 不含 `sys_step()` 的 `cycles/ticked`、`sys_timer()` 的 `t[5]` 与
   `frame_cb` 的 `static ms`，读档后定时器/RTC 相位可能重置。
 - LCD 渲染的 159×96 有效像素从第 0 列开始，解码器不再对 4980 擦除首列
@@ -105,7 +121,7 @@ stub 满足。bridge 为进程级单实例、非线程安全（核心全局状�
 ```bash
 bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_test
 /tmp/bbk4980_bridge_test <systemdir> 60 /tmp/out.pbm  # 60 帧（1 秒）159×96 PBM
-/tmp/bbk4980_bridge_test --keymap <systemdir>         # 注入 0x01-0x3b，59/59 核对
+/tmp/bbk4980_bridge_test --keymap <systemdir>         # 0x00 电源键无副作用 + 注入 0x01-0x3b，59/59 核对
 /tmp/bbk4980_bridge_test --keys <systemdir> 60 /tmp/keys.pbm  # 固定 3 次按键注入
 /tmp/bbk4980_bridge_test --game <systemdir> <gam-path> <frames> <out.pbm>
 /tmp/bbk4980_bridge_test --savetest <systemdir> <gam-path> <workdir>
@@ -113,7 +129,8 @@ bash tools/build_bbk4980_ref.sh                       # -> /tmp/bbk4980_bridge_t
 /tmp/bbk4980_bridge_test --verify <systemdir> <workdir>
 # 60fps 时间累加、frame_time -> sys_rtc() 每秒推进、裸 state API 大小校验、
 # 读档立即刷新 LCD、flash commit 失败回滚 state、损坏 sidecar 拒绝成对加载、
-# 短 .gam 拒绝、读档重绘触发 BRK 的标志恢复、pre-key 快照过期、
+# 短 .gam 拒绝、BRK 陷阱快照被拒绝、错误尺寸 E.BIN 被拒绝、
+# 读档重绘触发 BRK 的标志恢复、pre-key 快照过期、
 # staged ROM 清理与初始化失败的关机/安全防护
 ```
 

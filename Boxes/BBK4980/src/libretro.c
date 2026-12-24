@@ -763,8 +763,17 @@ static void sys_init(const char *romdir)
 
     // Run initialize instructions
     // XXX: SysStart set _MTCT to 0xfe just before 'main'.
-    while (sys.ram[_MTCT] != 0xfe)
+    // Local guard (Boxes): cap the init loop so a truncated/wrong ROM cannot
+    // spin forever on the App's main thread. A valid ROM needs ~266 iterations.
+    int init_iterations = 0;
+    while (sys.ram[_MTCT] != 0xfe) {
+        if (++init_iterations > 10000) {
+            error_msg("GAM4980: ROM init failed");
+            environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+            return;
+        }
         s6502_exec(&sys.cpu, 0x1000);
+    }
     sys.bk_sys_d = sys.bk_tab[0xd];
 
     if (sys.bk_sys_d == 0x0e88) { /* 4988 */
@@ -784,7 +793,9 @@ static void sys_init(const char *romdir)
     environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, &inputs);
 }
 
-static void sys_load(const uint8_t *gam, size_t size)
+// Local guard (Boxes): return bool so retro_load_game() can report an
+// unsupported ROM model instead of silently succeeding with no game loaded.
+static bool sys_load(const uint8_t *gam, size_t size)
 {
     uint16_t start = gam[0x40] | (gam[0x41] << 8);
     uint32_t data = gam[0x42] | gam[0x43] << 8 | gam[0x44] << 16 | gam[0x45] << 24;
@@ -837,7 +848,9 @@ static void sys_load(const uint8_t *gam, size_t size)
         flash[0x80fe] = 0x03;
         flash[0x80ff] = 0x02;
     } else {
-        return;
+        // Local guard (Boxes): unsupported model (bk_sys_d is neither 4980
+        // nor 4988); do not start the game.
+        return false;
     }
     // Setup banks for the game.
     sys.bk_tab[0x5] = 0x20d;
@@ -857,6 +870,7 @@ static void sys_load(const uint8_t *gam, size_t size)
     s6502_push(0x60);
     // Start the game.
     sys.cpu.pc = start;
+    return true;
 }
 
 static void sys_timer(uint32_t n)
@@ -1004,7 +1018,9 @@ static void frame_cb(retro_usec_t usec)
 {
     static uint32_t ms = 0;
     ms += usec / 1000;
-    if (ms > 1000) {
+    // Local fix (Boxes): >= makes 60 frames of 16/17ms advance RTC by exactly
+    // one second; the upstream > triggered the first tick on frame 61.
+    if (ms >= 1000) {
         ms -= 1000;
         sys_rtc();
     }
@@ -1221,8 +1237,9 @@ bool retro_load_game(const struct retro_game_info *game)
         // Game too large! (>1920K)
         return false;
     }
-    sys_load(game->data, game->size);
-    return true;
+    // Local guard (Boxes): propagate sys_load()'s failure for unsupported
+    // ROM models instead of always returning true.
+    return sys_load(game->data, game->size);
 }
 
 void retro_set_controller_port_device(unsigned port, unsigned device)

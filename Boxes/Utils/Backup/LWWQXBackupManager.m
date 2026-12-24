@@ -5,6 +5,7 @@
 
 #import "LWWQXBackupManager.h"
 #import "LWWQXArchiveManager.h"
+#import "LWWQXRomPool.h"
 #import "LWFileTools.h"
 
 NSNotificationName const LWWQXArchiveBackupDidRestoreNotification = @"LWWQXArchiveBackupDidRestoreNotification";
@@ -87,7 +88,15 @@ static NSArray<NSString *> *LWRelativeFilesInDirectory(NSURL *directory) {
     NSMutableArray<NSString *> *files = [NSMutableArray array];
     for (NSString *relative in subpaths) {
         if (!LWIsSafeRelativePath(relative)) continue;
-        if ([relative hasPrefix:@"."]) continue;  // .DS_Store, interrupted .tmp files
+        if ([relative hasPrefix:@"."]) {
+            // Keep hidden ROM-pool slot sidecars (rom_pool/.<hash>.slot) so a
+            // restored orphan 4980 8.BIN/E.BIN keeps its model attribution.
+            NSArray<NSString *> *components = relative.pathComponents;
+            BOOL isPoolSidecar = components.count == 2 &&
+                [components[0] isEqualToString:[LWWQXRomPool poolDirectoryName]] &&
+                [components[1] hasPrefix:@"."] && [components[1] hasSuffix:@".slot"];
+            if (!isPoolSidecar) continue;
+        }
         NSString *absolute = [directory.path stringByAppendingPathComponent:relative];
         BOOL isDirectory = NO;
         if (![fm fileExistsAtPath:absolute isDirectory:&isDirectory] || isDirectory) continue;

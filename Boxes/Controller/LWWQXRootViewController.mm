@@ -32,12 +32,16 @@
     // YES only when the user explicitly powered off / popped away; in that case
     // viewWillAppear must NOT restart the emulator.
     BOOL _stoppedForPowerOff;
+    // Guards against a shutdown notification and a power/back path both
+    // popping this page (which could pop the archive list underneath).
+    BOOL _didPopForShutdown;
     // Last style applied to screenView.  Bounds are correct only after layout,
     // so the initial style from viewDidLoad may need correcting later.
     LWScreenStyle _appliedScreenStyle;
 }
 
 @property (nonatomic, strong) LWWQXArchive *archive;
+@property (nonatomic, copy, nullable) NSString *startupWarningMessage;
 
 @property (nonatomic, strong) UIView *safeView;
 
@@ -125,6 +129,14 @@
     // A configured .gam may be corrupt or unloadable; only hide the system
     // function keys when the core actually loaded it.
     self.screenView.hidesFunctionArea = [self shouldHideFunctionArea];
+    if (!self.backend.coreInitialized) {
+        self.startupWarningMessage = self.archive.machine == LWWQXMachineTypeBK4980
+            ? @"4980 固件初始化失败，请检查 8.BIN / E.BIN 是否完整（各 2 MiB）"
+            : @"固件初始化失败，请检查 ROM 文件是否完整";
+    } else if (self.archive.machine == LWWQXMachineTypeBK4980 &&
+               [self.archive hasGamFile] && !self.backend.hasActiveGam) {
+        self.startupWarningMessage = @"游戏资料 .gam 加载失败，已按学习机启动";
+    }
 
     __weak typeof(self) weakSelf = self;
     self.emulationRunner = [[LWEmulationRunner alloc] initWithBackend:self.backend redrawBlock:^{
@@ -161,7 +173,29 @@
     _stoppedForPowerOff = YES;
     [self stopEmulationWithSaveState:NO];
     self.screenView = nil;
-    [self.navigationController popViewControllerAnimated:YES];
+    [self popEmulatorPageIfNeeded];
+}
+
+/// Pop this simulator page at most once.  A shutdown notification is delivered
+/// asynchronously, so a simultaneous power key / back swipe may already have
+/// popped the page; popping again would remove the archive list underneath.
+- (void)popEmulatorPageIfNeeded {
+    if (_didPopForShutdown) return;
+    _didPopForShutdown = YES;
+    __weak typeof(self) weakSelf = self;
+    void (^popBlock)(void) = ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (strongSelf.navigationController.topViewController == strongSelf &&
+            !strongSelf.isMovingFromParentViewController) {
+            [strongSelf.navigationController popViewControllerAnimated:YES];
+        }
+    };
+    if (self.presentedViewController) {
+        [self dismissViewControllerAnimated:NO completion:popBlock];
+    } else {
+        popBlock();
+    }
 }
 
 #pragma mark - Emulation lifecycle (idempotent, main-thread only)
@@ -169,6 +203,7 @@
 - (void)startEmulation {
     if (self.emulationRunner.running) return;
     _stoppedForPowerOff = NO;
+    _didPopForShutdown = NO;
 
     // Rebuild the screen if it was torn down by a previous disappear.
     if (!self.screenView) {
@@ -252,6 +287,11 @@
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self becomeFirstResponder];
+    if (self.startupWarningMessage.length) {
+        NSString *message = self.startupWarningMessage;
+        self.startupWarningMessage = nil;
+        [MBProgressHUD lw_showMessageThenHide:message toView:self.safeView];
+    }
 }
 
 - (void)viewDidLayoutSubviews {
@@ -493,12 +533,14 @@
 #if DEBUG
             NSLog(@"lw0717: 电源");
 #endif
+            // A shutdown notification may already have handled this exit.
+            if (_stoppedForPowerOff) return;
             _stoppedForPowerOff = YES;   // prevent viewWillAppear from restarting
             // Power-off: stop without saving, so the last saved working screen
             // is preserved for the next launch.
             [self stopEmulationWithSaveState:NO];
             self.screenView = nil;
-            [self.navigationController popViewControllerAnimated:YES];
+            [self popEmulatorPageIfNeeded];
         }
     } else {
         // Handle custom keys.

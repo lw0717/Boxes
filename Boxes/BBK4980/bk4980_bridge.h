@@ -44,9 +44,10 @@ struct BK4980Config {
 //
 // Install libretro callback stubs, then call retro_init(). Loads 8.BIN/E.BIN
 // from <system_dir>/gam4980/ (or the staged explicit paths) and runs the core's
-// initialization loop. Returns false on staging failure or if the core calls
-// SHUTDOWN (e.g. missing ROM); in both cases ShutdownRequested() becomes true
-// and RunTimeSlice() is blocked so the uninitialized core is never entered.
+// initialization loop. Returns false on staging failure, wrong-sized ROMs
+// (both must be exactly 2 MiB), or if the core calls SHUTDOWN (e.g. missing
+// ROM); in both cases ShutdownRequested() becomes true and RunTimeSlice() is
+// blocked so the uninitialized core is never entered.
 bool Initialize(const BK4980Config &cfg);
 
 // Advance one 1/60s video frame (core runs at fixed 60fps timing).
@@ -82,8 +83,10 @@ bool CopyLcdBuffer(uint8_t out[LCD_BUFFER_SIZE]);
 // Save/load full emulator state (RAM + CPU + bank registers + flash cmd).
 // Size is stable; query via StateSize(), and SaveState/LoadState reject any
 // other size. Loads also redraw the LCD immediately without advancing the
-// frame counter. NOTE: this snapshot excludes the flash *contents*; use the
-// flash helpers below to persist in-game progress.
+// frame counter. A snapshot whose CPU sits on the 0x0260 BRK trap with
+// RAM[0x260] == 0 is rejected (it would immediately exit on the next frame).
+// NOTE: this snapshot excludes the flash *contents*; use the flash helpers
+// below to persist in-game progress.
 size_t StateSize();
 bool SaveState(void *dst, size_t size);
 bool LoadState(const void *src, size_t size);
@@ -95,7 +98,8 @@ bool LoadStateFromFile(const char *path);
 // Load a (state, flash) pair together. Both files are fully read and validated
 // before either is applied, so a corrupt/missing sidecar never pairs an old
 // CPU/RAM state with current flash. Returns false without changing live state
-// or flash when either file is unreadable or has the wrong size.
+// or flash when either file is unreadable, has the wrong size, or is a BRK
+// trap snapshot.
 bool LoadSnapshotPairFromFile(const char *statePath, const char *flashPath);
 
 // Full writable flash image. The core's sys.flash is 0x200000 bytes; it only
@@ -116,6 +120,7 @@ bool LoadFlashFromFile(const char *path);
 // the state is rolled back to its previous bytes (or removed if none existed)
 // so a failed save does not leave a new state paired with an old flash. This
 // mirrors NC1020's SaveNC1020Atomic(), minus true cross-file transactionality.
+// Returns false without writing when the live CPU is on the BRK trap.
 bool SaveSnapshotAtomic(const char *statePath, const char *flashPath);
 
 // Save the state captured immediately before the last key injection, paired

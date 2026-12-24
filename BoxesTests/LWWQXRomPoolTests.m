@@ -852,11 +852,16 @@
                                                   slot:LWWQXRomSlotBK8
                                               outCopied:NULL
                                                   error:&error];
+    NSString *bk4980E = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MATCH-4980-E"]
+                                         originalName:@"E.BIN"
+                                                slot:LWWQXRomSlotBKE
+                                            outCopied:NULL
+                                                error:&error];
     NSString *unknownExt = [LWWQXRomPool registerRomData:[self romDataWithMarker:@"MATCH-UNKNOWN"]
                                             originalName:@"firmware.xyz"
                                                outCopied:NULL
                                                    error:&error];
-    [self.poolFilesToClean addObjectsFromArray:@[nc1020Bin, bk4980Bin, unknownExt]];
+    [self.poolFilesToClean addObjectsFromArray:@[nc1020Bin, bk4980Bin, bk4980E, unknownExt]];
 
     NSArray *(^namesOf)(NSArray *) = ^NSArray *(NSArray *entries) {
         NSMutableArray *names = [NSMutableArray array];
@@ -872,6 +877,14 @@
     XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotBK8
                                                                 machine:LWWQXMachineTypeBK4980]),
                           @[bk4980Bin]);
+    // 8.BIN and E.BIN are both BK4980 .bin files; slot metadata must keep them
+    // from being offered for the wrong picker row.
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotBKE
+                                                                machine:LWWQXMachineTypeBK4980]),
+                          @[bk4980E]);
+    XCTAssertEqualObjects(namesOf([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotGAM
+                                                                machine:LWWQXMachineTypeBK4980]),
+                          @[]);
     XCTAssertEqual([LWWQXRomPool availableEntriesForSlot:LWWQXRomSlotROM
                                                  machine:LWWQXMachineTypeUnknown].count, 0);
     XCTAssertEqualObjects([LWWQXRomPool acceptedExtensionsForSlot:LWWQXRomSlotROM

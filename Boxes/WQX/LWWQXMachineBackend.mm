@@ -122,6 +122,10 @@ static NSError *LWMakeBackendError(NSString *description) {
     return [self lcdPixelSizeImpl];
 }
 
+- (BOOL)coreInitialized {
+    return YES;
+}
+
 // Refresh the cached sleep flag after core work that can change it.  Callers
 // must hold _lock; a transition also marks the LCD dirty so the loop schedules
 // a redraw even when the emulated screen pixels did not change.

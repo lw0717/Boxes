@@ -48,6 +48,10 @@ FOUNDATION_EXPORT NSNotificationName const LWWQXBackendDidRequestShutdownNotific
 /// Load dumps / inject firmware and reset the core.  Call once before the loop.
 - (void)initializeCore;
 
+/// NO when the concrete core failed to initialize (e.g. missing/invalid
+/// firmware).  Defaults to YES; BBK4980 overrides with the bridge result.
+@property (nonatomic, readonly) BOOL coreInitialized;
+
 - (void)runTimeSlice:(size_t)milliseconds;
 - (void)setKey:(uint8_t)keyCode down:(BOOL)down;
 

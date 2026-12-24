@@ -194,8 +194,8 @@ static int RunSaveTest(const char *systemDir, const char *gamPath, const char *w
 
 // Verify every 4980 keycode injected through the bridge reaches the core.
 // sys_keydown writes either _KEYCODE (0x24e, key-IRQ off) or the key buffer
-// tail (0x2017, key-IRQ on). Check both; 0x00 (power) is excluded as it shuts
-// the core down.
+// tail (0x2017, key-IRQ on). 0x00 (power) is ignored by sys_keydown (the App
+// handles power-off itself), so verify separately that it is a no-op.
 static int RunKeymapTest(const char *systemDir) {
     wqx::bk4980::BK4980Config cfg;
     cfg.system_dir = systemDir;
@@ -204,7 +204,14 @@ static int RunKeymapTest(const char *systemDir) {
         return 1;
     }
     size_t n = wqx::bk4980::StateSize();
-    std::vector<unsigned char> state(n);
+    std::vector<unsigned char> state(n), before(n), after(n);
+    if (!wqx::bk4980::SaveState(&before[0], n)) return 1;
+    wqx::bk4980::SetKey(0x00);
+    if (!wqx::bk4980::SaveState(&after[0], n)) return 1;
+    if (before[0x24e] != after[0x24e] || before[0x2017] != after[0x2017]) {
+        std::fprintf(stderr, "keymap: 0x00 (power) must be ignored by the core\n");
+        return 1;
+    }
     int ok = 0, bad = 0;
     for (int code = 0x01; code <= 0x3b; ++code) {
         wqx::bk4980::SetKey((uint8_t)code);
@@ -476,6 +483,38 @@ static int RunVerifyTest(const char *systemDir, const char *workDir) {
         }
     }
 
+    // A state sitting on the 0x0260 BRK trap must be rejected by every loader
+    // (this is what a post-BRK AUTO snapshot looks like) without modifying the
+    // live state.
+    {
+        std::vector<uint8_t> live(n), trap(n);
+        if (!wqx::bk4980::SaveState(&live[0], n) ||
+            !wqx::bk4980::SaveState(&trap[0], n)) return 1;
+        trap[0x260] = 0x00;
+        trap[0x8000] = 0x60;
+        trap[0x8001] = 0x02;
+        const std::string trapState = base + "/trap.state";
+        const std::string trapFlash = base + "/trap.flash";
+        FILE *f = std::fopen(trapState.c_str(), "wb");
+        if (!f) return 1;
+        bool wrote = std::fwrite(&trap[0], 1, n, f) == n;
+        if (std::fclose(f) != 0 || !wrote) return 1;
+        if (!wqx::bk4980::SaveFlashToFile(trapFlash.c_str())) return 1;
+        if (wqx::bk4980::LoadState(&trap[0], n) ||
+            wqx::bk4980::LoadStateFromFile(trapState.c_str()) ||
+            wqx::bk4980::LoadSnapshotPairFromFile(trapState.c_str(),
+                                                  trapFlash.c_str()) ||
+            LWBK4980StateLooksValid(trapState.c_str())) {
+            std::fprintf(stderr, "verify: BRK trap state was accepted\n");
+            return 1;
+        }
+        std::vector<uint8_t> after(n);
+        if (!wqx::bk4980::SaveState(&after[0], n) || after != live) {
+            std::fprintf(stderr, "verify: rejected trap state modified live state\n");
+            return 1;
+        }
+    }
+
     // Staged ROM cleanup must not leave a dangling g_system_dir for retro_init.
     const std::string font = std::string(systemDir) + "/gam4980/8.BIN";
     const std::string sysrom = std::string(systemDir) + "/gam4980/E.BIN";
@@ -498,6 +537,24 @@ static int RunVerifyTest(const char *systemDir, const char *workDir) {
     // mem_ir/mem_iw are NULL) and missing ROM inside retro_init().
     // ClearCallbacks() is defense-in-depth; its cleared frame-time callback is
     // not observable through the public API while g_shutdown is set.
+    {
+        // Wrong-sized E.BIN must be rejected before retro_init (the core's
+        // init loop is bounded, but a 1-byte ROM must fail immediately).
+        const std::string badE = std::string(workDir) + "/bad_E.BIN";
+        std::vector<uint8_t> oneByte(1, 0);
+        FILE *f = std::fopen(badE.c_str(), "wb");
+        if (!f) return 1;
+        bool wrote = std::fwrite(&oneByte[0], 1, 1, f) == 1;
+        if (std::fclose(f) != 0 || !wrote) return 1;
+        wqx::bk4980::BK4980Config badSized;
+        badSized.font_rom_path = font.c_str();
+        badSized.system_rom_path = badE.c_str();
+        if (wqx::bk4980::Initialize(badSized) ||
+            !wqx::bk4980::ShutdownRequested()) {
+            std::fprintf(stderr, "verify: wrong-sized E.BIN was not rejected\n");
+            return 1;
+        }
+    }
     {
         wqx::bk4980::BK4980Config badCfg;
         badCfg.system_dir = "/nonexistent/bbk4980_missing_roms";
@@ -526,7 +583,7 @@ static int RunVerifyTest(const char *systemDir, const char *workDir) {
 
     std::printf("verify PASS: 60fps accumulator, RTC tick, state API guards, "
                 "immediate LCD refresh, snapshot rollback, pair load guard, "
-                "short .gam guard, "
+                "short .gam guard, BRK trap rejection, wrong-sized ROM guard, "
                 "redraw BRK recovery, pre-key expiry, staged ROM cleanup, "
                 "failed init shutdown & safety\n");
     return 0;

@@ -65,6 +65,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 @interface LWRealMachineDisplayViewController () <LWHardwareInputControllerDelegate>
 {
     BOOL _stoppedForPowerOff;
+    BOOL _didPopForShutdown;
     CGRect _lcdPixelRect;
     // Layout orientation of the toolbar; -1 = not laid out yet.  Only remake
     // constraints when it actually flips to avoid work every layout pass.
@@ -80,6 +81,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 @property (nonatomic, strong) LWWQXLCDView *lcdView;
 @property (nonatomic, strong) NSMutableArray<NSValue *> *keySpecs;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *keyButtons;
+@property (nonatomic, copy, nullable) NSString *startupWarningMessage;
 // Translucent strip above the photo for emulator-only actions (the photo
 // itself only contains real machine keys).
 @property (nonatomic, strong) UIView *toolbar;
@@ -120,6 +122,14 @@ static UIColor *LWRealKeyHighlightColor(void) {
         self.backend = [LWWQXMachineBackend machineWithArchive:self.archive];
     }
     [self.backend initializeCore];
+    if (!self.backend.coreInitialized) {
+        self.startupWarningMessage = self.archive.machine == LWWQXMachineTypeBK4980
+            ? @"4980 固件初始化失败，请检查 8.BIN / E.BIN 是否完整（各 2 MiB）"
+            : @"固件初始化失败，请检查 ROM 文件是否完整";
+    } else if (self.archive.machine == LWWQXMachineTypeBK4980 &&
+               [self.archive hasGamFile] && !self.backend.hasActiveGam) {
+        self.startupWarningMessage = @"游戏资料 .gam 加载失败，已按学习机启动";
+    }
 
     __weak typeof(self) weakSelf = self;
     self.emulationRunner = [[LWEmulationRunner alloc] initWithBackend:self.backend redrawBlock:^{
@@ -156,6 +166,11 @@ static UIColor *LWRealKeyHighlightColor(void) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self becomeFirstResponder];
+    if (self.startupWarningMessage.length) {
+        NSString *message = self.startupWarningMessage;
+        self.startupWarningMessage = nil;
+        [MBProgressHUD lw_showMessageThenHide:message toView:self.view];
+    }
 }
 
 - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
@@ -463,6 +478,7 @@ static UIColor *LWRealKeyHighlightColor(void) {
 - (void)startEmulation {
     if (self.emulationRunner.running) return;
     _stoppedForPowerOff = NO;
+    _didPopForShutdown = NO;
     [self.lcdView setBackend:self.backend];
     [self.lcdView setNeedsDisplay];
     [self applyToolbarStateTitles];
@@ -555,7 +571,28 @@ static UIColor *LWRealKeyHighlightColor(void) {
     if (notification.object != self.backend) return;
     _stoppedForPowerOff = YES;
     [self stopEmulationWithSaveState:NO];
-    [self.navigationController popViewControllerAnimated:YES];
+    [self popEmulatorPageIfNeeded];
+}
+
+/// Pop this simulator page at most once; see the same helper in
+/// LWWQXRootViewController.
+- (void)popEmulatorPageIfNeeded {
+    if (_didPopForShutdown) return;
+    _didPopForShutdown = YES;
+    __weak typeof(self) weakSelf = self;
+    void (^popBlock)(void) = ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        if (strongSelf.navigationController.topViewController == strongSelf &&
+            !strongSelf.isMovingFromParentViewController) {
+            [strongSelf.navigationController popViewControllerAnimated:YES];
+        }
+    };
+    if (self.presentedViewController) {
+        [self dismissViewControllerAnimated:NO completion:popBlock];
+    } else {
+        popBlock();
+    }
 }
 
 - (void)handleEmulatedKeyUp:(NSInteger)code {
@@ -566,10 +603,11 @@ static UIColor *LWRealKeyHighlightColor(void) {
         [self handleCustomKeyAction:code];
     }
     if ([LWWQXMachineBackend isPowerKeyCode:(uint8_t)code machine:self.archive.machine]) {
+        if (_stoppedForPowerOff) return;
         _stoppedForPowerOff = YES;
         // Power-off: keep the last saved working screen for next launch.
         [self stopEmulationWithSaveState:NO];
-        [self.navigationController popViewControllerAnimated:YES];
+        [self popEmulatorPageIfNeeded];
     }
 }
 

@@ -18,6 +18,16 @@
 
 #define AddCellReuseIdentifier @"AddCellReuseIdentifier"
 
+static BOOL LWFileSizeAtPath(NSString *path, unsigned long long *outSize) {
+    if (!path.length) return NO;
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+    // Only regular files have a meaningful payload size; a directory's
+    // attributes report a small allocation size that could pass .gam checks.
+    if (![attrs[NSFileType] isEqualToString:NSFileTypeRegular]) return NO;
+    if (outSize) *outSize = [attrs[NSFileSize] unsignedLongLongValue];
+    return YES;
+}
+
 @interface LWAddWQXArchiveViewController () <UITableViewDelegate, UITableViewDataSource, UIDocumentPickerDelegate, LWWQXPoolFilePickerDelegate>
 
 @property (nonatomic, strong) UIDocumentPickerViewController *documentPickerVC;
@@ -158,6 +168,30 @@
         [self handleMissingRequiredFileNamed:secondFile];
         return;
     }
+    if (m == LWWQXMachineTypeBK4980) {
+        unsigned long long size = 0;
+        if (!LWFileSizeAtPath(firstPath, &size) || size != 0x200000) {
+            [self handleInvalidRequiredFileNamed:firstFile];
+            return;
+        }
+        if (!LWFileSizeAtPath(secondPath, &size) || size != 0x200000) {
+            [self handleInvalidRequiredFileNamed:secondFile];
+            return;
+        }
+        if (!self.originalName.length) {
+            NSString *gamRel = self.archive.gamPath;
+            if (gamRel.length) {
+                NSString *gamPath = [documentPath stringByAppendingPathComponent:gamRel];
+                unsigned long long gamSize = 0;
+                if (!LWFileSizeAtPath(gamPath, &gamSize) ||
+                    gamSize < 0x46 || gamSize > 0x1e0000) {
+                    [MBProgressHUD lw_showMessageThenHide:@"游戏资料 .gam 大小无效（需 70 B～1920 KiB）"
+                                                   toView:self.view];
+                    return;
+                }
+            }
+        }
+    }
     BOOL saved = NO;
     if (self.originalName.length) {
         saved = [[LWWQXArchiveManager sharedInstance] updateArchive:self.archive
@@ -192,6 +226,26 @@
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"缺少固件文件"
                          message:[NSString stringWithFormat:@"「%@」缺少 %@，无法保存。删除该模拟器后可重新创建。", self.originalName, fileName]
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    __weak typeof(self) weakSelf = self;
+    [alert addAction:[UIAlertAction actionWithTitle:@"删除模拟器" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [weakSelf deleteEditedArchive];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+/// 编辑模式下固件文件存在但大小不对（例如被截断的 8.BIN / E.BIN）。
+- (void)handleInvalidRequiredFileNamed:(NSString *)fileName {
+    NSString *reason = [NSString stringWithFormat:@"%@ 必须为 2 MiB（2097152 字节）", fileName];
+    if (!self.originalName.length) {
+        [MBProgressHUD lw_showMessageThenHide:reason toView:self.view];
+        return;
+    }
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"固件文件不可用"
+                         message:[NSString stringWithFormat:@"「%@」的 %@，无法保存。删除该模拟器后可重新创建。",
+                                  self.originalName, reason]
                   preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf = self;
@@ -434,6 +488,23 @@
         [self.navigationController popViewControllerAnimated:YES];
         return;
     }
+    NSString *poolPath = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:
+        [[LWWQXRomPool poolDirectoryName] stringByAppendingPathComponent:poolName]];
+    unsigned long long size = 0;
+    BOOL sizeOK = LWFileSizeAtPath(poolPath, &size);
+    NSString *invalidMessage = nil;
+    if ([slot isEqualToString:LWWQXRomSlotBK8] || [slot isEqualToString:LWWQXRomSlotBKE]) {
+        if (!sizeOK || size != 0x200000) invalidMessage = @"8.BIN / E.BIN 必须为 2 MiB（2097152 字节）";
+    } else if ([slot isEqualToString:LWWQXRomSlotGAM]) {
+        if (!sizeOK || size < 0x46 || size > 0x1e0000) {
+            invalidMessage = @"游戏资料 .gam 大小无效（需 70 B～1920 KiB）";
+        }
+    }
+    if (invalidMessage) {
+        [MBProgressHUD lw_showMessageThenHide:invalidMessage toView:self.view];
+        [self.navigationController popViewControllerAnimated:YES];
+        return;
+    }
     [self.archive setPoolName:poolName forSlot:slot];
     if ([slot isEqualToString:LWWQXRomSlotGAM]) self.archive.gamName = poolName;
     [self markSlotSelected:self.selectedFileSlot];
@@ -553,6 +624,14 @@
                 failureMessage = @"8.BIN / E.BIN 必须为 2 MiB（2097152 字节）";
                 return;
             }
+        }
+        // .gam is optional, but a file the core will reject at launch should
+        // not be imported silently (LoadGameFromFile needs 0x46..0x1e0000).
+        if (isBK4980 && self.selectedFileSlot == 2 &&
+            (fileData.length < 0x46 || fileData.length > 0x1e0000)) {
+            NSLog(@"lw0717: BK4980 .gam size mismatch got=%lu", (unsigned long)fileData.length);
+            failureMessage = @"游戏资料 .gam 大小无效（需 70 B～1920 KiB）";
+            return;
         }
 
         // Firmware that is immutable during emulation is registered by content

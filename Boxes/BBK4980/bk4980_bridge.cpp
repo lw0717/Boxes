@@ -76,6 +76,39 @@ bool g_preKeyValid = false;
 uint64_t g_preKeyFrame = 0;
 bool g_exitDetected = false;
 
+// UI integrity checks only need the exact byte length, not the payload: a
+// 2 MB flash sidecar must not be fread on the main thread just to check size.
+static bool FileSize(const char *path, size_t &out) {
+    if (!path || !*path) return false;
+    FILE *f = std::fopen(path, "rb");
+    if (!f) return false;
+    if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return false; }
+    long len = std::ftell(f);
+    std::fclose(f);
+    if (len < 0) return false;
+    out = (size_t)len;
+    return true;
+}
+
+// Both 4980 ROMs are fixed 2 MiB images. Rejecting short/oversized files before
+// staging/retro_init keeps the core's init loop from running on garbage (the
+// loop is bounded in the vendored core, but failing early is faster and
+// avoids a blank-screen initialization).
+static bool RomFileSizeOK(const char *path) {
+    size_t size = 0;
+    return path && *path && FileSize(path, size) && size == 0x200000;
+}
+
+// A state whose CPU sits on the 0x0260 BRK trap with RAM[0x260] == 0 will
+// immediately request SHUTDOWN on the next frame. This is what a post-BRK
+// snapshot looks like; reject it so loaders can fall back to a usable slot
+// instead of booting into an exit loop.
+static bool StateIsBrkTrap(const uint8_t *state, size_t size) {
+    if (!state || size < 0x8002) return false;
+    uint16_t pc = (uint16_t)(state[0x8000] | ((uint16_t)state[0x8001] << 8));
+    return pc == 0x0260 && state[0x260] == 0x00;
+}
+
 static bool CopyFile(const char *src, const char *dst) {
     if (!src || !*src || !dst || !*dst) return false;
     FILE *in = std::fopen(src, "rb");
@@ -127,6 +160,7 @@ static bool MakeDirIfMissing(const char *path) {
 // explicit paths. Returns the temp system dir, or nullptr on failure.
 static const char *StageRomFiles(const char *font, const char *systemRom) {
     CleanupStagedRomFiles();  // drop the previous staging dir before making a new one
+    if (!RomFileSizeOK(font) || !RomFileSizeOK(systemRom)) return nullptr;
     std::string tmpl = StagingRoot() + "/bbk4980_sys_XXXXXX";
 #if defined(__APPLE__) || defined(__linux__)
     char *dir = mkdtemp(&tmpl[0]);
@@ -283,6 +317,7 @@ bool Initialize(const BK4980Config &cfg) {
     g_shutdown = false;
     g_video_seen = false;
     g_frames = 0;
+    g_system_dir = nullptr;
     g_keyboard_cb = nullptr;
     g_frame_time_cb = retro_frame_time_callback{nullptr, 0};
     g_frame_tick_accum = 0;
@@ -307,6 +342,16 @@ bool Initialize(const BK4980Config &cfg) {
     } else {
         CleanupStagedRomFiles();  // no staging this time; drop any previous dir
         g_system_dir = cfg.system_dir;
+        std::string dir = (cfg.system_dir && *cfg.system_dir)
+            ? std::string(cfg.system_dir) : std::string();
+        if (dir.empty() ||
+            !RomFileSizeOK((dir + "/gam4980/8.BIN").c_str()) ||
+            !RomFileSizeOK((dir + "/gam4980/E.BIN").c_str())) {
+            g_system_dir = nullptr;
+            g_shutdown = true;
+            ClearCallbacks();
+            return false;
+        }
     }
 
     retro_set_environment(environ_cb);
@@ -463,20 +508,6 @@ static bool FileExists(const char *path) {
 #endif
 }
 
-// UI integrity checks only need the exact byte length, not the payload: a
-// 2 MB flash sidecar must not be fread on the main thread just to check size.
-static bool FileSize(const char *path, size_t &out) {
-    if (!path || !*path) return false;
-    FILE *f = std::fopen(path, "rb");
-    if (!f) return false;
-    if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); return false; }
-    long len = std::ftell(f);
-    std::fclose(f);
-    if (len < 0) return false;
-    out = (size_t)len;
-    return true;
-}
-
 size_t StateSize() { return retro_serialize_size(); }
 
 static uint8_t *FlashBase();
@@ -517,6 +548,7 @@ bool SaveState(void *dst, size_t size) {
 
 bool LoadState(const void *src, size_t size) {
     if (!src || size != StateSize()) return false;
+    if (StateIsBrkTrap((const uint8_t *)src, size)) return false;
     if (!retro_unserialize(src, size)) return false;
     g_preKeyValid = false;  // a pre-key snapshot from before the load is stale
     RefreshLcdAfterStateLoad();
@@ -538,6 +570,7 @@ bool LoadStateFromFile(const char *path) {
     if (n == 0) return false;
     std::vector<uint8_t> buf;
     if (!ReadFileBytes(path, buf) || buf.size() != n) return false;
+    if (StateIsBrkTrap(&buf[0], n)) return false;
     if (!retro_unserialize(&buf[0], n)) return false;
     g_preKeyValid = false;
     RefreshLcdAfterStateLoad();
@@ -591,6 +624,7 @@ bool LoadSnapshotPairFromFile(const char *statePath, const char *flashPath) {
     std::vector<uint8_t> stateBuf, flashBuf;
     if (!ReadFileBytes(statePath, stateBuf) || stateBuf.size() != n) return false;
     if (!ReadFileBytes(flashPath, flashBuf) || flashBuf.size() != FLASH_SIZE) return false;
+    if (StateIsBrkTrap(&stateBuf[0], n)) return false;
     if (!retro_unserialize(&stateBuf[0], n)) return false;
     g_preKeyValid = false;
     // Apply the snapshot flash before the redraw frame: RefreshLcdAfterStateLoad
@@ -658,12 +692,14 @@ bool SaveSnapshotAtomic(const char *statePath, const char *flashPath) {
     if (n == 0) return false;
     std::vector<uint8_t> state(n);
     if (!retro_serialize(&state[0], n)) return false;
+    if (StateIsBrkTrap(&state[0], n)) return false;
     return SaveSnapshotPair(state, statePath, flashPath);
 }
 
 bool SavePreKeySnapshotAtomic(const char *statePath, const char *flashPath) {
     if (!g_preKeyValid || g_preKeyState.empty() ||
         g_preKeyState.size() != StateSize()) return false;
+    if (StateIsBrkTrap(&g_preKeyState[0], g_preKeyState.size())) return false;
     // Only consume a snapshot captured within 600 emulated frames of the exit
     // key (10s at 1x, ~2.5s wall at 4x speedUp); a BRK reaching SHUTDOWN much
     // later must not resurrect an old CPU state, while a slow exit animation
@@ -685,7 +721,22 @@ extern "C" bool LWBK4980StateLooksValid(const char *path) {
     size_t n = StateSize();
     if (n == 0) return FileExists(path);  // core not initialized yet; size unknown
     size_t got = 0;
-    return FileSize(path, got) && got == n;
+    if (!FileSize(path, got) || got != n) return false;
+    // Reject a state sitting on the 0x0260 BRK trap (same check as the
+    // loaders) without reading the whole 32 KiB payload on the main thread.
+    if (n < 0x8002) return true;
+    FILE *f = std::fopen(path, "rb");
+    if (!f) return false;
+    uint8_t ram260 = 0, pcLo = 0, pcHi = 0;
+    bool ok = std::fseek(f, 0x260, SEEK_SET) == 0 &&
+              std::fread(&ram260, 1, 1, f) == 1 &&
+              std::fseek(f, 0x8000, SEEK_SET) == 0 &&
+              std::fread(&pcLo, 1, 1, f) == 1 &&
+              std::fread(&pcHi, 1, 1, f) == 1;
+    std::fclose(f);
+    if (!ok) return false;
+    uint16_t pc = (uint16_t)(pcLo | ((uint16_t)pcHi << 8));
+    return !(pc == 0x0260 && ram260 == 0x00);
 }
 
 extern "C" bool LWBK4980FlashLooksValid(const char *path) {

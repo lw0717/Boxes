@@ -165,7 +165,15 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
     for (NSDictionary *entry in [self poolEntries]) {
         NSString *ext = [entry[@"name"] pathExtension].lowercaseString;
         LWWQXMachineType entryMachine = (LWWQXMachineType)[entry[@"machine"] integerValue];
-        if (entryMachine == machine && [exts containsObject:ext]) [result addObject:entry];
+        if (entryMachine != machine || ![exts containsObject:ext]) continue;
+        // A pool entry attributed to a specific slot must only be offered for
+        // that slot: 4980 8.BIN and E.BIN are both BK4980 .bin files, so an
+        // extension-only check would offer E.BIN for the 8.BIN picker (a
+        // swapped pair can hang core init). Entries without slot metadata
+        // (legacy orphans) still fall back to extension matching.
+        NSSet<NSString *> *slots = entry[@"slots"];
+        if (slots.count && ![slots containsObject:slot]) continue;
+        [result addObject:entry];
     }
     return [result copy];
 }
@@ -496,6 +504,7 @@ static NSString *LWHexSHA256Digest(const unsigned char digest[CC_SHA256_DIGEST_L
             @"name": name,
             @"kind": [self firmwareKindForPoolName:name slots:slots referenced:referenced],
             @"machine": @([self machineForPoolName:name slots:slots]),
+            @"slots": [slots copy] ?: [NSSet set],
             @"size": size,
             @"refCount": @(owners.count),
             @"referenced": @(referenced),

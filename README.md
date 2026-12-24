@@ -9,7 +9,7 @@
 | NC1020 模拟器核心 | [rainyx/NC1020](https://github.com/rainyx/NC1020) | `Boxes/NC1020/nc1020.cpp/.h` fork 自该仓库 |
 | NC3000 模拟器核心 | [yao90s/WQX-NC3000-Emulator](https://github.com/yao90s/WQX-NC3000-Emulator) | `Boxes/NC3000/src_nc3000/`，vendored 于 commit `3865a5f`；上游内核基于 [wangyu-/NC2000](https://github.com/wangyu-/NC2000) |
 | SPCE061A（凌阳 µ'nSP）语音 DSP | [yao90s/WQX-SPCE061-Emulator](https://github.com/yao90s/WQX-SPCE061-Emulator) | `Boxes/NC3000/spce061a/`，vendored 于 commit `0298359` |
-| BBK4980 模拟器核心 | [iyzsong/gam4980](https://codeberg.org/iyzsong/gam4980)（原始上游） | `Boxes/BBK4980/src/`，vendored 自 ThisBoringWorld 镜像 `main` commit `eeaa531`，核心源码未修改 |
+| BBK4980 模拟器核心 | [iyzsong/gam4980](https://codeberg.org/iyzsong/gam4980)（原始上游） | `Boxes/BBK4980/src/`，vendored 自 ThisBoringWorld 镜像 `main` commit `eeaa531`，含少量本地安全补丁（见 `Boxes/BBK4980/README.md`） |
 
 NC3000 相关代码整条链为 GPL（核心 GPL-3.0、DSP GPL-2.0-or-later），BBK4980 的 gam4980 核心为 GPL-3.0-or-later；本项目按 GPL-3.0 衍生作品处理。许可证与上游补丁说明见 [`Boxes/NC3000/README.md`](Boxes/NC3000/README.md) 与 [`Boxes/BBK4980/README.md`](Boxes/BBK4980/README.md)。
 

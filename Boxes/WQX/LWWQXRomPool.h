@@ -114,6 +114,7 @@ FOUNDATION_EXPORT NSString * const LWWQXRomSlotGAM;     // BBK4980 .gam game/dat
 ///   @"name"        -> pool file name
 ///   @"kind"        -> human-readable firmware type without model name (ROM 固件 / NAND 系统固件 / ...)
 ///   @"machine"     -> NSNumber wrapping LWWQXMachineType
+///   @"slots"       -> NSSet<NSString *> of LWWQXRomSlot* attributing this file
 ///   @"size"        -> NSNumber, file size in bytes
 ///   @"refCount"    -> NSNumber, number of archives referencing this file
 ///   @"referenced"  -> NSNumber BOOL (refCount > 0)

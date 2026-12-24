@@ -37,6 +37,34 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     BOOL _gamLoaded;
 }
 
+- (BOOL)coreInitialized {
+    return _initialized;
+}
+
+- (void)handleShutdownIfNeeded {
+    if (!_initialized || _shutdownLogged || !wqx::bk4980::ShutdownRequested()) return;
+    _shutdownLogged = YES;
+    NSLog(@"lw0717: BK4980 core requested shutdown");
+    // Persist the screen from just before the exit key as the AUTO snapshot,
+    // so the next launch resumes where the user left off (e.g. the game's
+    // title/select page) instead of the post-BRK CPU state (PC=0x0260 would
+    // exit again).
+    NSString *base = [self documentsBase];
+    NSString *rel = self.archive.autoStatesPath;
+    std::string statePath = LWAbsolutePath4980(base, rel);
+    std::string flashPath = LWAbsolutePath4980(
+        base, [self.archive flashOverlayPathForStatePath:rel]);
+    BOOL preKeySaved = wqx::bk4980::SavePreKeySnapshotAtomic(
+        statePath.c_str(), flashPath.c_str());
+    NSLog(@"lw0717: BK4980 pre-exit snapshot saved=%d", (int)preKeySaved);
+    LWWQXMachineBackend *backend = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:LWWQXBackendDidRequestShutdownNotification
+                          object:backend];
+    });
+}
+
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {
     if (self = [super initWithArchive:archive]) {
         ++sBK4980LiveInstances;
@@ -141,34 +169,19 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     // Stop feeding frames and ask the UI to dismiss the emulator instead of
     // leaving a frozen LCD.
     if (wqx::bk4980::ShutdownRequested()) {
-        if (!_shutdownLogged) {
-            NSLog(@"lw0717: BK4980 core requested shutdown");
-            _shutdownLogged = YES;
-            // Persist the screen from just before the exit key as the AUTO
-            // snapshot, so the next launch resumes where the user left off
-            // (e.g. the game's title/select page) instead of either the old
-            // save or the post-BRK CPU state (PC=0x0260 would exit again).
-            NSString *base = [self documentsBase];
-            NSString *rel = self.archive.autoStatesPath;
-            std::string statePath = LWAbsolutePath4980(base, rel);
-            std::string flashPath = LWAbsolutePath4980(
-                base, [self.archive flashOverlayPathForStatePath:rel]);
-            BOOL preKeySaved = wqx::bk4980::SavePreKeySnapshotAtomic(
-                statePath.c_str(), flashPath.c_str());
-            NSLog(@"lw0717: BK4980 pre-exit snapshot saved=%d", (int)preKeySaved);
-            LWWQXMachineBackend *backend = self;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [[NSNotificationCenter defaultCenter]
-                    postNotificationName:LWWQXBackendDidRequestShutdownNotification
-                                  object:backend];
-            });
-        }
+        [self handleShutdownIfNeeded];
         return;
     }
     // The bridge accumulates sub-frame time across 20ms slices; speedUp runs
     // 4x as many emulated milliseconds, matching NC3000's 4x setting.
     size_t effective = self.speedUp ? milliseconds * 4 : milliseconds;
     wqx::bk4980::RunTimeSliceMs((int)effective);
+    // A BRK can occur inside this slice. Handle it immediately so a
+    // suspend/power/pop path cannot stop the runner before the pre-key AUTO
+    // snapshot is written (which would otherwise save the post-BRK trap).
+    if (wqx::bk4980::ShutdownRequested()) {
+        [self handleShutdownIfNeeded];
+    }
 }
 
 - (void)setKeyImpl:(uint8_t)keyCode down:(BOOL)down {
@@ -244,6 +257,16 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     std::string path = LWAbsolutePath4980(base, relativeStatePath);
     std::string flashPath = LWAbsolutePath4980(
         base, [self.archive flashOverlayPathForStatePath:relativeStatePath]);
+    // After BRK the live state sits on the 0x0260 exit trap. Saving it would
+    // make the next launch exit immediately, so prefer the pre-key snapshot
+    // (the screen before the exit key) when shutdown has been requested.
+    if (wqx::bk4980::ShutdownRequested()) {
+        if (wqx::bk4980::SavePreKeySnapshotAtomic(path.c_str(), flashPath.c_str())) {
+            return YES;
+        }
+        if (error) *error = LWBK4980SaveError(@"4980 已退出游戏，无法写入当前状态");
+        return NO;
+    }
     // Stage-then-commit both files: a failure leaves the old state/flash pair
     // intact instead of a new CPU/RAM snapshot paired with stale flash.
     if (!wqx::bk4980::SaveSnapshotAtomic(path.c_str(), flashPath.c_str())) {
@@ -261,8 +284,16 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     [self loadStateFromRelativePathImpl:self.archive.autoStatesPath];
 }
 
+- (void)saveStateImpl {
+    [self saveStateImplWithError:nil];
+}
+
 - (BOOL)saveStateImplWithError:(NSError **)error {
     return [self saveStateToRelativePathImpl:self.archive.statesPath error:error];
+}
+
+- (void)saveStateAutoImpl {
+    [self saveStateAutoImplWithError:nil];
 }
 
 - (BOOL)saveStateAutoImplWithError:(NSError **)error {
