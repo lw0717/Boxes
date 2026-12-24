@@ -10,6 +10,7 @@
 #import <XCTest/XCTest.h>
 #import "LWWQXMachineBackend.h"
 #import "LWWQXMachineBackend+Subclassing.h"
+#import "LWWQXLCDView.h"
 #import <string.h>
 #include <stdatomic.h>
 
@@ -18,6 +19,7 @@
     BOOL _grey;
     atomic_bool _sleeping;
 }
+@property (nonatomic, assign) BOOL failNextCopy;
 - (void)setLCDByte:(uint8_t)value at:(size_t)index;
 - (void)setGreyMode:(BOOL)grey;
 - (void)setMachineSleeping:(BOOL)sleeping;
@@ -47,6 +49,14 @@
 - (BOOL)hasSavedStateImpl { return NO; }
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames { return 0; }
 - (uint32_t)audioSampleRateImpl { return 0; }
+
+- (BOOL)copyLcdBuffer:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode {
+    if (_failNextCopy) {
+        _failNextCopy = NO;
+        return NO;
+    }
+    return [super copyLcdBuffer:buffer greyMode:outGreyMode];
+}
 
 - (BOOL)copyLcdBufferImpl:(uint8_t *)buffer greyMode:(BOOL *)outGreyMode {
     size_t bytes = _grey ? LWWQX_LCD_MAX_BYTES : 1600;
@@ -190,6 +200,32 @@
     [self.backend acknowledgeLcdChangesWithBuffer:stale greyMode:grey];
     XCTAssertTrue([self.backend hasLcdChanges],
                   @"a stale acknowledge must not swallow a newer change");
+}
+
+/// A fresh LCDView (e.g. after switching keyboard layouts) has no cached frame
+/// to fall back on. If its first copyLcdBuffer: fails, it must schedule a
+/// retry so a static screen does not stay blank indefinitely.
+- (void)testFreshLCDViewRetriesInitialDrawAfterFailedCopy {
+    [self.backend setLCDByte:0xFF at:0];
+    self.backend.failNextCopy = YES;
+
+    LWWQXLCDView *lcd = [[LWWQXLCDView alloc] initWithFrame:CGRectMake(0, 0, 160, 80)];
+    lcd.backend = self.backend;
+    XCTAssertFalse([[lcd valueForKey:@"_lastDrawValid"] boolValue]);
+
+    [lcd drawRect:lcd.bounds];
+    XCTAssertFalse([[lcd valueForKey:@"_lastDrawValid"] boolValue],
+                   @"failed first copy must not mark the frame valid");
+
+    XCTestExpectation *retry = [self expectationWithDescription:@"initial draw retry"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ [retry fulfill]; });
+    [self waitForExpectationsWithTimeout:1.0 handler:nil];
+    XCTAssertTrue(lcd.layer.needsDisplay, @"fresh view must schedule a redraw retry");
+
+    [lcd drawRect:lcd.bounds];
+    XCTAssertTrue([[lcd valueForKey:@"_lastDrawValid"] boolValue],
+                  @"retry must draw a valid frame once the copy succeeds");
 }
 
 @end

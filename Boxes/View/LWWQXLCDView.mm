@@ -319,6 +319,19 @@
         [self drawLCDFrameWithSize:size sleeping:sleeping];
         _lastMachineSleeping = sleeping;
         _lastDrawSize = size;
+        if (!_lastDrawValid) {
+            // A freshly created/rebuilt view has no cached frame to fall back
+            // on, so a failed tryLock leaves a blank LCD with no redraw
+            // scheduled while the emulated screen is static (e.g. right after
+            // switching keyboard layouts). Retry once the core lock is free;
+            // 16ms is deliberately off the runner's 20ms slice period to avoid
+            // phase-locking onto the locked window.
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.016 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                [weakSelf setNeedsDisplay];
+            });
+        }
         return;
     }
     // Tell the backend this frame is consumed.  The method re-checks the

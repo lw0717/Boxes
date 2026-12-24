@@ -318,10 +318,12 @@
 
 - (void)switchScreenLayout {
     self.defaultScreenView = !self.defaultScreenView;
+    LWScreenStyle style = [self getScreenStyle];
+    _appliedScreenStyle = style;
     if (self.defaultScreenView) {
-        self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
+        self.screenView = [[LWWQXDefaultScreenView alloc] initWithFrame:CGRectZero style:style machine:self.archive.machine delegate:self];
     } else {
-        self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:[self getScreenStyle] machine:self.archive.machine delegate:self];
+        self.screenView = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero style:style machine:self.archive.machine delegate:self];
     }
     [self applyCustomKeyStateTitles];
 }

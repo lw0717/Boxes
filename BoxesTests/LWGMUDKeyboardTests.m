@@ -283,6 +283,14 @@
     XCTAssertNotNil([self viewOfClass:[LWWQXDefaultScreenView class] inView:vc.view]);
     XCTAssertNil([self viewOfClass:[LWWQXGMUDScreenView class] inView:vc.view]);
 
+    // Force a stale _appliedScreenStyle: switchScreenLayout must resync it to
+    // the style of the newly created screenView, otherwise viewDidLayoutSubviews
+    // redundantly calls setStyle: and rebuilds constraints on the next layout.
+    NSInteger actualStyle = [[vc valueForKey:@"_appliedScreenStyle"] integerValue];
+    NSInteger staleStyle = (actualStyle == LWScreenStylePortrait)
+        ? LWScreenStyleLandscape : LWScreenStylePortrait;
+    [vc setValue:@(staleStyle) forKey:@"_appliedScreenStyle"];
+
     // Exercise the real 切换 custom key path from the delegate protocol.
     id<LWKeyboardViewDelegate> keyboardTarget = (id<LWKeyboardViewDelegate>)vc;
     [keyboardTarget keyboardView:nil didKeyup:kWQXCustomKeyCodeSwitch];
@@ -291,11 +299,13 @@
     XCTAssertNotNil(gmud);
     XCTAssertEqual(gmud.machine, 2);
     XCTAssertFalse([self hasAmbiguousLayoutInView:gmud]);
+    XCTAssertEqual([[vc valueForKey:@"_appliedScreenStyle"] integerValue], actualStyle);
 
     [keyboardTarget keyboardView:nil didKeyup:kWQXCustomKeyCodeSwitch];
     [self.window layoutIfNeeded];
     XCTAssertNil([self viewOfClass:[LWWQXGMUDScreenView class] inView:vc.view]);
     XCTAssertNotNil([self viewOfClass:[LWWQXDefaultScreenView class] inView:vc.view]);
+    XCTAssertEqual([[vc valueForKey:@"_appliedScreenStyle"] integerValue], actualStyle);
 }
 
 @end
