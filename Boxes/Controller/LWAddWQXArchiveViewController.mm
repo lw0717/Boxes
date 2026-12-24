@@ -26,8 +26,6 @@
 @property (nonatomic, strong) LWWQXArchive *archive;
 /// 编辑模式下的原始名字（config.json 的 key）；为空表示新增模式。
 @property (nonatomic, copy) NSString *originalName;
-/// 编辑模式下的原始 .gam 名称，用于检测更换游戏后清理旧存档/闪存。
-@property (nonatomic, copy, nullable) NSString *originalGamName;
 /// 切换机型时暂存各机型的文件名配置，切回来不会丢失用户自定义文件名。
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSDictionary *> *machineConfigs;
 
@@ -51,7 +49,6 @@
         // Work on a copy so cancelling the edit leaves the stored archive untouched.
         self.archive = [[LWWQXArchive alloc] initWithDictionary:archive.toDictionary];
         self.originalName = archive.name;
-        self.originalGamName = archive.gamName;
         self.machineConfigs = [NSMutableDictionary dictionary];
     }
     return self;
@@ -172,20 +169,6 @@
         [MBProgressHUD lw_showMessageThenHide:@"保存失败，请重试" toView:self.view];
         return;
     }
-    // Swapping/removing the .gam invalidates every saved state and the live
-    // flash image: their sidecars still contain the previous game's flash,
-    // which would be layered over the newly loaded .gam on next launch.
-    if (self.originalName.length &&
-        ![(self.originalGamName ?: @"") isEqualToString:(self.archive.gamName ?: @"")]) {
-        NSFileManager *fm = [NSFileManager defaultManager];
-        NSMutableArray<NSString *> *stale = [NSMutableArray array];
-        [stale addObjectsFromArray:[self.archive allSnapshotRelativePaths]];
-        [stale addObject:self.archive.bk4980FlashPath];
-        for (NSString *relative in stale) {
-            if (!relative.length) continue;
-            [fm removeItemAtPath:[documentPath stringByAppendingPathComponent:relative] error:nil];
-        }
-    }
     [self.navigationController popViewControllerAnimated:YES];
 }
 
@@ -230,9 +213,19 @@
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 1 && self.archive.machine == LWWQXMachineTypeBK4980) {
-        return @"添加 .gam 后启动会直接进入游戏，不经过学习机系统菜单（功能区也会隐藏）；不添加则以完整学习机启动。";
+        return @"带 .gam 时启动会直接进入游戏，不经过学习机系统菜单（功能区也会隐藏）；不带 .gam 则以完整学习机启动。";
     }
     return nil;
+}
+
+/// 文件行的右侧说明。编辑模式下文件不可更换，缺失时不再显示可点击的“选择”；
+/// 可选文件缺失显示“未添加”，必填 ROM 缺失显示“缺失”。
+- (NSString *)fileRowDetailTextForSelected:(BOOL)selected optional:(BOOL)optional {
+    if (self.originalName.length) {
+        if (selected) return @"已选择";
+        return optional ? @"未添加" : @"缺失";
+    }
+    return selected ? @"已选择" : @"选择";
 }
 
 - (nonnull UITableViewCell *)tableView:(nonnull UITableView *)tableView cellForRowAtIndexPath:(nonnull NSIndexPath *)indexPath {
@@ -245,6 +238,7 @@
     cell.accessoryView = nil;
     cell.textLabel.text = nil;
     cell.detailTextLabel.text = nil;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     if (indexPath.section == 0) {
         if (indexPath.row == 0) {
             cell.textLabel.text = @"名字";
@@ -293,25 +287,28 @@
             cell.accessoryView = self.mutedSwitch;
         }
     } else if (indexPath.section == 1) {
+        if (self.originalName.length) {
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        }
         if (indexPath.row == 0) {
             if (self.archive.machine == LWWQXMachineTypeBK4980) cell.textLabel.text = @"8.BIN 字体 ROM";
             else cell.textLabel.text = self.archive.machine == LWWQXMachineTypeNC3000 ? @"NOR 文件 (*.nor)" : @"bin 文件 (*.bin)";
-            cell.detailTextLabel.text = self.addRom ? @"已选择" : @"选择";
+            cell.detailTextLabel.text = [self fileRowDetailTextForSelected:self.addRom optional:NO];
         } else if (indexPath.row == 1) {
             if (self.archive.machine == LWWQXMachineTypeBK4980) cell.textLabel.text = @"E.BIN 系统 ROM";
             else cell.textLabel.text = self.archive.machine == LWWQXMachineTypeNC3000 ? @"NAND 文件 (*.nand)" : @"fls 文件 (*.fls)";
-            cell.detailTextLabel.text = self.addSecond ? @"已选择" : @"选择";
+            cell.detailTextLabel.text = [self fileRowDetailTextForSelected:self.addSecond optional:NO];
         } else if (indexPath.row == 2) {
             if (self.archive.machine == LWWQXMachineTypeBK4980) {
                 cell.textLabel.text = @"游戏资料 .gam（可选）";
-                cell.detailTextLabel.text = self.addGam ? @"已选择" : @"选择";
+                cell.detailTextLabel.text = [self fileRowDetailTextForSelected:self.addGam optional:YES];
             } else {
                 cell.textLabel.text = @"nand0 文件（可选）";
-                cell.detailTextLabel.text = self.addNand0 ? @"已选择" : @"选择";
+                cell.detailTextLabel.text = [self fileRowDetailTextForSelected:self.addNand0 optional:YES];
             }
         } else if (indexPath.row == 3) {
             cell.textLabel.text = @"061 固件（可选，发音）";
-            cell.detailTextLabel.text = self.addDsp ? @"已选择" : @"选择";
+            cell.detailTextLabel.text = [self fileRowDetailTextForSelected:self.addDsp optional:YES];
         }
     }
     cell.accessibilityIdentifier = [NSString stringWithFormat:@"archive.add.row.%ld.%ld",
@@ -346,6 +343,11 @@
             [self mutedChanged:self.mutedSwitch];
         }
     } else if (indexPath.section == 1) {
+        // 编辑模式下固件与 .gam 均绑定在档案上，不允许更换。
+        if (self.originalName.length) {
+            [MBProgressHUD lw_showMessageThenHide:@"编辑模式不能更换文件" toView:self.view];
+            return;
+        }
         [self.textField resignFirstResponder];
         if (self.textField.text.length == 0) {
             [MBProgressHUD lw_showMessageThenHide:@"请先输入名字" toView:self.view];
