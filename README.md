@@ -73,9 +73,9 @@ NC3000 参考核心的 headless / 桥接冒烟测试见 [`Boxes/NC3000/README.md
 自动化测试（无需真机 / 签名）：
 
 ```bash
-bash tools/run_tests.sh                 # 默认只跑单测（约 25s，改代码后快速验证）
+bash tools/run_tests.sh                 # 默认只跑单测（预热后约 10s，改代码后快速验证）
 bash tools/run_tests.sh --ui            # 追加 UI 测试（约 2 min，全量验收）
-bash tools/run_tests.sh --filter LWWQXRomPoolTests  # 只跑指定测试类/用例
+bash tools/run_tests.sh --filter LWWQXRomPoolTests  # 只跑指定测试类/用例（约 5s）
 bash tools/run_tests.sh --core          # 追加三机型 headless 核心回归（需自备 Rom/）
 bash tools/run_core_regression.sh       # 三机型黄金帧哈希 + 存档/按键/时间基准回归
 ```
