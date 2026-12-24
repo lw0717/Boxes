@@ -13,6 +13,20 @@
 #import <QuartzCore/QuartzCore.h>
 #import "LWAutolayout.h"
 
+static CGFloat const LWGMUDStackSpacing = 4.0;
+static CGFloat const LWGMUDRightPanel3ColWidthFactor = 0.34;
+static CGFloat const LWGMUDRightPanel2ColWidthFactor = 0.22;
+static CGFloat const LWGMUDMinSupportedScreenWidth = 320.0;
+static CGFloat const LWGMUDMinButtonFontSize = 10.0;
+
+// Narrowest 3x2 cell on a 320pt screen (~33.6pt); leave extra room so longer
+// Latin labels like "PgUp"/"PgDn" also clear the round button's curved edges.
+static CGFloat LWGMUDSafeCellTextWidth(void) {
+    CGFloat cellWidth = (LWGMUDRightPanel3ColWidthFactor * LWGMUDMinSupportedScreenWidth
+                         - 2.0 * LWGMUDStackSpacing) / 3.0;
+    return cellWidth - 5.0;
+}
+
 @interface LWGMUDKeyboardView ()
 - (UIStackView *)lw_horizontalStack;
 - (UIStackView *)lw_verticalStack;
@@ -43,10 +57,11 @@
         NSUInteger rows = (items.count + columns - 1) / columns;
 
         // Panels scale with the available area instead of using fixed pixels.
-        // Keep right-panel cells square so the round gmud_arrow_btn_* images
-        // never stretch into ovals: 3x2 -> 0.34 x 0.62, 2x2 -> 0.22 x 0.22
-        // (both give ~0.105 of the keyboard width per cell).
-        CGFloat rightWidthFactor = (columns == 3) ? 0.34 : 0.22;
+        // Keep right-panel cells close to square so the round gmud_arrow_btn_*
+        // images never stretch into obvious ovals: 3x2 -> 0.34 x 0.62
+        // (~1.06 width/height ratio), 2x2 -> 0.22 x 0.22 (exact squares).
+        CGFloat rightWidthFactor = (columns == 3)
+            ? LWGMUDRightPanel3ColWidthFactor : LWGMUDRightPanel2ColWidthFactor;
         CGFloat rightHeightFactor = (columns == 3) ? 0.62 : 1.0;
         UIView *leftPanel = [[UIView alloc] initWithFrame:CGRectZero];
         UIView *rightPanel = [[UIView alloc] initWithFrame:CGRectZero];
@@ -137,7 +152,7 @@
     stack.axis = UILayoutConstraintAxisHorizontal;
     stack.distribution = UIStackViewDistributionFillEqually;
     stack.alignment = UIStackViewAlignmentFill;
-    stack.spacing = 4.0;
+    stack.spacing = LWGMUDStackSpacing;
     return stack;
 }
 
@@ -146,7 +161,7 @@
     stack.axis = UILayoutConstraintAxisVertical;
     stack.distribution = UIStackViewDistributionFillEqually;
     stack.alignment = UIStackViewAlignmentFill;
-    stack.spacing = 4.0;
+    stack.spacing = LWGMUDStackSpacing;
     return stack;
 }
 
@@ -161,7 +176,16 @@
     [button setTitle:title forState:UIControlStateNormal];
     [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [button setTitleColor:[UIColor whiteColor] forState:UIControlStateHighlighted];
-    button.titleLabel.font = [UIFont boldSystemFontOfSize:14.0f];
+    // Longer Latin labels such as "PgUp"/"PgDn" (~37pt at 14pt bold) would
+    // overflow a narrow 3x2 cell, so scale down with a legibility floor.
+    UIFont *font = [UIFont boldSystemFontOfSize:14.0f];
+    CGFloat textWidth = [title sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    CGFloat maxTextWidth = LWGMUDSafeCellTextWidth();
+    if (textWidth > maxTextWidth) {
+        CGFloat scaledSize = MAX(14.0f * (maxTextWidth / textWidth), LWGMUDMinButtonFontSize);
+        font = [UIFont boldSystemFontOfSize:scaledSize];
+    }
+    button.titleLabel.font = font;
     [button setBackgroundImage:[UIImage imageNamed:@"gmud_arrow_btn_normal"] forState:UIControlStateNormal];
     [button setBackgroundImage:[UIImage imageNamed:@"gmud_arrow_btn_highlighted"] forState:UIControlStateHighlighted];
     return button;

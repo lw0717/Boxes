@@ -112,11 +112,12 @@
     NSArray<NSNumber *> *expectedCodes = @[
         @(0x35), @(0x38), @(0x37), @(0x39),   // 上/下/左/右
         @(0x2F), @(0x2E),                     // 输入/跳出
+        @(0x3A), @(0x3B),                     // PgUp/PgDn
         @(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)
     ];
     NSSet<NSNumber *> *expected = [NSSet setWithArray:expectedCodes];
     XCTAssertEqualObjects(tags, expected);
-    XCTAssertEqual(tags.count, 8);
+    XCTAssertEqual(tags.count, 10);
     XCTAssertFalse([tags containsObject:@(0)], @"no empty placeholder buttons");
 }
 
@@ -200,35 +201,36 @@
     CGFloat ratio = screen.lcdView.bounds.size.height / MAX(screen.lcdView.bounds.size.width, 1.0);
     XCTAssertEqualWithAccuracy(ratio, 96.0 / 159.0, 0.01, @"4980 LCD must keep 159x96 aspect");
 
-    // Round gmud_arrow_btn_* backgrounds must not stretch into ovals.
-    for (NSNumber *tag in @[@(0x2F), @(0x2E), @(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)]) {
+    // Round gmud_arrow_btn_* backgrounds must stay close to square.
+    for (NSNumber *tag in @[@(0x2F), @(0x2E), @(0x3A), @(0x3B),
+                            @(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)]) {
         UIButton *btn = [self buttonWithTag:tag.integerValue inView:screen];
         XCTAssertNotNil(btn, @"missing 4980 GMUD button %@", tag);
         CGFloat w = btn.bounds.size.width;
         CGFloat h = btn.bounds.size.height;
         XCTAssertGreaterThan(w, 0);
-        XCTAssertEqualWithAccuracy(w, h, 1.0, @"4980 GMUD button %@ should be square, got %.1fx%.1f", tag, w, h);
+        XCTAssertEqualWithAccuracy(w / MAX(h, 1.0), 1.0, 0.1,
+                                   @"4980 GMUD button %@ should be near square, got %.1fx%.1f", tag, w, h);
     }
 
-    // 2x2 display order: (返回, 切换) above (确定, 保存).
-    CGPoint (^centerInScreen)(NSInteger) = ^CGPoint(NSInteger tag) {
-        UIButton *b = [self buttonWithTag:tag inView:screen];
-        return [screen convertPoint:b.center fromView:b.superview];
-    };
-    CGPoint back = centerInScreen(0x2E);
-    CGPoint toggle = centerInScreen(kWQXCustomKeyCodeSwitch);
-    CGPoint enter = centerInScreen(0x2F);
-    CGPoint save = centerInScreen(kWQXCustomKeyCodeSave);
-    XCTAssertLessThan(back.y, enter.y);
-    XCTAssertLessThan(toggle.y, save.y);
-    XCTAssertLessThan(back.x, toggle.x);
-    XCTAssertLessThan(enter.x, save.x);
+    // 3x2 display order: (返回, PgUp, 切换) above (确定, PgDn, 保存).
+    NSArray<NSString *> *expectedRight = @[
+        [NSString stringWithFormat:@"返回@%zd", (NSInteger)0x2E],
+        [NSString stringWithFormat:@"PgUp@%zd", (NSInteger)0x3A],
+        [NSString stringWithFormat:@"切换@%zd", (NSInteger)kWQXCustomKeyCodeSwitch],
+        [NSString stringWithFormat:@"确定@%zd", (NSInteger)0x2F],
+        [NSString stringWithFormat:@"PgDn@%zd", (NSInteger)0x3B],
+        [NSString stringWithFormat:@"保存@%zd", (NSInteger)kWQXCustomKeyCodeSave]
+    ];
+    XCTAssertEqualObjects([self rightPanelSignaturesInView:screen], expectedRight);
 
-    // 4980 direction keys must forward verbatim — no NC1020 0x30 (digit 9) injection.
+    // 4980 keys must forward verbatim — no NC1020 0x30 (digit 9) injection.
     [screen keyboardView:nil didKeydown:0x35];
     [screen keyboardView:nil didKeyup:0x35];
-    XCTAssertEqualObjects(delegate.downCodes, @[@(0x35)]);
-    XCTAssertEqualObjects(delegate.upCodes, @[@(0x35)]);
+    [screen keyboardView:nil didKeydown:0x3A];
+    [screen keyboardView:nil didKeyup:0x3A];
+    XCTAssertEqualObjects(delegate.downCodes, (@[@(0x35), @(0x3A)]));
+    XCTAssertEqualObjects(delegate.upCodes, (@[@(0x35), @(0x3A)]));
 
     // NC1020 still gets the 0x30 speed-up key alongside its direction key.
     LWGMUDTestDelegate *nc1020Delegate = [[LWGMUDTestDelegate alloc] init];
@@ -238,6 +240,35 @@
                                                                           delegate:nc1020Delegate];
     [nc1020Screen keyboardView:nil didKeydown:0x1A];
     XCTAssertEqualObjects(nc1020Delegate.downCodes, (@[@(0x30), @(0x1A)]));
+}
+
+/// On a 320pt-wide phone, 3x2 cells are ~33.6pt; Latin titles like PgUp/PgDn
+/// must shrink to fit instead of being truncated.
+- (void)testBK4980GMUDCompactScreenLabelsFitButtons {
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 568)];
+    LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:container.bounds
+                                                                      style:LWScreenStylePortrait
+                                                                    machine:2
+                                                                   delegate:[[LWGMUDTestDelegate alloc] init]];
+    [container addSubview:screen];
+    [container layoutIfNeeded];
+
+    for (NSNumber *tag in @[@(0x2E), @(0x3A), @(kWQXCustomKeyCodeSwitch),
+                            @(0x2F), @(0x3B), @(kWQXCustomKeyCodeSave)]) {
+        UIButton *btn = [self buttonWithTag:tag.integerValue inView:screen];
+        XCTAssertNotNil(btn, @"missing 4980 GMUD button %@", tag);
+        NSString *title = [btn titleForState:UIControlStateNormal];
+        CGFloat textWidth = [title sizeWithAttributes:@{NSFontAttributeName: btn.titleLabel.font}].width;
+        XCTAssertLessThanOrEqual(textWidth, btn.bounds.size.width - 2.0,
+                                 @"%@ label (%.1fpt) overflows its %.1fpt button on a 320pt screen",
+                                 title, textWidth, btn.bounds.size.width);
+        if ([title isEqualToString:@"PgUp"] || [title isEqualToString:@"PgDn"]) {
+            XCTAssertLessThan(btn.titleLabel.font.pointSize, 14.0,
+                              @"%@ should scale down on a 320pt screen", title);
+            XCTAssertGreaterThanOrEqual(btn.titleLabel.font.pointSize, 10.0,
+                                        @"%@ font must stay legible", title);
+        }
+    }
 }
 
 - (void)testBK4980RootViewCanToggleGMUDLayout {
