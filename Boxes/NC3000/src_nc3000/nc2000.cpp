@@ -168,7 +168,9 @@ bool load_state(){
 }
 
 // Size + header check matching load_state()'s accepted formats, without
-// reading the payload (for UI slot corruption hints).
+// reading the payload (for UI slot corruption hints). For the new format
+// load_state() accepts trailing bytes after the declared payload, so this
+// checks fsize >= 16 + payloadSize (minimum length), not exact length.
 bool state_file_looks_valid(const char* path){
 	if (!path || !*path) return false;
 	FILE* file = fopen(path, "rb");

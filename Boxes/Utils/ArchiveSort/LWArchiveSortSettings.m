@@ -41,8 +41,11 @@ static NSString * const LWArchiveSortAscendingUserDefaultsKey = @"LWArchiveSortA
         _mode = [self.class isValidMode:rawMode] ? (LWArchiveSortMode)rawMode : LWArchiveSortModeName;
 
         id storedAscending = [_defaults objectForKey:LWArchiveSortAscendingUserDefaultsKey];
-        // `objectForKey:` distinguishes "never set" from stored NO.
-        _ascending = storedAscending ? [_defaults boolForKey:LWArchiveSortAscendingUserDefaultsKey] : YES;
+        // `objectForKey:` distinguishes "never set" from stored NO. When only
+        // the mode was persisted externally, use that mode's natural default
+        // direction (Recent -> newest-first, others -> ascending).
+        BOOL defaultAscending = (_mode != LWArchiveSortModeRecent);
+        _ascending = storedAscending ? [_defaults boolForKey:LWArchiveSortAscendingUserDefaultsKey] : defaultAscending;
     }
     return self;
 }

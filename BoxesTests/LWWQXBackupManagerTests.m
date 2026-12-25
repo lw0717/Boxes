@@ -52,6 +52,43 @@
     XCTAssertEqualObjects([NSData dataWithContentsOfURL:[self path:@"rom_pool/abc.bin" under:output]], rom);
 }
 
+- (void)testHiddenFilesSkippedButPoolSlotSidecarsKept {
+    NSString *source = [self.scratch stringByAppendingPathComponent:@"hidden_source"];
+    NSString *output = [self.scratch stringByAppendingPathComponent:@"hidden_output"];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm createDirectoryAtPath:[source stringByAppendingPathComponent:@"rom_pool"]
+       withIntermediateDirectories:YES attributes:nil error:nil];
+    NSData *marker = [@"x" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *config = [@"{\"demo\":\"ok\"}" dataUsingEncoding:NSUTF8StringEncoding];
+    for (NSString *relative in @[@"config.json", @"rom_pool/abc.bin",
+                                 @"rom_pool/.deadbeef.slot", @"rom_pool/game.tmp",
+                                 @".DS_Store", @"rom_pool/.DS_Store",
+                                 @"rom_pool/archive_nc1020_auto.sts.tmp",
+                                 @"rom_pool/archive_nc1020_auto.sts.nor.tmp"]) {
+        NSData *payload = [relative isEqualToString:@"config.json"] ? config : marker;
+        XCTAssertTrue([payload writeToURL:[self path:relative under:source] atomically:YES]);
+    }
+
+    NSError *error = nil;
+    NSURL *zip = [self path:@"hidden.zip" under:self.scratch];
+    XCTAssertTrue([LWWQXBackupManager createZipAtURL:zip fromDirectory:[NSURL fileURLWithPath:source]
+                                               error:&error], @"%@", error);
+    XCTAssertTrue([LWWQXBackupManager extractZipAtURL:zip toDirectory:[NSURL fileURLWithPath:output]
+                                                error:&error], @"%@", error);
+
+    for (NSString *relative in @[@"config.json", @"rom_pool/abc.bin",
+                                 @"rom_pool/.deadbeef.slot", @"rom_pool/game.tmp"]) {
+        XCTAssertTrue([fm fileExistsAtPath:[output stringByAppendingPathComponent:relative]],
+                      @"%@ must survive backup/restore", relative);
+    }
+    for (NSString *relative in @[@".DS_Store", @"rom_pool/.DS_Store",
+                                 @"rom_pool/archive_nc1020_auto.sts.tmp",
+                                 @"rom_pool/archive_nc1020_auto.sts.nor.tmp"]) {
+        XCTAssertFalse([fm fileExistsAtPath:[output stringByAppendingPathComponent:relative]],
+                       @"%@ must be filtered out of backup", relative);
+    }
+}
+
 - (void)testRejectsBackupWithoutConfig {
     NSString *source = [self.scratch stringByAppendingPathComponent:@"noconfig"];
     [[NSFileManager defaultManager] createDirectoryAtPath:source withIntermediateDirectories:YES attributes:nil error:nil];

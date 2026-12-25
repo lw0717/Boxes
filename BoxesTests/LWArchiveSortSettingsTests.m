@@ -53,6 +53,20 @@
     XCTAssertTrue(reloaded.ascending);
 }
 
+- (void)testMissingAscendingUsesModeNaturalDefault {
+    // Only mode persisted (no ascending key): Recent must still default to
+    // 最近优先 (NO), other modes to ascending (YES).
+    [self.defaults setInteger:LWArchiveSortModeRecent forKey:@"LWArchiveSortMode"];
+    LWArchiveSortSettings *recent = [[LWArchiveSortSettings alloc] initWithDefaults:self.defaults];
+    XCTAssertEqual(recent.mode, LWArchiveSortModeRecent);
+    XCTAssertFalse(recent.ascending);
+
+    [self.defaults setInteger:LWArchiveSortModeMachine forKey:@"LWArchiveSortMode"];
+    LWArchiveSortSettings *machine = [[LWArchiveSortSettings alloc] initWithDefaults:self.defaults];
+    XCTAssertEqual(machine.mode, LWArchiveSortModeMachine);
+    XCTAssertTrue(machine.ascending);
+}
+
 - (void)testModeSwitchAppliesNaturalDefaultDirectionAndPersists {
     [self.settings setMode:LWArchiveSortModeMachine];
     XCTAssertEqual(self.settings.mode, LWArchiveSortModeMachine);

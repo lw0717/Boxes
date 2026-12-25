@@ -80,6 +80,19 @@ static BOOL LWIsSafeRelativePath(NSString *path) {
     return YES;
 }
 
+// Atomic snapshot/flash writes stage to <path>.tmp before rename, where <path>
+// is a snapshot or writable-flash file (.sts, .nor, .flash, .fls, .state).
+// Matching that pattern avoids dropping a user-imported ROM whose filename
+// merely happens to end in .tmp.
+static BOOL LWIsAtomicWriteTempFile(NSString *fileName) {
+    if (![fileName hasSuffix:@".tmp"]) return NO;
+    NSString *baseName = [fileName substringToIndex:fileName.length - 4];
+    NSString *ext = baseName.pathExtension.lowercaseString;
+    return [ext isEqualToString:@"sts"] || [ext isEqualToString:@"nor"] ||
+           [ext isEqualToString:@"flash"] || [ext isEqualToString:@"fls"] ||
+           [ext isEqualToString:@"state"];
+}
+
 static NSArray<NSString *> *LWRelativeFilesInDirectory(NSURL *directory) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSError *error = nil;
@@ -88,14 +101,24 @@ static NSArray<NSString *> *LWRelativeFilesInDirectory(NSURL *directory) {
     NSMutableArray<NSString *> *files = [NSMutableArray array];
     for (NSString *relative in subpaths) {
         if (!LWIsSafeRelativePath(relative)) continue;
-        if ([relative hasPrefix:@"."]) {
-            // Keep hidden ROM-pool slot sidecars (rom_pool/.<hash>.slot) so a
-            // restored orphan 4980 8.BIN/E.BIN keeps its model attribution.
-            NSArray<NSString *> *components = relative.pathComponents;
-            BOOL isPoolSidecar = components.count == 2 &&
-                [components[0] isEqualToString:[LWWQXRomPool poolDirectoryName]] &&
-                [components[1] hasPrefix:@"."] && [components[1] hasSuffix:@".slot"];
-            if (!isPoolSidecar) continue;
+        // Filter hidden components anywhere in the relative path (.DS_Store)
+        // and interrupted atomic-write temporaries, except ROM-pool
+        // slot sidecars (rom_pool/.<hash>.slot) so a restored orphan 4980
+        // 8.BIN/E.BIN keeps its model attribution.
+        NSArray<NSString *> *components = relative.pathComponents;
+        BOOL isPoolSidecar = components.count == 2 &&
+            [components[0] isEqualToString:[LWWQXRomPool poolDirectoryName]] &&
+            [components[1] hasPrefix:@"."] && [components[1] hasSuffix:@".slot"];
+        if (!isPoolSidecar) {
+            if (LWIsAtomicWriteTempFile(components.lastObject)) continue;  // interrupted atomic writes
+            BOOL hasHiddenComponent = NO;
+            for (NSString *component in components) {
+                if ([component hasPrefix:@"."]) {
+                    hasHiddenComponent = YES;
+                    break;
+                }
+            }
+            if (hasHiddenComponent) continue;
         }
         NSString *absolute = [directory.path stringByAppendingPathComponent:relative];
         BOOL isDirectory = NO;

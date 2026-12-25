@@ -110,9 +110,11 @@ void Reset();
 }  // namespace wqx
 
 /// Lightweight C-linkage UI integrity checks (main-thread safe, O(1) size
-/// checks with no full payload read): state file magic/version/length, and
-/// overlay header + exact file length (a missing overlay file is valid: it
-/// means pristine master flash).
+/// checks with no full payload read): state magic/version + minimum length
+/// (trailing bytes are accepted, matching load_state()), and overlay header +
+/// exact file length (a missing overlay file is valid: it means pristine
+/// master flash). Duplicate overlay page indices are only caught by the full
+/// LWValidateFlashOverlayFile() used on load.
 extern "C" bool LWNC3000StateLooksValid(const char *path);
 extern "C" bool LWNC3000FlashOverlayLooksValid(const char *path);
 
