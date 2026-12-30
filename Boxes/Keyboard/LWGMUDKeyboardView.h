@@ -12,8 +12,16 @@
 
 @interface LWGMUDKeyboardView : LWKeyboardView
 
-/// Creates the matching keyboard subclass.
+/// Creates the matching keyboard subclass for the given machine.
 + (instancetype)keyboardWithMachine:(LWWQXMachineType)machine frame:(CGRect)frame;
+
+/// Designated initializer; machine selects the hardware power keycode.
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine;
+
+@property (nonatomic, assign, readonly) LWWQXMachineType machine;
+
+/// Machine-specific power keycode, from LWWQXMachineBackend powerKeyCodeForMachine:.
+- (NSInteger)powerKeyCode;
 
 /// Subclasses override this to supply the direction keys, in order:
 /// up, down, left, right.  The base implementation is the NC1020/NC3000 set.

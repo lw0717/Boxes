@@ -12,6 +12,7 @@
 #import "LWWQXNC1020Machine.h"
 #import "LWWQXNC3000Machine.h"
 #import "LWWQXBK4980Machine.h"
+#import "LWKeyItem.h"
 
 @interface LWWQXMachineBackendFactoryTests : XCTestCase
 @end
@@ -49,6 +50,20 @@
     XCTAssertTrue([LWWQXMachineBackend isPowerKeyCode:0x00 machine:2]);
     XCTAssertFalse([LWWQXMachineBackend isPowerKeyCode:0x0F machine:2]);
     XCTAssertFalse([LWWQXMachineBackend isPowerKeyCode:0x44 machine:2]);
+}
+
+- (void)testPowerKeyCodeForMachineIsSingleSourceOfTruth {
+    XCTAssertEqual([LWWQXMachineBackend powerKeyCodeForMachine:0], 0x0F);
+    XCTAssertEqual([LWWQXMachineBackend powerKeyCodeForMachine:1], 0x44);
+    XCTAssertEqual([LWWQXMachineBackend powerKeyCodeForMachine:2], 0x00);
+    XCTAssertEqual([LWWQXMachineBackend powerKeyCodeForMachine:99], 0x0F,
+                   @"unknown machine codes should default to NC1020");
+    XCTAssertEqual([LWWQXMachineBackend powerKeyCodeForMachine:1], kWQXNC3000KeyPower,
+                   @"NC3000 power code must stay in sync with LWKeyItem.h");
+    for (NSNumber *machine in @[@(0), @(1), @(2)]) {
+        uint8_t code = [LWWQXMachineBackend powerKeyCodeForMachine:machine.integerValue];
+        XCTAssertTrue([LWWQXMachineBackend isPowerKeyCode:code machine:machine.integerValue]);
+    }
 }
 
 - (void)testLcdPixelSizesMatchHardware {

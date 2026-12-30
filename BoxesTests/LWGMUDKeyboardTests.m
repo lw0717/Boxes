@@ -129,12 +129,18 @@
         @(0x35), @(0x38), @(0x37), @(0x39),   // 上/下/左/右
         @(0x2F), @(0x2E),                     // 输入/跳出
         @(0x3A), @(0x3B),                     // PgUp/PgDn
+        @(0x00),                              // 电源 (KEY_ON_OFF)
         @(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)
     ];
     NSSet<NSNumber *> *expected = [NSSet setWithArray:expectedCodes];
     XCTAssertEqualObjects(tags, expected);
-    XCTAssertEqual(tags.count, 10);
-    XCTAssertFalse([tags containsObject:@(0)], @"no empty placeholder buttons");
+    XCTAssertEqual(tags.count, 11);
+    NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+    [self collectButtonsInView:keyboard into:buttons];
+    for (UIButton *button in buttons) {
+        XCTAssertGreaterThan([button titleForState:UIControlStateNormal].length, 0,
+                             @"no empty placeholder buttons");
+    }
 }
 
 - (void)collectButtonsInView:(UIView *)view into:(NSMutableArray<UIButton *> *)buttons {
@@ -171,16 +177,18 @@
 }
 
 - (void)testNC3000GMUDLayoutMatchesNC1020 {
-    NSArray<NSNumber *> *expectedCodes = @[
+    NSArray<NSNumber *> *sharedCodes = @[
         @(0x1A), @(0x1B), @(0x3F), @(0x1F),
         @(0x1D), @(0x3B), @(0x13), @(0x10),
         @(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)
     ];
-    NSSet<NSNumber *> *expected = [NSSet setWithArray:expectedCodes];
     LWGMUDKeyboardView *nc1020 = [LWGMUDKeyboardView keyboardWithMachine:0 frame:CGRectZero];
     LWGMUDKeyboardView *nc3000 = [LWGMUDKeyboardView keyboardWithMachine:1 frame:CGRectZero];
-    XCTAssertEqualObjects([NSSet setWithArray:[self buttonTagsInView:nc1020]], expected);
-    XCTAssertEqualObjects([NSSet setWithArray:[self buttonTagsInView:nc3000]], expected);
+    NSSet<NSNumber *> *expected1020 = [NSSet setWithArray:[sharedCodes arrayByAddingObject:@(0x0F)]];
+    NSSet<NSNumber *> *expected3000 = [NSSet setWithArray:
+        [sharedCodes arrayByAddingObject:@(kWQXNC3000KeyPower)]];
+    XCTAssertEqualObjects([NSSet setWithArray:[self buttonTagsInView:nc1020]], expected1020);
+    XCTAssertEqualObjects([NSSet setWithArray:[self buttonTagsInView:nc3000]], expected3000);
 
     // Labels and visual order must align too: (返回/飞行) above (确定/菜单).
     UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 400, 200)];
@@ -266,7 +274,7 @@
     [container addSubview:screen];
     [container layoutIfNeeded];
 
-    for (NSNumber *tag in @[@(0x2E), @(0x3A), @(0x2F), @(0x3B),
+    for (NSNumber *tag in @[@(0x2E), @(0x3A), @(0x2F), @(0x3B), @(0x00),
                             @(kWQXCustomKeyCodeSwitch), @(kWQXCustomKeyCodeSave)]) {
         UIButton *btn = [self buttonWithTag:tag.integerValue inView:screen];
         XCTAssertNotNil(btn, @"missing 4980 GMUD button %@", tag);
@@ -303,7 +311,7 @@
 
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         [self collectButtonsInView:keyboard into:buttons];
-        XCTAssertEqual(buttons.count, 10);
+        XCTAssertEqual(buttons.count, 11);
 
         BOOL landscapeLike = size.width >= size.height;
         CGFloat minDirSize = CGFLOAT_MAX;
@@ -415,12 +423,15 @@
     XCTAssertEqualWithAccuracy([[LWDisplaySettings sharedManager] gmudLCDScale], 1.0, 0.001);
 }
 
-/// 保存 sits in the top-left corner and 切换 in the top-right, clear of the
-/// D-pad/right panel and the top-centre LCD zoom controls, and forwards the
-/// expected key codes.
+/// 电源 - 存/读 sit side by side in the top-left corner and 切换 in the
+/// top-right, clear of the D-pad/right panel and the top-centre LCD zoom
+/// controls, and forward the expected machine-specific key codes.
 - (void)testGMUDCornerButtonsPositionedTopLeftAndTopRight {
-    for (NSNumber *machine in @[@(0), @(2)]) {
+    for (NSNumber *machine in @[@(0), @(1), @(2)]) {
         CGSize size = CGSizeMake(694, 353);
+        NSInteger expectedPowerCode = (machine.integerValue == LWWQXMachineTypeNC3000)
+            ? kWQXNC3000KeyPower
+            : (machine.integerValue == LWWQXMachineTypeBK4980 ? 0x00 : 0x0F);
         LWGMUDTestDelegate *delegate = [[LWGMUDTestDelegate alloc] init];
         UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
         [self.window addSubview:container];
@@ -431,47 +442,67 @@
         [container addSubview:screen];
         [self.window layoutIfNeeded];
 
+        UIButton *power = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.power" inView:screen];
         UIButton *save = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.save" inView:screen];
         UIButton *toggle = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.switch" inView:screen];
+        XCTAssertNotNil(power);
         XCTAssertNotNil(save);
         XCTAssertNotNil(toggle);
-        XCTAssertEqualObjects([save titleForState:UIControlStateNormal], @"保存");
+        XCTAssertEqualObjects([power titleForState:UIControlStateNormal], @"电源");
+        XCTAssertEqualObjects([save titleForState:UIControlStateNormal], @"存/读");
         XCTAssertEqualObjects([toggle titleForState:UIControlStateNormal], @"切换");
+        XCTAssertEqual(power.tag, expectedPowerCode);
         XCTAssertEqual(save.tag, kWQXCustomKeyCodeSave);
         XCTAssertEqual(toggle.tag, kWQXCustomKeyCodeSwitch);
 
+        CGRect powerFrame = [screen convertRect:power.bounds fromView:power];
         CGRect saveFrame = [screen convertRect:save.bounds fromView:save];
         CGRect toggleFrame = [screen convertRect:toggle.bounds fromView:toggle];
+        XCTAssertGreaterThanOrEqual(powerFrame.size.width, 44.0);
         XCTAssertGreaterThanOrEqual(saveFrame.size.width, 44.0);
+        XCTAssertEqualWithAccuracy(powerFrame.size.width / powerFrame.size.height, 1.0, 0.05);
         XCTAssertEqualWithAccuracy(saveFrame.size.width / saveFrame.size.height, 1.0, 0.05);
         XCTAssertEqualWithAccuracy(toggleFrame.size.width / toggleFrame.size.height, 1.0, 0.05);
+        XCTAssertEqualWithAccuracy(powerFrame.size.width, saveFrame.size.width, 0.5);
+        XCTAssertLessThan(CGRectGetMidX(powerFrame), size.width * 0.25);
         XCTAssertLessThan(CGRectGetMidX(saveFrame), size.width * 0.25);
         XCTAssertGreaterThan(CGRectGetMidX(toggleFrame), size.width * 0.75);
+        XCTAssertLessThan(CGRectGetMidY(powerFrame), size.height * 0.25);
         XCTAssertLessThan(CGRectGetMidY(saveFrame), size.height * 0.25);
         XCTAssertLessThan(CGRectGetMidY(toggleFrame), size.height * 0.25);
+        XCTAssertEqualWithAccuracy(CGRectGetMidY(powerFrame), CGRectGetMidY(saveFrame), 1.0);
         XCTAssertEqualWithAccuracy(CGRectGetMidY(saveFrame), CGRectGetMidY(toggleFrame), 1.0);
+        XCTAssertEqualWithAccuracy(CGRectGetMinX(saveFrame) - CGRectGetMaxX(powerFrame), 8.0, 0.5,
+                                   @"电源 must sit immediately to the left of 存/读");
         UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
+        XCTAssertEqual(CGRectIntersectsRect(scaleBar.frame, powerFrame), NO,
+                       @"zoom bar must not overlap 电源");
         XCTAssertEqual(CGRectIntersectsRect(scaleBar.frame, saveFrame), NO,
-                       @"zoom bar must not overlap 保存");
+                       @"zoom bar must not overlap 存/读");
         XCTAssertEqual(CGRectIntersectsRect(scaleBar.frame, toggleFrame), NO,
                        @"zoom bar must not overlap 切换");
 
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         [self collectButtonsInView:screen into:buttons];
         for (UIButton *other in buttons) {
-            if (other == save || other == toggle) continue;
+            if (other == power || other == save || other == toggle) continue;
             CGRect otherFrame = [screen convertRect:other.bounds fromView:other];
+            XCTAssertEqual(CGRectIntersectsRect(powerFrame, otherFrame), NO,
+                           @"电源 overlaps %@", [other titleForState:UIControlStateNormal]);
             XCTAssertEqual(CGRectIntersectsRect(saveFrame, otherFrame), NO,
-                           @"保存 overlaps %@", [other titleForState:UIControlStateNormal]);
+                           @"存/读 overlaps %@", [other titleForState:UIControlStateNormal]);
             XCTAssertEqual(CGRectIntersectsRect(toggleFrame, otherFrame), NO,
                            @"切换 overlaps %@", [other titleForState:UIControlStateNormal]);
         }
 
+        [power sendActionsForControlEvents:UIControlEventTouchDown];
+        [power sendActionsForControlEvents:UIControlEventTouchUpInside];
         [save sendActionsForControlEvents:UIControlEventTouchDown];
         [save sendActionsForControlEvents:UIControlEventTouchUpInside];
         [toggle sendActionsForControlEvents:UIControlEventTouchDown];
         [toggle sendActionsForControlEvents:UIControlEventTouchUpInside];
-        NSArray<NSNumber *> *expected = @[@(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)];
+        NSArray<NSNumber *> *expected = @[@(expectedPowerCode), @(kWQXCustomKeyCodeSave),
+                                          @(kWQXCustomKeyCodeSwitch)];
         XCTAssertEqualObjects(delegate.downCodes, expected);
         XCTAssertEqualObjects(delegate.upCodes, expected);
     }
@@ -496,12 +527,16 @@
         [container addSubview:screen];
         [self.window layoutIfNeeded];
 
+        UIButton *power = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.power" inView:screen];
         UIButton *save = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.save" inView:screen];
         UIButton *toggle = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.switch" inView:screen];
+        CGRect powerFrame = [screen convertRect:power.bounds fromView:power];
         CGRect saveFrame = [screen convertRect:save.bounds fromView:save];
         CGRect toggleFrame = [screen convertRect:toggle.bounds fromView:toggle];
+        XCTAssertGreaterThan(powerFrame.size.width, 0.0);
         XCTAssertGreaterThan(saveFrame.size.width, 0.0);
         XCTAssertGreaterThan(toggleFrame.size.width, 0.0);
+        XCTAssertLessThanOrEqual(CGRectGetMaxX(saveFrame), size.width);
 
         UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
         XCTAssertNotNil(scaleBar);
@@ -510,15 +545,52 @@
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         [self collectButtonsInView:screen into:buttons];
         for (UIButton *other in buttons) {
-            if (other == save || other == toggle) continue;
+            if (other == power || other == save || other == toggle) continue;
             CGRect otherFrame = [screen convertRect:other.bounds fromView:other];
+            XCTAssertEqual(CGRectIntersectsRect(powerFrame, otherFrame), NO,
+                           @"%.0fx%.0f: 电源 overlaps %@", size.width, size.height,
+                           [other titleForState:UIControlStateNormal]);
             XCTAssertEqual(CGRectIntersectsRect(saveFrame, otherFrame), NO,
-                           @"%.0fx%.0f: 保存 overlaps %@", size.width, size.height,
+                           @"%.0fx%.0f: 存/读 overlaps %@", size.width, size.height,
                            [other titleForState:UIControlStateNormal]);
             XCTAssertEqual(CGRectIntersectsRect(toggleFrame, otherFrame), NO,
                            @"%.0fx%.0f: 切换 overlaps %@", size.width, size.height,
                            [other titleForState:UIControlStateNormal]);
         }
+    }
+}
+
+/// On narrower-than-designed viewports, the three corner buttons must give up
+/// their 44pt tap-target floor rather than overlap each other.
+- (void)testGMUDCornerButtonsDoNotCollideOnNarrowViewports {
+    for (NSValue *sizeValue in @[[NSValue valueWithCGSize:CGSizeMake(240, 400)],
+                                 [NSValue valueWithCGSize:CGSizeMake(160, 400)]]) {
+        CGSize size = sizeValue.CGSizeValue;
+        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
+        [self.window addSubview:container];
+        LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:container.bounds
+                                                                          style:LWScreenStyleLandscape
+                                                                        machine:0
+                                                                       delegate:[[LWGMUDTestDelegate alloc] init]];
+        [container addSubview:screen];
+        [self.window layoutIfNeeded];
+
+        XCTAssertFalse([self hasAmbiguousLayoutInView:screen]);
+        UIButton *power = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.power" inView:screen];
+        UIButton *save = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.save" inView:screen];
+        UIButton *toggle = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.switch" inView:screen];
+        CGRect powerFrame = [screen convertRect:power.bounds fromView:power];
+        CGRect saveFrame = [screen convertRect:save.bounds fromView:save];
+        CGRect toggleFrame = [screen convertRect:toggle.bounds fromView:toggle];
+        XCTAssertGreaterThan(powerFrame.size.width, 0.0);
+        XCTAssertGreaterThan(saveFrame.size.width, 0.0);
+        XCTAssertGreaterThan(toggleFrame.size.width, 0.0);
+        XCTAssertGreaterThanOrEqual(CGRectGetMinX(powerFrame), -0.5);
+        XCTAssertLessThanOrEqual(CGRectGetMaxX(toggleFrame), size.width + 0.5);
+        XCTAssertGreaterThanOrEqual(CGRectGetMinX(saveFrame) - CGRectGetMaxX(powerFrame), 7.5,
+                                    @"%.0fx%.0f: 电源 must stay left of 存/读", size.width, size.height);
+        XCTAssertGreaterThanOrEqual(CGRectGetMinX(toggleFrame) - CGRectGetMaxX(saveFrame), 7.5,
+                                    @"%.0fx%.0f: 存/读 must stay left of 切换", size.width, size.height);
     }
 }
 

@@ -6,16 +6,14 @@
 #import "LWSpecialKeyboardView.h"
 #import "LWKeyItem.h"
 #import "LWWQXArchive.h"
+#import "LWWQXMachineBackend.h"
 
 @implementation LWSpecialKeyboardView
 
 // NC1020 and NC3000 share the same seven actions in the same order; only the
 // power keycode differs (NC1020 0x0F is ON/OFF, NC3000 uses its own code).
 - (NSArray *)specialItemsForMachine:(LWWQXMachineType)machine {
-    // NC1020 power 0x0F, NC3000 its own code, BBK4980 KEY_ON_OFF 0x00.
-    NSInteger powerCode = 0x0F;
-    if (machine == LWWQXMachineTypeNC3000) powerCode = kWQXNC3000KeyPower;
-    else if (machine == LWWQXMachineTypeBK4980) powerCode = 0x00;
+    NSInteger powerCode = [LWWQXMachineBackend powerKeyCodeForMachine:machine];
     return @[
         [[LWKeyItem alloc] initWithTitle:@"电源" andKeyCode:powerCode andButtonStyle:kWQXKeyButtonSystem],
         [[LWKeyItem alloc] initWithTitle:@"保存" andKeyCode:kWQXCustomKeyCodeSave andButtonStyle:kWQXKeyButtonSystem],

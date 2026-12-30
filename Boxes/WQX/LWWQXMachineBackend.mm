@@ -165,8 +165,7 @@ static NSError *LWMakeBackendError(NSString *description) {
     NSDictionary *_diagContextCache;
 }
 // Codes whose keyup stops the emulation loop right away, so no future slice
-// exists to flush a deferred release.  NC1020 power is 0x0F; NC3000 power is
-// 0x44 (on NC3000 0x0F is 发音暂停, NOT power).
+// exists to flush a deferred release (see +powerKeyCodeForMachine:).
 - (BOOL)isPowerKeyCode:(uint8_t)code;
 - (void)refreshMachineSleepingStateLocked;
 @property (nonatomic, strong, readwrite) LWWQXArchive *archive;
@@ -185,11 +184,16 @@ static NSError *LWMakeBackendError(NSString *description) {
     return [[LWWQXNC1020Machine alloc] initWithArchive:archive];
 }
 
-+ (BOOL)isPowerKeyCode:(uint8_t)code machine:(LWWQXMachineType)machine {
++ (uint8_t)powerKeyCodeForMachine:(LWWQXMachineType)machine {
     // NC1020 power is 0x0F; on NC3000 0x0F is 发音暂停 and ON/OFF is 0x44.
     // BBK4980 power is keycode 0x00 (KEY_ON_OFF in the gam4980 core).
-    if (machine == LWWQXMachineTypeBK4980) return (code == 0x00);
-    return machine == LWWQXMachineTypeNC3000 ? (code == 0x44) : (code == 0x0F);
+    if (machine == LWWQXMachineTypeBK4980) return 0x00;
+    if (machine == LWWQXMachineTypeNC3000) return 0x44;
+    return 0x0F;
+}
+
++ (BOOL)isPowerKeyCode:(uint8_t)code machine:(LWWQXMachineType)machine {
+    return code == [LWWQXMachineBackend powerKeyCodeForMachine:machine];
 }
 
 - (instancetype)initWithArchive:(LWWQXArchive *)archive {

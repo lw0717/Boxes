@@ -13,6 +13,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import "LWAutolayout.h"
 #import "LWWQXArchive.h"
+#import "LWWQXMachineBackend.h"
 
 static CGFloat const LWGMUDStackSpacing = 4.0;
 static CGFloat const LWGMUDPanelInset = 10.0;
@@ -85,9 +86,11 @@ static void LWGMUDSetPanelAspectConstraints(UIView *panel, UIView *container,
     aspect.active = YES;
 }
 
-/// Corner buttons (切换 top-right, 保存 top-left) fill the otherwise empty
-/// upper corners with a round key scaled to the viewport.
-static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container, BOOL left) {
+/// Shared sizing rules for upper-corner round buttons: ~10% of container width,
+/// a 44pt tap-target floor, and caps by both the reserved corner zone and the
+/// three-button corner row so they stay clear of the panels and of each other.
+static NSArray<NSLayoutConstraint *> *LWGMUDCornerButtonSizeConstraints(UIButton *button,
+                                                                       UIView *container) {
     button.translatesAutoresizingMaskIntoConstraints = NO;
     NSLayoutConstraint *preferredWidth =
         [NSLayoutConstraint constraintWithItem:button
@@ -109,8 +112,6 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
                                       constant:44.0];
     minWidth.priority = UILayoutPriorityRequired - 1;
 
-    // Cap by the reserved corner zone so the button stays above the panels on
-    // wide/short viewports (overrides the 44pt floor when space is tight).
     NSLayoutConstraint *maxWidth =
         [NSLayoutConstraint constraintWithItem:button
                                      attribute:NSLayoutAttributeWidth
@@ -120,6 +121,19 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
                                     multiplier:LWGMUDCornerZoneFraction
                                       constant:-2.0 * LWGMUDPanelInset * LWGMUDCornerZoneFraction];
 
+    // Three equal-width corner buttons (电源 - 存/读 on the left, 切换 on the
+    // right) plus two insets and two gaps must fit on one row.  A required cap
+    // lets the 44pt floor yield deterministically on narrow viewports instead
+    // of leaving the widths ambiguous.
+    NSLayoutConstraint *rowCap =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:NSLayoutAttributeWidth
+                                     relatedBy:NSLayoutRelationLessThanOrEqual
+                                        toItem:container
+                                     attribute:NSLayoutAttributeWidth
+                                    multiplier:1.0 / 3.0
+                                      constant:-(2.0 * LWGMUDPanelInset + 2.0 * LWGMUDCornerPanelGap) / 3.0];
+
     NSLayoutConstraint *aspect =
         [NSLayoutConstraint constraintWithItem:button
                                      attribute:NSLayoutAttributeHeight
@@ -128,29 +142,11 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
                                      attribute:NSLayoutAttributeWidth
                                     multiplier:1.0
                                       constant:0.0];
-
-    NSLayoutConstraint *top =
-        [NSLayoutConstraint constraintWithItem:button
-                                     attribute:NSLayoutAttributeTop
-                                     relatedBy:NSLayoutRelationEqual
-                                        toItem:container
-                                     attribute:NSLayoutAttributeTop
-                                    multiplier:1.0
-                                      constant:LWGMUDPanelInset];
-
-    NSLayoutConstraint *side =
-        [NSLayoutConstraint constraintWithItem:button
-                                     attribute:(left ? NSLayoutAttributeLeft : NSLayoutAttributeRight)
-                                     relatedBy:NSLayoutRelationEqual
-                                        toItem:container
-                                     attribute:(left ? NSLayoutAttributeLeft : NSLayoutAttributeRight)
-                                    multiplier:1.0
-                                      constant:(left ? LWGMUDPanelInset : -LWGMUDPanelInset)];
-
-    [NSLayoutConstraint activateConstraints:@[preferredWidth, minWidth, maxWidth, aspect, top, side]];
+    return @[preferredWidth, minWidth, maxWidth, rowCap, aspect];
 }
 
 @interface LWGMUDKeyboardView ()
+@property (nonatomic, assign, readwrite) LWWQXMachineType machine;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *lw_buttons;
 - (UIStackView *)lw_horizontalStack;
 - (UIStackView *)lw_verticalStack;
@@ -166,11 +162,16 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
     Class keyboardClass = (machine == LWWQXMachineTypeBK4980)
         ? [LWGMUDBBK4980KeyboardView class]
         : [LWGMUDNC1020KeyboardView class];
-    return [[keyboardClass alloc] initWithFrame:frame];
+    return [[keyboardClass alloc] initWithFrame:frame machine:machine];
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
+    return [self initWithFrame:frame machine:LWWQXMachineTypeNC1020];
+}
+
+- (instancetype)initWithFrame:(CGRect)frame machine:(LWWQXMachineType)machine {
     if (self = [super initWithFrame:frame]) {
+        _machine = machine;
         self.backgroundColor = [UIColor clearColor];
         self.lw_buttons = [NSMutableArray array];
 
@@ -256,16 +257,57 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
             make.top.left.right.bottom.equalTo(rightPanel);
         }];
 
-        // Upper corners: 保存 on the top-left (away from in-game thumbs),
-        // 切换 on the top-right for quick layout switching.
-        UIButton *save = [self lw_buttonWithTitle:@"保存" tag:kWQXCustomKeyCodeSave];
-        save.accessibilityIdentifier = @"gmud.corner.save";
-    UIButton *toggle = [self lw_buttonWithTitle:@"切换" tag:kWQXCustomKeyCodeSwitch];
-    toggle.accessibilityIdentifier = @"gmud.corner.switch";
-        [self addSubview:save];
+        // Upper corners: 电源 - 存/读 side by side on the top-left (away from
+        // in-game thumbs), 切换 on the top-right for quick layout switching.
+        // 存/读 opens the shared 存档 / 读档 slot list, not save-only.
+        UIButton *power = [self lw_buttonWithTitle:@"电源" tag:[self powerKeyCode]];
+        power.accessibilityIdentifier = @"gmud.corner.power";
+        UIButton *saveLoad = [self lw_buttonWithTitle:@"存/读" tag:kWQXCustomKeyCodeSave];
+        // Identifier follows the kWQXCustomKeyCodeSave tag rather than the label.
+        saveLoad.accessibilityIdentifier = @"gmud.corner.save";
+        UIButton *toggle = [self lw_buttonWithTitle:@"切换" tag:kWQXCustomKeyCodeSwitch];
+        toggle.accessibilityIdentifier = @"gmud.corner.switch";
+        [self addSubview:power];
+        [self addSubview:saveLoad];
         [self addSubview:toggle];
-        LWGMUDSetCornerButtonConstraints(save, self, YES);
-        LWGMUDSetCornerButtonConstraints(toggle, self, NO);
+
+        for (UIButton *button in @[power, saveLoad, toggle]) {
+            [NSLayoutConstraint activateConstraints:LWGMUDCornerButtonSizeConstraints(button, self)];
+            NSLayoutConstraint *top =
+                [NSLayoutConstraint constraintWithItem:button
+                                             attribute:NSLayoutAttributeTop
+                                             relatedBy:NSLayoutRelationEqual
+                                                toItem:self
+                                             attribute:NSLayoutAttributeTop
+                                            multiplier:1.0
+                                              constant:LWGMUDPanelInset];
+            top.active = YES;
+        }
+        NSLayoutConstraint *powerLeft =
+            [NSLayoutConstraint constraintWithItem:power
+                                         attribute:NSLayoutAttributeLeft
+                                         relatedBy:NSLayoutRelationEqual
+                                            toItem:self
+                                         attribute:NSLayoutAttributeLeft
+                                        multiplier:1.0
+                                          constant:LWGMUDPanelInset];
+        NSLayoutConstraint *saveLoadLeft =
+            [NSLayoutConstraint constraintWithItem:saveLoad
+                                         attribute:NSLayoutAttributeLeft
+                                         relatedBy:NSLayoutRelationEqual
+                                            toItem:power
+                                         attribute:NSLayoutAttributeRight
+                                        multiplier:1.0
+                                          constant:LWGMUDCornerPanelGap];
+        NSLayoutConstraint *toggleRight =
+            [NSLayoutConstraint constraintWithItem:toggle
+                                         attribute:NSLayoutAttributeRight
+                                         relatedBy:NSLayoutRelationEqual
+                                            toItem:self
+                                         attribute:NSLayoutAttributeRight
+                                        multiplier:1.0
+                                          constant:-LWGMUDPanelInset];
+        [NSLayoutConstraint activateConstraints:@[powerLeft, saveLoadLeft, toggleRight]];
 
         for (UIButton *button in self.lw_buttons) {
             [button addTarget:self action:@selector(didButtonTouchDown:) forControlEvents:UIControlEventTouchDown];
@@ -344,12 +386,16 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
     ];
 }
 
+- (NSInteger)powerKeyCode {
+    return [LWWQXMachineBackend powerKeyCodeForMachine:self.machine];
+}
+
 - (NSArray<LWKeyItem *> *)directionKeyItems {
     return [LWGMUDKeyboardView defaultDirectionKeyItems];
 }
 
 // NC1020 display order: (返回, 飞行) above (确定, 菜单).
-// 切换 and 保存 live in the upper corners instead of the right panel.
+// 电源, 存/读 and 切换 live in the upper corners instead of the right panel.
 - (NSArray<LWKeyItem *> *)rightPanelKeyItems {
     return @[
         [[LWKeyItem alloc] initWithTitle:@"返回" andKeyCode:0x3B andButtonStyle:kWQXKeyButtonNormal],

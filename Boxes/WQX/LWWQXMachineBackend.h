@@ -30,9 +30,13 @@ FOUNDATION_EXPORT NSNotificationName const LWWQXBackendDidRequestShutdownNotific
 /// that asks which machine an archive belongs to.
 + (instancetype)machineWithArchive:(LWWQXArchive *)archive;
 
-/// Single source of truth for the power key code: 0x0F on NC1020, 0x44 on
-/// NC3000 (where 0x0F is the unrelated 发音暂停 key).  UI layers should use
-/// this instead of embedding machine-specific literals.
+/// Single source of truth for the hardware power key code: 0x0F on NC1020,
+/// 0x44 on NC3000 (where 0x0F is the unrelated 发音暂停 key), 0x00 on BBK4980.
+/// UI layers should use this instead of embedding machine-specific literals.
++ (uint8_t)powerKeyCodeForMachine:(LWWQXMachineType)machine;
+
+/// Whether `keyCode` is the power key on `machine`, derived from
+/// `powerKeyCodeForMachine:`.
 + (BOOL)isPowerKeyCode:(uint8_t)keyCode machine:(LWWQXMachineType)machine;
 
 /// Designated initializer for subclasses.  Prefer `machineWithArchive:`.
