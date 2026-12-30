@@ -17,6 +17,7 @@
 #import "LWEmulationRunner.h"
 #import "LWKeyItem.h"
 #import "LWAutolayout.h"
+#import "LWDisplaySettings.h"
 
 @interface LWGMUDTestDelegate : NSObject <LWKeyboardViewDelegate>
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *downCodes;
@@ -51,12 +52,14 @@
 
 - (void)setUp {
     [super setUp];
+    [[LWDisplaySettings sharedManager] setGmudLCDScale:LWGMUDMaxLCDScale];
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     [self.window makeKeyAndVisible];
 }
 
 - (void)tearDown {
     [LWEmulationRunner stopAllActiveRunners];
+    [[LWDisplaySettings sharedManager] setGmudLCDScale:LWGMUDMaxLCDScale];
     self.window.hidden = YES;
     self.window.rootViewController = nil;
     self.window = nil;
@@ -87,6 +90,15 @@
     if ([view isKindOfClass:cls]) return view;
     for (UIView *sub in view.subviews) {
         UIView *found = [self viewOfClass:cls inView:sub];
+        if (found) return found;
+    }
+    return nil;
+}
+
+- (UIView *)viewWithAccessibilityIdentifier:(NSString *)identifier inView:(UIView *)view {
+    if ([view.accessibilityIdentifier isEqualToString:identifier]) return view;
+    for (UIView *sub in view.subviews) {
+        UIView *found = [self viewWithAccessibilityIdentifier:identifier inView:sub];
         if (found) return found;
     }
     return nil;
@@ -136,7 +148,9 @@
     NSArray<UIButton *> *right = [buttons filteredArrayUsingPredicate:
         [NSPredicate predicateWithBlock:^BOOL(UIButton *b, id bindings) {
             (void)bindings;
-            return [view convertPoint:b.center fromView:b.superview].x > midX;
+            return ([view convertPoint:b.center fromView:b.superview].x > midX
+                    && ![b.accessibilityIdentifier hasPrefix:@"gmud.lcd."]
+                    && ![b.accessibilityIdentifier hasPrefix:@"gmud.corner."]);
         }]];
     NSArray<UIButton *> *sorted = [right sortedArrayUsingComparator:^NSComparisonResult(UIButton *a, UIButton *b) {
         CGPoint ca = [view convertPoint:a.center fromView:a.superview];
@@ -164,7 +178,7 @@
     XCTAssertEqualObjects([NSSet setWithArray:[self buttonTagsInView:nc1020]], expected);
     XCTAssertEqualObjects([NSSet setWithArray:[self buttonTagsInView:nc3000]], expected);
 
-    // Labels and visual order must align too: (返回/飞行/切换) above (确定/菜单/保存).
+    // Labels and visual order must align too: (返回/飞行) above (确定/菜单).
     UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 400, 200)];
     for (LWGMUDKeyboardView *kb in @[nc1020, nc3000]) {
         kb.frame = container.bounds;
@@ -176,10 +190,8 @@
     NSArray<NSString *> *expectedRight = @[
         [NSString stringWithFormat:@"返回@%zd", (NSInteger)0x3B],
         [NSString stringWithFormat:@"飞行@%zd", (NSInteger)0x10],
-        [NSString stringWithFormat:@"切换@%zd", (NSInteger)kWQXCustomKeyCodeSwitch],
         [NSString stringWithFormat:@"确定@%zd", (NSInteger)0x1D],
-        [NSString stringWithFormat:@"菜单@%zd", (NSInteger)0x13],
-        [NSString stringWithFormat:@"保存@%zd", (NSInteger)kWQXCustomKeyCodeSave]
+        [NSString stringWithFormat:@"菜单@%zd", (NSInteger)0x13]
     ];
     XCTAssertEqualObjects(nc1020Right, expectedRight);
     XCTAssertEqualObjects(nc3000Right, nc1020Right);
@@ -202,8 +214,7 @@
     XCTAssertEqualWithAccuracy(ratio, 96.0 / 159.0, 0.01, @"4980 LCD must keep 159x96 aspect");
 
     // Round gmud_arrow_btn_* backgrounds must stay close to square.
-    for (NSNumber *tag in @[@(0x2F), @(0x2E), @(0x3A), @(0x3B),
-                            @(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)]) {
+    for (NSNumber *tag in @[@(0x2F), @(0x2E), @(0x3A), @(0x3B)]) {
         UIButton *btn = [self buttonWithTag:tag.integerValue inView:screen];
         XCTAssertNotNil(btn, @"missing 4980 GMUD button %@", tag);
         CGFloat w = btn.bounds.size.width;
@@ -213,14 +224,12 @@
                                    @"4980 GMUD button %@ should be near square, got %.1fx%.1f", tag, w, h);
     }
 
-    // 3x2 display order: (返回, PgUp, 切换) above (确定, PgDn, 保存).
+    // 2x2 display order: (返回, PgUp) above (确定, PgDn).
     NSArray<NSString *> *expectedRight = @[
         [NSString stringWithFormat:@"返回@%zd", (NSInteger)0x2E],
         [NSString stringWithFormat:@"PgUp@%zd", (NSInteger)0x3A],
-        [NSString stringWithFormat:@"切换@%zd", (NSInteger)kWQXCustomKeyCodeSwitch],
         [NSString stringWithFormat:@"确定@%zd", (NSInteger)0x2F],
-        [NSString stringWithFormat:@"PgDn@%zd", (NSInteger)0x3B],
-        [NSString stringWithFormat:@"保存@%zd", (NSInteger)kWQXCustomKeyCodeSave]
+        [NSString stringWithFormat:@"PgDn@%zd", (NSInteger)0x3B]
     ];
     XCTAssertEqualObjects([self rightPanelSignaturesInView:screen], expectedRight);
 
@@ -253,8 +262,8 @@
     [container addSubview:screen];
     [container layoutIfNeeded];
 
-    for (NSNumber *tag in @[@(0x2E), @(0x3A), @(kWQXCustomKeyCodeSwitch),
-                            @(0x2F), @(0x3B), @(kWQXCustomKeyCodeSave)]) {
+    for (NSNumber *tag in @[@(0x2E), @(0x3A), @(0x2F), @(0x3B),
+                            @(kWQXCustomKeyCodeSwitch), @(kWQXCustomKeyCodeSave)]) {
         UIButton *btn = [self buttonWithTag:tag.integerValue inView:screen];
         XCTAssertNotNil(btn, @"missing 4980 GMUD button %@", tag);
         NSString *title = [btn titleForState:UIControlStateNormal];
@@ -269,6 +278,333 @@
                                         @"%@ font must stay legible", title);
         }
     }
+}
+
+/// Game keys should be comfortably tappable in a typical iPhone landscape
+/// safe area (~694x353), stay close to round, and never escape the view even
+/// on narrow or unusually short containers.  Corner/panel overlap is covered
+/// by the corner-button tests below.
+- (void)testGMUDButtonsStayLargeRoundAndWithinBounds {
+    NSArray<NSValue *> *sizes = @[
+        [NSValue valueWithCGSize:CGSizeMake(694, 353)], // iPhone landscape safe area
+        [NSValue valueWithCGSize:CGSizeMake(320, 568)], // narrow phone
+        [NSValue valueWithCGSize:CGSizeMake(800, 200)]  // wide/short viewport
+    ];
+    for (NSValue *sizeValue in sizes) {
+        CGSize size = sizeValue.CGSizeValue;
+        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
+        LWGMUDKeyboardView *keyboard = [LWGMUDKeyboardView keyboardWithMachine:0 frame:container.bounds];
+        [container addSubview:keyboard];
+        [container layoutIfNeeded];
+
+        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+        [self collectButtonsInView:keyboard into:buttons];
+        XCTAssertEqual(buttons.count, 10);
+
+        BOOL landscapeLike = size.width >= size.height;
+        CGFloat minDirSize = CGFLOAT_MAX;
+        CGFloat minRightSize = CGFLOAT_MAX;
+        for (UIButton *btn in buttons) {
+            CGRect frame = [keyboard convertRect:btn.bounds fromView:btn];
+            XCTAssertGreaterThanOrEqual(frame.origin.x, -0.5);
+            XCTAssertGreaterThanOrEqual(frame.origin.y, -0.5);
+            XCTAssertLessThanOrEqual(CGRectGetMaxX(frame), size.width + 0.5);
+            XCTAssertLessThanOrEqual(CGRectGetMaxY(frame), size.height + 0.5);
+            if (landscapeLike) {
+                XCTAssertEqualWithAccuracy(frame.size.width / MAX(frame.size.height, 1.0), 1.0, 0.12,
+                                           @"round key %@ distorted on %.0fx%.0f: %.1fx%.1f",
+                                           [btn titleForState:UIControlStateNormal],
+                                           size.width, size.height, frame.size.width, frame.size.height);
+            }
+            if ([btn.accessibilityIdentifier hasPrefix:@"gmud.corner."]) continue;
+            if (CGRectGetMidX(frame) < size.width / 2.0) {
+                minDirSize = MIN(minDirSize, MIN(frame.size.width, frame.size.height));
+            } else {
+                minRightSize = MIN(minRightSize, MIN(frame.size.width, frame.size.height));
+            }
+        }
+        if (size.width >= 640 && size.height >= 300) {
+            XCTAssertGreaterThanOrEqual(minDirSize, 68.0, @"D-pad keys too small: %.1f", minDirSize);
+            XCTAssertLessThanOrEqual(minDirSize, 78.0, @"D-pad keys too large: %.1f", minDirSize);
+            XCTAssertGreaterThanOrEqual(minRightSize, 75.0, @"right-panel keys too small: %.1f", minRightSize);
+            XCTAssertLessThanOrEqual(minRightSize, 85.0, @"right-panel keys too large: %.1f", minRightSize);
+        }
+    }
+}
+
+/// The +/- controls must resize the GMUD LCD while keeping its pixel aspect,
+/// centring it below the zoom bar, clamping at 50%-100%, and persisting the
+/// chosen scale.
+- (void)testGMUDLCDScaleButtonsResizeLCDWithoutDistortion {
+    LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero
+                                                                      style:LWScreenStyleLandscape
+                                                                    machine:0
+                                                                   delegate:[[LWGMUDTestDelegate alloc] init]];
+    [self.window addSubview:screen];
+    [screen lw_makeConstraints:^(LWConstraintMaker *make) {
+        make.edges.equalTo(self.window);
+    }];
+    [self.window layoutIfNeeded];
+
+    UIButton *zoomOut = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.zoomOut" inView:screen];
+    UIButton *zoomIn = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.zoomIn" inView:screen];
+    UILabel *label = (UILabel *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleLabel" inView:screen];
+    XCTAssertNotNil(zoomOut);
+    XCTAssertNotNil(zoomIn);
+    XCTAssertNotNil(label);
+    XCTAssertFalse([self hasAmbiguousLayoutInView:screen]);
+    XCTAssertEqualObjects(label.text, @"100%");
+    XCTAssertTrue(zoomOut.enabled);
+    XCTAssertFalse(zoomIn.enabled);
+
+    CGFloat fullWidth = screen.lcdView.bounds.size.width;
+    XCTAssertGreaterThan(fullWidth, 0.0);
+    CGFloat aspect = screen.lcdView.bounds.size.height / fullWidth;
+    XCTAssertEqualWithAccuracy(aspect, 0.5, 0.01);
+
+    for (NSInteger i = 0; i < 5; ++i) {
+        [zoomOut sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [self.window layoutIfNeeded];
+    }
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.width, fullWidth * 0.5, 1.0);
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.height / screen.lcdView.bounds.size.width,
+                               aspect, 0.01);
+    XCTAssertEqualObjects(label.text, @"50%");
+    XCTAssertFalse(zoomOut.enabled);
+    XCTAssertTrue(zoomIn.enabled);
+    XCTAssertEqualWithAccuracy([[LWDisplaySettings sharedManager] gmudLCDScale], 0.5, 0.001);
+    CGPoint lcdCenter = [screen convertPoint:screen.lcdView.center fromView:screen.lcdView.superview];
+    XCTAssertEqualWithAccuracy(lcdCenter.x, CGRectGetWidth(screen.bounds) / 2.0, 1.0);
+    // Centred in the area below the top zoom-bar band (4pt bottom fit inset).
+    XCTAssertEqualWithAccuracy(lcdCenter.y,
+                               ([screen lcdTopSafeInset] + CGRectGetHeight(screen.bounds) - 4.0) / 2.0,
+                               1.0);
+    UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
+    XCTAssertNotNil(scaleBar);
+    XCTAssertEqual(CGRectIntersectsRect(screen.lcdView.frame, scaleBar.frame), NO,
+                   @"LCD must not sit under the zoom controls");
+
+    // At the lower bound extra taps must not shrink further.
+    [zoomOut sendActionsForControlEvents:UIControlEventTouchUpInside];
+    [self.window layoutIfNeeded];
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.width, fullWidth * 0.5, 1.0);
+
+    for (NSInteger i = 0; i < 5; ++i) {
+        [zoomIn sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [self.window layoutIfNeeded];
+    }
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.width, fullWidth, 1.0);
+    XCTAssertEqualObjects(label.text, @"100%");
+    XCTAssertTrue(zoomOut.enabled);
+    XCTAssertFalse(zoomIn.enabled);
+    XCTAssertEqualWithAccuracy([[LWDisplaySettings sharedManager] gmudLCDScale], 1.0, 0.001);
+}
+
+/// 保存 sits in the top-left corner and 切换 in the top-right, clear of the
+/// D-pad/right panel and the top-centre LCD zoom controls, and forwards the
+/// expected key codes.
+- (void)testGMUDCornerButtonsPositionedTopLeftAndTopRight {
+    for (NSNumber *machine in @[@(0), @(2)]) {
+        CGSize size = CGSizeMake(694, 353);
+        LWGMUDTestDelegate *delegate = [[LWGMUDTestDelegate alloc] init];
+        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
+        [self.window addSubview:container];
+        LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:container.bounds
+                                                                          style:LWScreenStyleLandscape
+                                                                        machine:machine.integerValue
+                                                                       delegate:delegate];
+        [container addSubview:screen];
+        [self.window layoutIfNeeded];
+
+        UIButton *save = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.save" inView:screen];
+        UIButton *toggle = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.switch" inView:screen];
+        XCTAssertNotNil(save);
+        XCTAssertNotNil(toggle);
+        XCTAssertEqualObjects([save titleForState:UIControlStateNormal], @"保存");
+        XCTAssertEqualObjects([toggle titleForState:UIControlStateNormal], @"切换");
+        XCTAssertEqual(save.tag, kWQXCustomKeyCodeSave);
+        XCTAssertEqual(toggle.tag, kWQXCustomKeyCodeSwitch);
+
+        CGRect saveFrame = [screen convertRect:save.bounds fromView:save];
+        CGRect toggleFrame = [screen convertRect:toggle.bounds fromView:toggle];
+        XCTAssertGreaterThanOrEqual(saveFrame.size.width, 44.0);
+        XCTAssertEqualWithAccuracy(saveFrame.size.width / saveFrame.size.height, 1.0, 0.05);
+        XCTAssertEqualWithAccuracy(toggleFrame.size.width / toggleFrame.size.height, 1.0, 0.05);
+        XCTAssertLessThan(CGRectGetMidX(saveFrame), size.width * 0.25);
+        XCTAssertGreaterThan(CGRectGetMidX(toggleFrame), size.width * 0.75);
+        XCTAssertLessThan(CGRectGetMidY(saveFrame), size.height * 0.25);
+        XCTAssertLessThan(CGRectGetMidY(toggleFrame), size.height * 0.25);
+        XCTAssertEqualWithAccuracy(CGRectGetMidY(saveFrame), CGRectGetMidY(toggleFrame), 1.0);
+        UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
+        XCTAssertEqualWithAccuracy(CGRectGetMidY(scaleBar.frame), CGRectGetMidY(saveFrame), 1.0,
+                                   @"zoom bar must align with the corner-button row");
+
+        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+        [self collectButtonsInView:screen into:buttons];
+        for (UIButton *other in buttons) {
+            if (other == save || other == toggle) continue;
+            CGRect otherFrame = [screen convertRect:other.bounds fromView:other];
+            XCTAssertEqual(CGRectIntersectsRect(saveFrame, otherFrame), NO,
+                           @"保存 overlaps %@", [other titleForState:UIControlStateNormal]);
+            XCTAssertEqual(CGRectIntersectsRect(toggleFrame, otherFrame), NO,
+                           @"切换 overlaps %@", [other titleForState:UIControlStateNormal]);
+        }
+
+        [save sendActionsForControlEvents:UIControlEventTouchDown];
+        [save sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [toggle sendActionsForControlEvents:UIControlEventTouchDown];
+        [toggle sendActionsForControlEvents:UIControlEventTouchUpInside];
+        NSArray<NSNumber *> *expected = @[@(kWQXCustomKeyCodeSave), @(kWQXCustomKeyCodeSwitch)];
+        XCTAssertEqualObjects(delegate.downCodes, expected);
+        XCTAssertEqualObjects(delegate.upCodes, expected);
+    }
+}
+
+/// Wide/short viewports must still keep the corner buttons clear of the
+/// D-pad/right panel by shrinking both the corner zone and the panels, with
+/// the zoom bar aligned to the corner row and clear of the LCD.
+- (void)testGMUDCornerButtonsClearPanelsOnWideShortViewports {
+    NSArray<NSValue *> *sizes = @[
+        [NSValue valueWithCGSize:CGSizeMake(800, 300)],
+        [NSValue valueWithCGSize:CGSizeMake(800, 200)]
+    ];
+    for (NSValue *sizeValue in sizes) {
+        CGSize size = sizeValue.CGSizeValue;
+        UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
+        [self.window addSubview:container];
+        LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:container.bounds
+                                                                          style:LWScreenStyleLandscape
+                                                                        machine:0
+                                                                       delegate:[[LWGMUDTestDelegate alloc] init]];
+        [container addSubview:screen];
+        [self.window layoutIfNeeded];
+
+        UIButton *save = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.save" inView:screen];
+        UIButton *toggle = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.corner.switch" inView:screen];
+        CGRect saveFrame = [screen convertRect:save.bounds fromView:save];
+        CGRect toggleFrame = [screen convertRect:toggle.bounds fromView:toggle];
+        XCTAssertGreaterThan(saveFrame.size.width, 0.0);
+        XCTAssertGreaterThan(toggleFrame.size.width, 0.0);
+
+        UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
+        XCTAssertNotNil(scaleBar);
+        XCTAssertEqualWithAccuracy(CGRectGetMidY(scaleBar.frame), CGRectGetMidY(saveFrame), 1.0,
+                                   @"%.0fx%.0f: zoom bar must align with the corner row",
+                                   size.width, size.height);
+        XCTAssertEqual(CGRectIntersectsRect(screen.lcdView.frame, scaleBar.frame), NO,
+                       @"%.0fx%.0f: LCD must clear the zoom controls", size.width, size.height);
+
+        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+        [self collectButtonsInView:screen into:buttons];
+        for (UIButton *other in buttons) {
+            if (other == save || other == toggle) continue;
+            CGRect otherFrame = [screen convertRect:other.bounds fromView:other];
+            XCTAssertEqual(CGRectIntersectsRect(saveFrame, otherFrame), NO,
+                           @"%.0fx%.0f: 保存 overlaps %@", size.width, size.height,
+                           [other titleForState:UIControlStateNormal]);
+            XCTAssertEqual(CGRectIntersectsRect(toggleFrame, otherFrame), NO,
+                           @"%.0fx%.0f: 切换 overlaps %@", size.width, size.height,
+                           [other titleForState:UIControlStateNormal]);
+        }
+    }
+}
+
+/// At 100% the game LCD must fit fully inside the viewport (never clip on
+/// BBK4980's 159x96 screen or wide/short viewports); surplus becomes margins.
+- (void)testGMUDLCDFitAtFullScaleNeverClips {
+    NSArray<NSNumber *> *machines = @[@(0), @(2)];
+    NSArray<NSValue *> *sizes = @[
+        [NSValue valueWithCGSize:CGSizeMake(694, 353)],
+        [NSValue valueWithCGSize:CGSizeMake(800, 200)]
+    ];
+    for (NSNumber *machine in machines) {
+        for (NSValue *sizeValue in sizes) {
+            CGSize size = sizeValue.CGSizeValue;
+            UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
+            [self.window addSubview:container];
+            LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:container.bounds
+                                                                              style:LWScreenStyleLandscape
+                                                                            machine:machine.integerValue
+                                                                           delegate:[[LWGMUDTestDelegate alloc] init]];
+            [container addSubview:screen];
+            [self.window layoutIfNeeded];
+
+            CGRect lcdFrame = screen.lcdView.frame;
+            XCTAssertGreaterThanOrEqual(lcdFrame.origin.x, -0.5);
+            XCTAssertGreaterThanOrEqual(lcdFrame.origin.y, -0.5);
+            XCTAssertLessThanOrEqual(CGRectGetMaxX(lcdFrame), size.width + 0.5);
+            XCTAssertLessThanOrEqual(CGRectGetMaxY(lcdFrame), size.height + 0.5);
+            CGFloat expectedAspect = (machine.integerValue == 2) ? (96.0 / 159.0) : 0.5;
+            XCTAssertEqualWithAccuracy(CGRectGetHeight(lcdFrame) / CGRectGetWidth(lcdFrame),
+                                       expectedAspect, 0.01);
+            XCTAssertEqualWithAccuracy(CGRectGetMidX(lcdFrame), size.width / 2.0, 1.0);
+            XCTAssertEqualWithAccuracy(CGRectGetMidY(lcdFrame),
+                                       ([screen lcdTopSafeInset] + size.height - 4.0) / 2.0, 1.0);
+            UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
+            XCTAssertGreaterThan(scaleBar.frame.size.width, 0.0);
+            XCTAssertEqual(CGRectIntersectsRect(lcdFrame, scaleBar.frame), NO,
+                           @"LCD must not sit under the zoom controls on %.0fx%.0f",
+                           size.width, size.height);
+        }
+    }
+}
+
+/// Changing bounds (rotation / resize) must recompute the fit baseline and
+/// keep the chosen scale applied, centred, and unclipped.
+- (void)testGMUDLCDScaleSurvivesBoundsChange {
+    [[LWDisplaySettings sharedManager] setGmudLCDScale:0.8];
+    LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectMake(0, 0, 694, 353)
+                                                                      style:LWScreenStyleLandscape
+                                                                    machine:2
+                                                                   delegate:[[LWGMUDTestDelegate alloc] init]];
+    [self.window addSubview:screen];
+    [self.window layoutIfNeeded];
+    // 4pt bottom fit inset; top band tracks the corner row.
+    CGFloat fitWidth = (353.0 - [screen lcdTopSafeInset] - 4.0) / (96.0 / 159.0);
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.width, fitWidth * 0.8, 1.0);
+
+    screen.frame = CGRectMake(0, 0, 800, 200);
+    [self.window layoutIfNeeded];
+    CGFloat newFitWidth = MIN(800.0, (200.0 - [screen lcdTopSafeInset] - 4.0) / (96.0 / 159.0));
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.width, newFitWidth * 0.8, 1.0);
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.height / screen.lcdView.bounds.size.width,
+                               96.0 / 159.0, 0.01);
+    XCTAssertLessThanOrEqual(CGRectGetMaxY(screen.lcdView.frame), 200.0);
+    CGPoint lcdCenter = [screen convertPoint:screen.lcdView.center fromView:screen.lcdView.superview];
+    XCTAssertEqualWithAccuracy(lcdCenter.x, 400.0, 1.0);
+    XCTAssertEqualWithAccuracy(lcdCenter.y,
+                               ([screen lcdTopSafeInset] + 200.0 - 4.0) / 2.0, 1.0);
+}
+
+/// Every scale step must shrink the LCD relative to the fit baseline, even
+/// when that baseline is height-limited (BBK4980 159x96 on 694x353).
+- (void)testGMUDLCDScaleStepsAllChangeSizeOnFitConstrainedViewport {
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 694, 353)];
+    [self.window addSubview:container];
+    LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:container.bounds
+                                                                      style:LWScreenStyleLandscape
+                                                                    machine:2
+                                                                   delegate:[[LWGMUDTestDelegate alloc] init]];
+    [container addSubview:screen];
+    [container layoutIfNeeded];
+
+    UIButton *zoomOut = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.zoomOut" inView:screen];
+    CGFloat baseWidth = screen.lcdView.bounds.size.width;
+    XCTAssertLessThan(baseWidth, 694.0, @"BBK4980 100%% should be height-fit, not full width");
+
+    CGFloat previousWidth = baseWidth;
+    for (NSInteger step = 1; step <= 5; ++step) {
+        [zoomOut sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [container layoutIfNeeded];
+        CGFloat width = screen.lcdView.bounds.size.width;
+        XCTAssertLessThan(width, previousWidth - 1.0,
+                          @"step %ld did not shrink the LCD (%.1f -> %.1f)",
+                          (long)step, previousWidth, width);
+        XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.height / width, 96.0 / 159.0, 0.01);
+        XCTAssertLessThanOrEqual(CGRectGetMaxY(screen.lcdView.frame), 353.0);
+        previousWidth = width;
+    }
+    XCTAssertEqualWithAccuracy(previousWidth, baseWidth * 0.5, 1.0);
 }
 
 - (void)testBK4980RootViewCanToggleGMUDLayout {

@@ -4,10 +4,17 @@
 //
 
 #import "LWDisplaySettings.h"
+#import <math.h>
 
 NSNotificationName const LWLCDRenderModeDidChangeNotification = @"LWLCDRenderModeDidChangeNotification";
+NSNotificationName const LWGmudLCDScaleDidChangeNotification = @"LWGmudLCDScaleDidChangeNotification";
+
+CGFloat const LWGMUDMinLCDScale = 0.5;
+CGFloat const LWGMUDMaxLCDScale = 1.0;
+CGFloat const LWGMUDLCDScaleStep = 0.1;
 
 static NSString * const LWLCDRenderModeUserDefaultsKey = @"LWLCDRenderMode";
+static NSString * const LWGmudLCDScaleUserDefaultsKey = @"LWGmudLCDScale";
 
 @interface LWDisplaySettings ()
 + (BOOL)isValidMode:(NSInteger)mode;
@@ -35,6 +42,10 @@ static NSString * const LWLCDRenderModeUserDefaultsKey = @"LWLCDRenderMode";
             ? [storedValue integerValue] : LWLCDRenderModePixel;
         _renderMode = [self.class isValidMode:stored] ? (LWLCDRenderMode)stored
                                                       : LWLCDRenderModePixel;
+        id storedScale = [defaults objectForKey:LWGmudLCDScaleUserDefaultsKey];
+        CGFloat scale = ([storedScale respondsToSelector:@selector(doubleValue)])
+            ? (CGFloat)[storedScale doubleValue] : LWGMUDMaxLCDScale;
+        _gmudLCDScale = [self.class clampedGmudLCDScale:scale];
     }
     return self;
 }
@@ -58,6 +69,29 @@ static NSString * const LWLCDRenderModeUserDefaultsKey = @"LWLCDRenderMode";
     [NSUserDefaults.standardUserDefaults synchronize];
     [NSNotificationCenter.defaultCenter postNotificationName:LWLCDRenderModeDidChangeNotification
                                                     object:self];
+}
+
+- (void)setGmudLCDScale:(CGFloat)scale {
+    CGFloat clamped = [self.class clampedGmudLCDScale:scale];
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self setGmudLCDScale:clamped];
+        });
+        return;
+    }
+    if (fabs(_gmudLCDScale - clamped) < 0.001) {
+        return;
+    }
+    _gmudLCDScale = clamped;
+    [NSUserDefaults.standardUserDefaults setDouble:clamped forKey:LWGmudLCDScaleUserDefaultsKey];
+    [NSUserDefaults.standardUserDefaults synchronize];
+    [NSNotificationCenter.defaultCenter postNotificationName:LWGmudLCDScaleDidChangeNotification
+                                                    object:self];
+}
+
++ (CGFloat)clampedGmudLCDScale:(CGFloat)scale {
+    if (!isfinite(scale)) return LWGMUDMaxLCDScale;
+    return MIN(MAX(scale, LWGMUDMinLCDScale), LWGMUDMaxLCDScale);
 }
 
 + (BOOL)isValidMode:(NSInteger)mode {

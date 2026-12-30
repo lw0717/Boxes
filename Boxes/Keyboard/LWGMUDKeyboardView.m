@@ -15,20 +15,144 @@
 #import "LWWQXArchive.h"
 
 static CGFloat const LWGMUDStackSpacing = 4.0;
-static CGFloat const LWGMUDRightPanel3ColWidthFactor = 0.34;
-static CGFloat const LWGMUDRightPanel2ColWidthFactor = 0.22;
+static CGFloat const LWGMUDPanelInset = 10.0;
+static CGFloat const LWGMUDLeftPanelWidthFactor = 0.32;
+static CGFloat const LWGMUDRightPanelWidthFactor = 0.24;
 static CGFloat const LWGMUDMinSupportedScreenWidth = 320.0;
+static CGFloat const LWGMUDButtonBaseFontSize = 16.0;
 static CGFloat const LWGMUDMinButtonFontSize = 10.0;
+static CGFloat const LWGMUDTextEdgeInset = 6.0;
+// Fraction of usable height reserved for the top corner buttons so they never
+// collide with the bottom panels, even on unusually wide/short viewports.
+static CGFloat const LWGMUDCornerZoneFraction = 0.22;
+static CGFloat const LWGMUDCornerPanelGap = 8.0;
 
-// Narrowest 3x2 cell on a 320pt screen (~33.6pt); leave extra room so longer
-// Latin labels like "PgUp"/"PgDn" also clear the round button's curved edges.
-static CGFloat LWGMUDSafeCellTextWidth(void) {
-    CGFloat cellWidth = (LWGMUDRightPanel3ColWidthFactor * LWGMUDMinSupportedScreenWidth
-                         - 2.0 * LWGMUDStackSpacing) / 3.0;
-    return cellWidth - 5.0;
+/// Fit the title inside a round button of the given width, scaling down on
+/// narrow screens with a legibility floor so labels like "PgUp"/"PgDn" clear
+/// the curved edges without being truncated.
+static CGFloat LWGMUDFontSizeForTitle(NSString *title, CGFloat buttonWidth) {
+    CGFloat maxTextWidth = MAX(buttonWidth - LWGMUDTextEdgeInset, 0.0);
+    UIFont *font = [UIFont boldSystemFontOfSize:LWGMUDButtonBaseFontSize];
+    CGFloat textWidth = [title sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    if (textWidth > maxTextWidth && textWidth > 0.0) {
+        return MAX(LWGMUDButtonBaseFontSize * (maxTextWidth / textWidth), LWGMUDMinButtonFontSize);
+    }
+    return LWGMUDButtonBaseFontSize;
+}
+
+/// Scale the panel with the keyboard width, but cap the width by the available
+/// height so the round gmud_arrow_btn_* backgrounds never stretch into ovals
+/// or escape the top edge on unusually wide/short viewports.
+static void LWGMUDSetPanelAspectConstraints(UIView *panel, UIView *container,
+                                            CGFloat widthFactor, CGFloat heightOverWidth,
+                                            CGFloat inset) {
+    NSLayoutConstraint *preferredWidth =
+        [NSLayoutConstraint constraintWithItem:panel
+                                     attribute:NSLayoutAttributeWidth
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:container
+                                     attribute:NSLayoutAttributeWidth
+                                    multiplier:widthFactor
+                                      constant:0.0];
+    // Slightly below the required cap so a wide/short viewport can shrink the
+    // panel without an unsatisfiable-constraints warning.
+    preferredWidth.priority = UILayoutPriorityRequired - 1;
+    preferredWidth.active = YES;
+
+    // usableHeight = (1 - cornerFraction) * (container.height - 2*inset) - gap;
+    // width <= usableHeight / heightOverWidth keeps panels below the corner row.
+    CGFloat remaining = 1.0 - LWGMUDCornerZoneFraction;
+    NSLayoutConstraint *widthCap =
+        [NSLayoutConstraint constraintWithItem:panel
+                                     attribute:NSLayoutAttributeWidth
+                                     relatedBy:NSLayoutRelationLessThanOrEqual
+                                        toItem:container
+                                     attribute:NSLayoutAttributeHeight
+                                    multiplier:remaining / heightOverWidth
+                                      constant:-(2.0 * inset * remaining + LWGMUDCornerPanelGap) / heightOverWidth];
+    widthCap.active = YES;
+
+    NSLayoutConstraint *aspect =
+        [NSLayoutConstraint constraintWithItem:panel
+                                     attribute:NSLayoutAttributeHeight
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:panel
+                                     attribute:NSLayoutAttributeWidth
+                                    multiplier:heightOverWidth
+                                      constant:0.0];
+    // Above UIButton's 750 content compression resistance (its 100pt
+    // background image would otherwise force tall oval buttons).
+    aspect.active = YES;
+}
+
+/// Corner buttons (切换 top-right, 保存 top-left) fill the otherwise empty
+/// upper corners with a round key scaled to the viewport.
+static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container, BOOL left) {
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    NSLayoutConstraint *preferredWidth =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:NSLayoutAttributeWidth
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:container
+                                     attribute:NSLayoutAttributeWidth
+                                    multiplier:0.10
+                                      constant:0.0];
+    preferredWidth.priority = UILayoutPriorityRequired - 2;
+
+    NSLayoutConstraint *minWidth =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:NSLayoutAttributeWidth
+                                     relatedBy:NSLayoutRelationGreaterThanOrEqual
+                                        toItem:nil
+                                     attribute:NSLayoutAttributeNotAnAttribute
+                                    multiplier:1.0
+                                      constant:44.0];
+    minWidth.priority = UILayoutPriorityRequired - 1;
+
+    // Cap by the reserved corner zone so the button stays above the panels on
+    // wide/short viewports (overrides the 44pt floor when space is tight).
+    NSLayoutConstraint *maxWidth =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:NSLayoutAttributeWidth
+                                     relatedBy:NSLayoutRelationLessThanOrEqual
+                                        toItem:container
+                                     attribute:NSLayoutAttributeHeight
+                                    multiplier:LWGMUDCornerZoneFraction
+                                      constant:-2.0 * LWGMUDPanelInset * LWGMUDCornerZoneFraction];
+
+    NSLayoutConstraint *aspect =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:NSLayoutAttributeHeight
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:button
+                                     attribute:NSLayoutAttributeWidth
+                                    multiplier:1.0
+                                      constant:0.0];
+
+    NSLayoutConstraint *top =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:NSLayoutAttributeTop
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:container
+                                     attribute:NSLayoutAttributeTop
+                                    multiplier:1.0
+                                      constant:LWGMUDPanelInset];
+
+    NSLayoutConstraint *side =
+        [NSLayoutConstraint constraintWithItem:button
+                                     attribute:(left ? NSLayoutAttributeLeft : NSLayoutAttributeRight)
+                                     relatedBy:NSLayoutRelationEqual
+                                        toItem:container
+                                     attribute:(left ? NSLayoutAttributeLeft : NSLayoutAttributeRight)
+                                    multiplier:1.0
+                                      constant:(left ? LWGMUDPanelInset : -LWGMUDPanelInset)];
+
+    [NSLayoutConstraint activateConstraints:@[preferredWidth, minWidth, maxWidth, aspect, top, side]];
 }
 
 @interface LWGMUDKeyboardView ()
+@property (nonatomic, strong) NSMutableArray<UIButton *> *lw_buttons;
+@property (nonatomic, strong, readwrite) UIButton *cornerToggleButton;
 - (UIStackView *)lw_horizontalStack;
 - (UIStackView *)lw_verticalStack;
 - (UIView *)lw_spacer;
@@ -49,37 +173,33 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (self = [super initWithFrame:frame]) {
         self.backgroundColor = [UIColor clearColor];
-        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+        self.lw_buttons = [NSMutableArray array];
 
-        // Right panel: 3x2 for six keys, 2x2 for four keys, in display order
-        // from -rightPanelKeyItems so no empty placeholder buttons are created.
+        // Right panel: 2x2 in display order from -rightPanelKeyItems.
         NSArray<LWKeyItem *> *items = [self rightPanelKeyItems];
-        NSUInteger columns = (items.count > 4) ? 3 : 2;
+        NSAssert(items.count <= 4, @"GMUD right panel supports at most 2x2 keys");
+        NSUInteger columns = 2;
         NSUInteger rows = (items.count + columns - 1) / columns;
 
         // Panels scale with the available area instead of using fixed pixels.
-        // Keep right-panel cells close to square so the round gmud_arrow_btn_*
-        // images never stretch into obvious ovals: 3x2 -> 0.34 x 0.62
-        // (~1.06 width/height ratio), 2x2 -> 0.22 x 0.22 (exact squares).
-        CGFloat rightWidthFactor = (columns == 3)
-            ? LWGMUDRightPanel3ColWidthFactor : LWGMUDRightPanel2ColWidthFactor;
-        CGFloat rightHeightFactor = (columns == 3) ? 0.62 : 1.0;
+        // Both panels are square so the round gmud_arrow_btn_* images never
+        // stretch into ovals; width is capped by the space below the corner row.
         UIView *leftPanel = [[UIView alloc] initWithFrame:CGRectZero];
         UIView *rightPanel = [[UIView alloc] initWithFrame:CGRectZero];
         [self addSubview:leftPanel];
         [self addSubview:rightPanel];
         [leftPanel lw_makeConstraints:^(LWConstraintMaker *make) {
-            make.left.equalTo(self).offset(12.0);
-            make.bottom.equalTo(self).offset(-12.0);
-            make.width.equalTo(self).multipliedBy(0.28);
-            make.height.equalTo(leftPanel.lw_width);
+            make.left.equalTo(self).offset(LWGMUDPanelInset);
+            make.bottom.equalTo(self).offset(-LWGMUDPanelInset);
         }];
         [rightPanel lw_makeConstraints:^(LWConstraintMaker *make) {
-            make.right.equalTo(self).offset(-12.0);
-            make.bottom.equalTo(self).offset(-12.0);
-            make.width.equalTo(self).multipliedBy(rightWidthFactor);
-            make.height.equalTo(rightPanel.lw_width).multipliedBy(rightHeightFactor);
+            make.right.equalTo(self).offset(-LWGMUDPanelInset);
+            make.bottom.equalTo(self).offset(-LWGMUDPanelInset);
         }];
+        LWGMUDSetPanelAspectConstraints(leftPanel, self, LWGMUDLeftPanelWidthFactor, 1.0,
+                                        LWGMUDPanelInset);
+        LWGMUDSetPanelAspectConstraints(rightPanel, self, LWGMUDRightPanelWidthFactor, 1.0,
+                                        LWGMUDPanelInset);
 
         // Left D-pad: 3x3 grid, centre cell empty.
         NSArray<LWKeyItem *> *dirItems = [self directionKeyItems];
@@ -111,7 +231,6 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
         [leftGrid addArrangedSubview:topRow];
         [leftGrid addArrangedSubview:midRow];
         [leftGrid addArrangedSubview:bottomRow];
-        [buttons addObjectsFromArray:@[up, down, left, right]];
 
         [leftPanel addSubview:leftGrid];
         [leftGrid lw_makeConstraints:^(LWConstraintMaker *make) {
@@ -127,7 +246,6 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
                     LWKeyItem *item = items[index];
                     UIButton *button = [self lw_buttonWithTitle:item.title tag:item.keyCode];
                     [hStack addArrangedSubview:button];
-                    [buttons addObject:button];
                 } else {
                     [hStack addArrangedSubview:[self lw_spacer]];
                 }
@@ -139,13 +257,43 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
             make.top.left.right.bottom.equalTo(rightPanel);
         }];
 
-        for (UIButton *button in buttons) {
+        // Upper corners: 保存 on the top-left (away from in-game thumbs),
+        // 切换 on the top-right for quick layout switching.
+        UIButton *save = [self lw_buttonWithTitle:@"保存" tag:kWQXCustomKeyCodeSave];
+        save.accessibilityIdentifier = @"gmud.corner.save";
+    UIButton *toggle = [self lw_buttonWithTitle:@"切换" tag:kWQXCustomKeyCodeSwitch];
+    toggle.accessibilityIdentifier = @"gmud.corner.switch";
+    self.cornerToggleButton = toggle;
+        [self addSubview:save];
+        [self addSubview:toggle];
+        LWGMUDSetCornerButtonConstraints(save, self, YES);
+        LWGMUDSetCornerButtonConstraints(toggle, self, NO);
+
+        for (UIButton *button in self.lw_buttons) {
             [button addTarget:self action:@selector(didButtonTouchDown:) forControlEvents:UIControlEventTouchDown];
             [button addTarget:self action:@selector(didButtonTouchUp:) forControlEvents:UIControlEventTouchUpInside];
             [button addTarget:self action:@selector(didButtonTouchUp:) forControlEvents:UIControlEventTouchUpOutside];
         }
     }
     return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self lw_updateButtonFonts];
+}
+
+/// Cell size is only known after Auto Layout, so scale labels to the real
+/// button width: 16pt on phones/tablets, smaller on 320pt-class screens.
+- (void)lw_updateButtonFonts {
+    for (UIButton *button in self.lw_buttons) {
+        NSString *title = [button titleForState:UIControlStateNormal];
+        if (title.length == 0) continue;
+        CGFloat size = LWGMUDFontSizeForTitle(title, CGRectGetWidth(button.bounds));
+        if (fabs(button.titleLabel.font.pointSize - size) > 0.1) {
+            button.titleLabel.font = [UIFont boldSystemFontOfSize:size];
+        }
+    }
 }
 
 - (UIStackView *)lw_horizontalStack {
@@ -177,18 +325,15 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
     [button setTitle:title forState:UIControlStateNormal];
     [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [button setTitleColor:[UIColor whiteColor] forState:UIControlStateHighlighted];
-    // Longer Latin labels such as "PgUp"/"PgDn" (~37pt at 14pt bold) would
-    // overflow a narrow 3x2 cell, so scale down with a legibility floor.
-    UIFont *font = [UIFont boldSystemFontOfSize:14.0f];
-    CGFloat textWidth = [title sizeWithAttributes:@{NSFontAttributeName: font}].width;
-    CGFloat maxTextWidth = LWGMUDSafeCellTextWidth();
-    if (textWidth > maxTextWidth) {
-        CGFloat scaledSize = MAX(14.0f * (maxTextWidth / textWidth), LWGMUDMinButtonFontSize);
-        font = [UIFont boldSystemFontOfSize:scaledSize];
-    }
-    button.titleLabel.font = font;
+    // Seed with the 320pt-class cell width so the first layout pass already
+    // shows a sensible size; -lw_updateButtonFonts refines it once laid out.
+    CGFloat narrowCellWidth = (LWGMUDRightPanelWidthFactor * LWGMUDMinSupportedScreenWidth
+                               - LWGMUDStackSpacing) / 2.0;
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:
+        LWGMUDFontSizeForTitle(title, narrowCellWidth)];
     [button setBackgroundImage:[UIImage imageNamed:@"gmud_arrow_btn_normal"] forState:UIControlStateNormal];
     [button setBackgroundImage:[UIImage imageNamed:@"gmud_arrow_btn_highlighted"] forState:UIControlStateHighlighted];
+    [self.lw_buttons addObject:button];
     return button;
 }
 
@@ -205,15 +350,14 @@ static CGFloat LWGMUDSafeCellTextWidth(void) {
     return [LWGMUDKeyboardView defaultDirectionKeyItems];
 }
 
-// NC1020 display order: (返回, 飞行, 切换) above (确定, 菜单, 保存).
+// NC1020 display order: (返回, 飞行) above (确定, 菜单).
+// 切换 and 保存 live in the upper corners instead of the right panel.
 - (NSArray<LWKeyItem *> *)rightPanelKeyItems {
     return @[
         [[LWKeyItem alloc] initWithTitle:@"返回" andKeyCode:0x3B andButtonStyle:kWQXKeyButtonNormal],
         [[LWKeyItem alloc] initWithTitle:@"飞行" andKeyCode:0x10 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"切换" andKeyCode:kWQXCustomKeyCodeSwitch andButtonStyle:kWQXKeyButtonNormal],
         [[LWKeyItem alloc] initWithTitle:@"确定" andKeyCode:0x1D andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"菜单" andKeyCode:0x13 andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"保存" andKeyCode:kWQXCustomKeyCodeSave andButtonStyle:kWQXKeyButtonNormal]
+        [[LWKeyItem alloc] initWithTitle:@"菜单" andKeyCode:0x13 andButtonStyle:kWQXKeyButtonNormal]
     ];
 }
 

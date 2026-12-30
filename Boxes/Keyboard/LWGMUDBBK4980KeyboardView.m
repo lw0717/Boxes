@@ -24,15 +24,14 @@
 // 0x3A/0x3B are PgUp/PgDn (KEY_PGUP/KEY_PGDN in gam4980's KEY_* enum).
 // 菜单(目录) and 帮助 are intentionally omitted — in-game actions on 4980 are
 // reached through the machine's own menus.
-// Display order (3x2): (返回, PgUp, 切换) above (确定, PgDn, 保存).
+// Display order (2x2): (返回, PgUp) above (确定, PgDn).
+// 切换 and 保存 are placed in the upper corners by LWGMUDKeyboardView.
 - (NSArray<LWKeyItem *> *)rightPanelKeyItems {
     return @[
         [[LWKeyItem alloc] initWithTitle:@"返回" andKeyCode:0x2E andButtonStyle:kWQXKeyButtonNormal],
         [[LWKeyItem alloc] initWithTitle:@"PgUp" andKeyCode:0x3A andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"切换" andKeyCode:kWQXCustomKeyCodeSwitch andButtonStyle:kWQXKeyButtonNormal],
         [[LWKeyItem alloc] initWithTitle:@"确定" andKeyCode:0x2F andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"PgDn" andKeyCode:0x3B andButtonStyle:kWQXKeyButtonNormal],
-        [[LWKeyItem alloc] initWithTitle:@"保存" andKeyCode:kWQXCustomKeyCodeSave andButtonStyle:kWQXKeyButtonNormal]
+        [[LWKeyItem alloc] initWithTitle:@"PgDn" andKeyCode:0x3B andButtonStyle:kWQXKeyButtonNormal]
     ];
 }
 

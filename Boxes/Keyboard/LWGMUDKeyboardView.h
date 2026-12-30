@@ -19,9 +19,12 @@
 /// up, down, left, right.  The base implementation is the NC1020/NC3000 set.
 - (NSArray<LWKeyItem *> *)directionKeyItems;
 
-/// Subclasses override this to supply the right-hand game keys in display
-/// order (row-major; 4 or 6 keys).  The base implementation is the NC1020
-/// six-key set, kept so direct -initWithFrame: callers still behave as before.
+/// Subclasses override this to supply the right-hand 2x2 game keys in display
+/// order (row-major, up to 4 keys).  The base implementation is the NC1020 set.
 - (NSArray<LWKeyItem *> *)rightPanelKeyItems;
+
+/// The top-right 切换 button; used by LWWQXGMUDScreenView to align the LCD
+/// zoom bar with the corner row.
+@property (nonatomic, strong, readonly) UIButton *cornerToggleButton;
 
 @end
