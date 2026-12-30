@@ -9,6 +9,7 @@
 #import "LWWQXArchiveManager.h"
 #import "LWWQXRomPool.h"
 #import "LWFileTools.h"
+#import "LWDiagnosticLog.h"
 
 @interface LWWQXArchiveManager ()
 
@@ -310,6 +311,9 @@ static dispatch_once_t _wqx_once_token;
         // failure; only surface genuine read errors (permissions, I/O, ...).
         if (readError && readError.code != NSFileReadNoSuchFileError) {
             NSLog(@"lw0717: archive config read failed: %@", readError);
+            LWDiagLog(@"CONFIG_LOAD", @"ok=0 reason=readFailed error=%@", readError.localizedDescription ?: @"");
+        } else {
+            LWDiagLog(@"CONFIG_LOAD", @"ok=1 absent=1 bytes=0 archives=0");
         }
         return;
     }
@@ -321,6 +325,8 @@ static dispatch_once_t _wqx_once_token;
         // Corrupt JSON used to silently wipe the whole archive list.  Keep
         // whatever is already loaded instead and surface the error.
         NSLog(@"lw0717: archive config JSON invalid, keeping existing archives: %@", jsonError);
+        LWDiagLog(@"CONFIG_LOAD", @"ok=0 reason=invalidJSON bytes=%lu error=%@",
+                  (unsigned long)data.length, jsonError.localizedDescription ?: @"");
         return;
     }
     [_archives removeAllObjects];
@@ -328,14 +334,20 @@ static dispatch_once_t _wqx_once_token;
         NSDictionary *entry = dict[name];
         if (![entry isKindOfClass:[NSDictionary class]]) {
             NSLog(@"lw0717: ignore invalid archive entry: %@", name);
+            LWDiagLog(@"ARCHIVE_CONFIG", @"name=%@ invalidEntry=1", name);
             continue;
         }
         LWWQXArchive *archive = [[LWWQXArchive alloc] initWithDictionary:entry];
         if (archive) {
             archive.name = name;
             [_archives setValue:archive forKey:name];
+            LWDiagLog(@"ARCHIVE_CONFIG", @"name=%@ machine=%ld romPoolRefs=%@ romPool=%@ directory=%@",
+                      name, (long)archive.machine, archive.romPoolRefs ?: @{},
+                      archive.romPoolName ?: @"", archive.directory ?: @"");
         }
     }
+    LWDiagLog(@"CONFIG_LOAD", @"ok=1 absent=0 bytes=%lu archives=%lu",
+              (unsigned long)data.length, (unsigned long)_archives.count);
 }
 
 @end

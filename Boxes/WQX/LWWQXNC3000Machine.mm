@@ -10,6 +10,7 @@
 #import "LWWQXMachineBackend+Subclassing.h"
 #import "LWWQXArchive.h"
 #import "LWFileTools.h"
+#import "LWDiagnosticLog.h"
 
 // --- the NC3000 C++ boundary ----------------------------------------------
 #import "nc3000_bridge.h"
@@ -63,6 +64,22 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
     return config;
 }
 
+- (NSDictionary *)diagnosticContext {
+    return @{
+        @"firmware": @[
+            LWDiagFirmwareEntry(@"nor", self.archive.romPath),
+            LWDiagFirmwareEntry(@"nand", self.archive.nandPath),
+            LWDiagFirmwareEntry(@"nand0", self.archive.nand0Path),
+            LWDiagFirmwareEntry(@"dsp", self.archive.dspFirmwarePath),
+        ],
+        @"extras": @{@"hasAudioExpected": @(self.archive.dspFirmwarePath.length > 0)},
+    };
+}
+
+- (NSDictionary *)runtimeProbeImpl {
+    return LWDiagProbeDictionary(LWNC3000RuntimeProbe());
+}
+
 - (BOOL)hasAudioImpl {
     return _hasAudio;
 }
@@ -88,6 +105,9 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         [[NSFileManager defaultManager] fileExistsAtPath:dspPath]) {
         BOOL ok = wqx::nc3000::LoadFirmware(dspCppPath);
         NSLog(@"lw0717: 061.dat firmware %@", ok ? @"accepted" : @"REJECTED (bad header/size)");
+        LWDiagLog(@"DSP_FIRMWARE", @"accepted=%@ name=%@", @(ok), dspPath.lastPathComponent ?: @"");
+    } else {
+        LWDiagLog(@"DSP_FIRMWARE", @"accepted=0 name=(missing)");
     }
     // Boot with clean master flash and no pre-loaded snapshot/overlay; the
     // resume loop below owns slot selection so nothing is loaded twice.
@@ -118,7 +138,25 @@ static wqx::nc3000::NC3000Config MakeNC3000Config(LWWQXArchive *archive) {
         // loaded pristine master flash with no overlay, and every failed
         // LoadState() attempt above is side-effect free, so master flash is
         // still clean for the first candidate that succeeds here.
-        if (wqx::nc3000::LoadState(true)) {
+        NSString *overlayRel = [rel stringByAppendingString:@".flash"];
+        NSString *overlayAbs = [base stringByAppendingPathComponent:overlayRel];
+        BOOL overlayExists = [fm fileExistsAtPath:overlayAbs];
+        NSDictionary *stateAttrs = [fm attributesOfItemAtPath:@(abs.c_str()) error:nil];
+        NSDictionary *overlayAttrs = overlayExists
+            ? [fm attributesOfItemAtPath:overlayAbs error:nil] : nil;
+        unsigned long long stateSize = [stateAttrs[NSFileSize] unsignedLongLongValue];
+        unsigned long long overlaySize = [overlayAttrs[NSFileSize] unsignedLongLongValue];
+        BOOL stateOK = LWNC3000StateLooksValid(abs.c_str());
+        BOOL overlayOK = !overlayExists || LWNC3000FlashOverlayLooksValid(overlayAbs.UTF8String);
+        BOOL loaded = wqx::nc3000::LoadState(true);
+        [self recordResumeCandidate:rel
+                          stateSize:stateSize
+                            stateOK:stateOK
+                        sidecarName:overlayRel
+                        sidecarSize:overlaySize
+                          sidecarOK:overlayOK
+                             loaded:loaded];
+        if (loaded) {
             NSLog(@"lw0717: NC3000 resumed %@", rel);
             break;
         }

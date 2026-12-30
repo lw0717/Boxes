@@ -22,6 +22,8 @@
 #import "LWAutolayout.h"
 #import "LWEmulationRunner.h"
 #import "LWHardwareInputController.h"
+#import "LWDiagnosticExporter.h"
+#import "LWDiagnosticLog.h"
 
 // SceneDelegate posts these on scene active/resign transitions (declared in
 // LWEmulationRunner.h).  Deliberately app-scoped: the emulator lives in the
@@ -38,7 +40,11 @@
     // Last style applied to screenView.  Bounds are correct only after layout,
     // so the initial style from viewDidLoad may need correcting later.
     LWScreenStyle _appliedScreenStyle;
+    // Diagnostic alert is shown at most once per emulator session.
+    BOOL _diagnosticAlertPresented;
 }
+
+@property (nonatomic, strong, nullable) NSTimer *diagnosticCheckTimer;
 
 @property (nonatomic, strong) LWWQXArchive *archive;
 @property (nonatomic, copy, nullable) NSString *startupWarningMessage;
@@ -130,9 +136,11 @@
     // function keys when the core actually loaded it.
     self.screenView.hidesFunctionArea = [self shouldHideFunctionArea];
     if (!self.backend.coreInitialized) {
-        self.startupWarningMessage = self.archive.machine == LWWQXMachineTypeBK4980
-            ? @"4980 固件初始化失败，请检查 8.BIN / E.BIN 是否完整（各 2 MiB）"
-            : @"固件初始化失败，请检查 ROM 文件是否完整";
+        LWDiagLog(@"STARTUP_FAILED", @"machine=%ld archive=%@ reason=coreNotInitialized",
+                  (long)self.archive.machine, self.archive.name ?: @"(none)");
+        // Present an actionable alert (with export) in viewDidAppear instead
+        // of a transient HUD that disappears without a recovery path.
+        self.startupWarningMessage = nil;
     } else if (self.archive.machine == LWWQXMachineTypeBK4980 &&
                [self.archive hasGamFile] && !self.backend.hasActiveGam) {
         self.startupWarningMessage = @"游戏资料 .gam 加载失败，已按学习机启动";
@@ -170,6 +178,7 @@
 
 - (void)handleBackendShutdown:(NSNotification *)notification {
     if (notification.object != self.backend) return;
+    [self stopDiagnosticTimer];
     _stoppedForPowerOff = YES;
     [self stopEmulationWithSaveState:NO];
     self.screenView = nil;
@@ -292,6 +301,11 @@
         self.startupWarningMessage = nil;
         [MBProgressHUD lw_showMessageThenHide:message toView:self.safeView];
     }
+    if (!self.backend.coreInitialized) {
+        [self presentCoreInitFailureAlert];
+    } else {
+        [self startDiagnosticTimer];
+    }
 }
 
 - (void)viewDidLayoutSubviews {
@@ -309,12 +323,14 @@
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
+    [self stopDiagnosticTimer];
     // Stop on disappearance, but keep the screenView so reappearing can reuse
     // it and so the emulator state stays visible during a cover transition.
     [self stopEmulation];
 }
 
 - (void)dealloc {
+    [self stopDiagnosticTimer];
     [self.hardwareInput stop];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
@@ -478,6 +494,7 @@
 
 - (void)resetCurrentMachine {
     [self stopEmulation];
+    _diagnosticAlertPresented = NO;
 
     NSString *base = [LWFileTools documentDirectoryPath];
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -502,7 +519,95 @@
     [self.backend initializeCore];
     self.screenView.hidesFunctionArea = [self shouldHideFunctionArea];
     [self startEmulation];
+    [self startDiagnosticTimer];
     [MBProgressHUD lw_showMessageThenHide:@"已重新开始" toView:self.safeView];
+}
+
+#pragma mark - Diagnostic alerts (all three machines)
+
+- (void)startDiagnosticTimer {
+    if (self.diagnosticCheckTimer.valid) return;
+    __weak typeof(self) weakSelf = self;
+    self.diagnosticCheckTimer = [NSTimer scheduledTimerWithTimeInterval:0.5
+                                                                 repeats:YES
+                                                                   block:^(NSTimer * _Nonnull timer) {
+        [weakSelf checkBlankScreenDiagnostic];
+    }];
+}
+
+- (void)stopDiagnosticTimer {
+    [self.diagnosticCheckTimer invalidate];
+    self.diagnosticCheckTimer = nil;
+}
+
+- (NSString *)diagnosticSummaryFromSnapshot:(NSDictionary *)snapshot {
+    NSMutableArray *parts = [NSMutableArray array];
+    NSString *machine = snapshot[@"machine"];
+    if (machine.length) [parts addObject:[NSString stringWithFormat:@"机型：%@", machine]];
+    for (NSDictionary *entry in snapshot[@"firmware"] ?: @[]) {
+        if (![entry isKindOfClass:[NSDictionary class]]) continue;
+        NSString *fp = entry[@"fingerprint"];
+        if ([fp isKindOfClass:[NSString class]] && fp.length >= 12) {
+            fp = [fp substringFromIndex:fp.length - 12];
+        }
+        [parts addObject:[NSString stringWithFormat:@"%@=%@", entry[@"slot"] ?: @"?", fp.length ? fp : @"缺失"]];
+    }
+    NSDictionary *resume = snapshot[@"resume"];
+    if ([resume isKindOfClass:[NSDictionary class]] && resume.count) {
+        [parts addObject:[resume[@"loaded"] boolValue]
+            ? [NSString stringWithFormat:@"恢复存档：%@", resume[@"slot"] ?: @""]
+            : @"存档校验未通过"];
+    }
+    return [parts componentsJoinedByString:@" · "];
+}
+
+- (void)checkBlankScreenDiagnostic {
+    if (_diagnosticAlertPresented || _stoppedForPowerOff ||
+        !self.view.window || self.presentedViewController ||
+        !self.emulationRunner.running || !self.backend.coreInitialized) return;
+    if (![self.backend hasSuspectedBlankLCD]) return;
+    _diagnosticAlertPresented = YES;
+    [self stopDiagnosticTimer];
+    NSDictionary *snapshot = [self.backend diagnosticSnapshot];
+    NSString *summary = [self diagnosticSummaryFromSnapshot:snapshot];
+    LWDiagLog(@"DIAG_ALERT", @"kind=blankScreen summary=%@", summary);
+    NSString *message = @"屏幕长时间未显示有效画面，可能是固件与存档不匹配。重新开始会清除当前模拟器的存档与机内下载内容。";
+    if (summary.length) message = [message stringByAppendingFormat:@"\n\n%@", summary];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"屏幕未正常显示"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"稍后" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"导出诊断日志" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:self
+                                                            sourceView:self.safeView
+                                                       backendSnapshot:snapshot];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"重新开始" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        [self resetCurrentMachine];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)presentCoreInitFailureAlert {
+    if (_diagnosticAlertPresented || !self.view.window || self.presentedViewController) return;
+    _diagnosticAlertPresented = YES;
+    NSString *message = self.archive.machine == LWWQXMachineTypeBK4980
+        ? @"4980 固件初始化失败，请检查 8.BIN / E.BIN 是否完整（各 2 MiB）。"
+        : @"固件初始化失败，请检查 ROM / NOR / NAND 文件是否完整。";
+    LWDiagLog(@"DIAG_ALERT", @"kind=coreInitFailure machine=%ld", (long)self.archive.machine);
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"启动失败"
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"返回" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"导出诊断日志" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:self
+                                                            sourceView:self.safeView
+                                                       backendSnapshot:[self.backend diagnosticSnapshot]];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"编辑模拟器" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        [self.navigationController popViewControllerAnimated:YES];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)keyboardView:(LWKeyboardView *)view didKeydown:(NSInteger)keyCode {

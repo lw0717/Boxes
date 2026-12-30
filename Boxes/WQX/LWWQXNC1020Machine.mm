@@ -40,6 +40,21 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
 
 @implementation LWWQXNC1020Machine
 
+- (NSDictionary *)diagnosticContext {
+    return @{
+        @"firmware": @[
+            LWDiagFirmwareEntry(@"rom", self.archive.romPath),
+            LWDiagFirmwareEntry(@"fls", self.archive.flsPath),
+            LWDiagFirmwareEntry(@"nor", self.archive.norFlashPath),
+        ],
+        @"extras": @{@"hasAudio": @NO},
+    };
+}
+
+- (NSDictionary *)runtimeProbeImpl {
+    return LWDiagProbeDictionary(LWNC1020RuntimeProbe());
+}
+
 - (BOOL)hasAudioImpl {
     return NO;  // NC1020 core has no audio output
 }
@@ -80,7 +95,23 @@ static wqx::WqxRom MakeNC1020Config(LWWQXArchive *archive) {
         std::string norAbs = [self norPathForStateAbs:abs];
         wqx::SetStatesPath(abs.c_str());
         wqx::SetNorFlashPath(norAbs.c_str());
-        if (wqx::LoadNC1020Checked()) {
+        NSDictionary *stateAttrs = [fm attributesOfItemAtPath:@(abs.c_str()) error:nil];
+        NSDictionary *norAttrs = [fm attributesOfItemAtPath:@(norAbs.c_str()) error:nil];
+        BOOL sidecarExists = [[NSFileManager defaultManager]
+            fileExistsAtPath:[@(abs.c_str()) stringByAppendingString:@".nor"]];
+        BOOL stateOK = LWNC1020StateLooksValid(abs.c_str());
+        BOOL sidecarOK = LWNC1020NorLooksValid(norAbs.c_str());
+        BOOL loaded = wqx::LoadNC1020Checked();
+        [self recordResumeCandidate:rel
+                          stateSize:[stateAttrs[NSFileSize] unsignedLongLongValue]
+                            stateOK:stateOK
+                        sidecarName:sidecarExists
+                                    ? [rel stringByAppendingString:@".nor"]
+                                    : self.archive.norFlashPath
+                        sidecarSize:[norAttrs[NSFileSize] unsignedLongLongValue]
+                          sidecarOK:sidecarOK
+                             loaded:loaded];
+        if (loaded) {
             NSLog(@"lw0717: NC1020 resumed %@", rel);
             break;
         }

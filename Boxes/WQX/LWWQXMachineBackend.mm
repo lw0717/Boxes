@@ -13,6 +13,10 @@
 #import "LWWQXNC3000Machine.h"
 #import "LWWQXBK4980Machine.h"
 #import "LWWQXArchive.h"
+#import "LWDiagnosticLog.h"
+#import "LWFileTools.h"
+#import "LWRuntimeProbe.h"
+#import <CommonCrypto/CommonDigest.h>
 #import <CoreGraphics/CoreGraphics.h>
 #include <string.h>
 #include <atomic>
@@ -21,9 +25,86 @@
 // 159x96 = 1920 bytes and overrides -lcd1bppBytesImpl.
 static const size_t kWQXLCD1bppBytes = 1600;
 
+// Several consecutive 20ms slices of uniform LCD mean a blank/frozen screen.
+static const uint64_t kBlankSuspicionSlices = 150;  // ~3 seconds
+static const uint64_t kHealthLogIntervalSlices = 100;  // ~2 seconds
+
 static size_t LW1bppBytes(LWWQXMachineBackend *backend) {
     size_t n = [backend lcd1bppBytesImpl];
     return n > 0 ? n : kWQXLCD1bppBytes;
+}
+
+BOOL LWLCDBufferIsUniform(const uint8_t *buffer, size_t bytes, BOOL greyMode) {
+    if (!buffer || bytes == 0) return NO;
+    if (!greyMode) {
+        size_t ones = 0;
+        for (size_t i = 0; i < bytes; ++i) {
+            uint8_t b = buffer[i];
+            for (int bit = 0; bit < 8; ++bit) ones += (b >> (7 - bit)) & 1u;
+        }
+        size_t total = bytes * 8;
+        return ones == 0 || ones == total;
+    }
+    // NC3000 4-grey: 4 pixels per byte, alpha levels {10, 75, 150, 255}.
+    size_t counts[4] = {0, 0, 0, 0};
+    for (size_t i = 0; i < bytes; ++i) {
+        uint8_t b = buffer[i];
+        counts[(b >> 6) & 3u]++;
+        counts[(b >> 4) & 3u]++;
+        counts[(b >> 2) & 3u]++;
+        counts[b & 3u]++;
+    }
+    size_t total = bytes * 4;
+    for (int level = 0; level < 4; ++level) {
+        if (counts[level] == total) return YES;
+    }
+    return NO;
+}
+
+/// Lightweight firmware fingerprint: first 4 KB SHA-256 (12 hex) + size +
+/// mtime. Avoids hashing 69 MB NOR/NAND dumps on every launch.
+NSDictionary *LWDiagFirmwareEntry(NSString *slot, NSString *relativePath) {
+    NSString *name = relativePath.lastPathComponent ?: @"";
+    if (!relativePath.length) {
+        return @{@"slot": slot, @"name": name, @"exists": @NO, @"size": @0, @"fingerprint": @""};
+    }
+    NSString *abs = [[LWFileTools documentDirectoryPath] stringByAppendingPathComponent:relativePath];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSDictionary *attrs = [fm attributesOfItemAtPath:abs error:nil];
+    BOOL isDir = NO;
+    if (!attrs || ![fm fileExistsAtPath:abs isDirectory:&isDir] || isDir) {
+        return @{@"slot": slot, @"name": name, @"exists": @NO, @"size": @0, @"fingerprint": @""};
+    }
+    unsigned long long size = [attrs[NSFileSize] unsignedLongLongValue];
+    NSTimeInterval mtime = [attrs[NSFileModificationDate] timeIntervalSince1970];
+    NSString *fingerprint = @"";
+    FILE *f = fopen(abs.fileSystemRepresentation, "rb");
+    if (f) {
+        uint8_t head[4096] = {0};
+        size_t got = fread(head, 1, sizeof(head), f);
+        fclose(f);
+        if (got > 0) {
+            unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+            CC_SHA256(head, (CC_LONG)got, digest);
+            NSMutableString *hex = [NSMutableString stringWithCapacity:12];
+            for (int i = 0; i < 6; ++i) [hex appendFormat:@"%02x", digest[i]];
+            fingerprint = [NSString stringWithFormat:@"%llx-%.0f-%@", size, mtime, hex];
+        }
+    }
+    return @{@"slot": slot, @"name": name, @"exists": @YES,
+             @"size": @(size), @"fingerprint": fingerprint};
+}
+
+static NSString *LWMachineName(LWWQXMachineType machine) {
+    switch (machine) {
+        case LWWQXMachineTypeNC3000: return @"NC3000";
+        case LWWQXMachineTypeBK4980: return @"BBK4980";
+        default: return @"NC1020";
+    }
+}
+
+static NSString *LWDiagErrorText(NSError **error) {
+    return (error && *error) ? ((*error).localizedDescription ?: @"") : @"";
 }
 
 static NSString * const LWWQXMachineBackendErrorDomain = @"LWWQXMachineBackend";
@@ -67,6 +148,21 @@ static NSError *LWMakeBackendError(NSString *description) {
     // on power keydown; that is a real shutdown, not the firmware sleep the
     // overlay is meant to report.  Suppress the UI state while exiting.
     std::atomic<bool> _powerOffRequested;
+
+    // Diagnostics (all three machines, protected by _lock).
+    uint64_t _diagSlices;
+    uint64_t _diagCopyOK;
+    uint64_t _diagCopyFail;
+    uint64_t _diagConsecutiveCopyFail;
+    uint64_t _diagBlankStreak;
+    uint64_t _diagLastHealthLogSlice;
+    BOOL _diagEverValidFrame;
+    std::atomic<bool> _diagBlankSuspected;
+    NSDictionary *_diagResumeSummary;
+    NSDictionary *_diagLastProbe;
+    // Cached subclass diagnosticContext (static firmware table + extras),
+    // computed once per initializeCore so the core lock never does file I/O.
+    NSDictionary *_diagContextCache;
 }
 // Codes whose keyup stops the emulation loop right away, so no future slice
 // exists to flush a deferred release.  NC1020 power is 0x0F; NC3000 power is
@@ -108,6 +204,17 @@ static NSError *LWMakeBackendError(NSString *description) {
         _lcdDirty.store(false);
         _machineSleeping.store(false);
         _powerOffRequested.store(false);
+        _diagSlices = 0;
+        _diagCopyOK = 0;
+        _diagCopyFail = 0;
+        _diagConsecutiveCopyFail = 0;
+        _diagBlankStreak = 0;
+        _diagLastHealthLogSlice = 0;
+        _diagEverValidFrame = NO;
+        _diagBlankSuspected.store(false);
+        _diagResumeSummary = nil;
+        _diagLastProbe = nil;
+        _diagContextCache = nil;
     }
     return self;
 }
@@ -171,9 +278,43 @@ static NSError *LWMakeBackendError(NSString *description) {
 - (void)initializeCore {
     [_lock lock];
     @try {
+        [LWDiagnosticLog installCrashHandlers];
+        [LWDiagnosticLog logEnvironmentWithMachine:LWMachineName(self.archive.machine)
+                                           archive:self.archive.name];
+        _diagSlices = 0;
+        _diagCopyOK = 0;
+        _diagCopyFail = 0;
+        _diagConsecutiveCopyFail = 0;
+        _diagBlankStreak = 0;
+        _diagLastHealthLogSlice = 0;
+        _diagEverValidFrame = NO;
+        _diagBlankSuspected.store(false);
+        _diagResumeSummary = nil;
+        _diagLastProbe = nil;
+        _diagContextCache = nil;
+
+        NSDictionary *context = [self diagnosticContextCached];
+        NSArray *firmware = context[@"firmware"] ?: @[];
+        for (NSDictionary *entry in firmware) {
+            LWDiagLog(@"FIRMWARE", @"machine=%@ slot=%@ name=%@ exists=%@ size=%@ fingerprint=%@",
+                      LWMachineName(self.archive.machine),
+                      entry[@"slot"] ?: @"?", entry[@"name"] ?: @"",
+                      entry[@"exists"] ?: @NO, entry[@"size"] ?: @0,
+                      entry[@"fingerprint"] ?: @"");
+        }
+        if ([context[@"extras"] isKindOfClass:[NSDictionary class]]) {
+            LWDiagLog(@"INIT_EXTRAS", @"machine=%@ %@",
+                      LWMachineName(self.archive.machine), context[@"extras"]);
+        }
+
+        CFTimeInterval started = CFAbsoluteTimeGetCurrent();
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
         _powerOffRequested.store(false);
         [self initializeCoreImpl];
+        CFTimeInterval elapsedMs = (CFAbsoluteTimeGetCurrent() - started) * 1000.0;
+        LWDiagLog(@"INIT_DONE", @"machine=%@ archive=%@ coreInitialized=%@ elapsedMs=%.1f",
+                  LWMachineName(self.archive.machine), self.archive.name ?: @"(none)",
+                  @([self coreInitialized]), elapsedMs);
         // The core was reset: force the next slice/view read to treat the LCD
         // as new even if it happens to match the pre-reset snapshot.
         _lcdSnapshotValid = NO;
@@ -207,8 +348,9 @@ static NSError *LWMakeBackendError(NSString *description) {
         // is cheap compared with the CoreGraphics draw it can avoid.
         uint8_t current[LWWQX_LCD_MAX_BYTES];
         BOOL grey = NO;
-        if ([self copyLcdBufferImpl:current greyMode:&grey]) {
-            size_t bytes = grey ? LWWQX_LCD_MAX_BYTES : LW1bppBytes(self);
+        BOOL copied = [self copyLcdBufferImpl:current greyMode:&grey];
+        size_t bytes = grey ? LWWQX_LCD_MAX_BYTES : LW1bppBytes(self);
+        if (copied) {
             if (!_lcdSnapshotValid || grey != _lcdSnapshotGrey ||
                 memcmp(current, _lcdSnapshot, bytes) != 0) {
                 memcpy(_lcdSnapshot, current, bytes);
@@ -217,8 +359,68 @@ static NSError *LWMakeBackendError(NSString *description) {
                 _lcdDirty.store(true);
             }
         }
+        [self recordDiagnosticLCDFrameCopied:copied buffer:current bytes:bytes grey:grey];
     } @finally {
         [_lock unlock];
+    }
+}
+
+- (void)recordDiagnosticLCDFrameCopied:(BOOL)copied
+                                buffer:(const uint8_t *)buffer
+                                 bytes:(size_t)bytes
+                                 grey:(BOOL)grey {
+    _diagSlices++;
+    if (copied) {
+        _diagCopyOK++;
+        _diagConsecutiveCopyFail = 0;
+        if (LWLCDBufferIsUniform(buffer, bytes, grey)) {
+            _diagBlankStreak++;
+        } else {
+            _diagBlankStreak = 0;
+            _diagEverValidFrame = YES;
+        }
+    } else {
+        _diagCopyFail++;
+        _diagConsecutiveCopyFail++;
+        _diagBlankStreak = 0;
+    }
+
+    BOOL sleeping = [self isMachineSleeping];
+    BOOL blankSuspected = !sleeping && !_diagEverValidFrame &&
+        (_diagBlankStreak >= kBlankSuspicionSlices ||
+         _diagConsecutiveCopyFail >= kBlankSuspicionSlices);
+
+    BOOL detailed = [LWDiagnosticLog detailedDiagnosticsEnabled];
+    uint64_t interval = detailed ? 10 : kHealthLogIntervalSlices;
+    if (_diagSlices - _diagLastHealthLogSlice >= interval || blankSuspected) {
+        _diagLastHealthLogSlice = _diagSlices;
+        LWDiagLog(@"LCD_HEALTH",
+                  @"machine=%@ slices=%llu copyOK=%llu copyFail=%llu consecutiveFail=%llu uniformStreak=%llu sleeping=%@ everValid=%@ grey=%@ bytes=%zu",
+                  LWMachineName(self.archive.machine),
+                  (unsigned long long)_diagSlices, (unsigned long long)_diagCopyOK,
+                  (unsigned long long)_diagCopyFail,
+                  (unsigned long long)_diagConsecutiveCopyFail,
+                  (unsigned long long)_diagBlankStreak,
+                  @(sleeping), @(_diagEverValidFrame), @(grey), bytes);
+        if (detailed) {
+            NSDictionary *probe = [self runtimeProbeImpl];
+            if (probe.count) {
+                _diagLastProbe = probe;
+                LWDiagLog(@"RUNTIME_PROBE", @"machine=%@ %@",
+                          LWMachineName(self.archive.machine), probe);
+            }
+        }
+    }
+    if (blankSuspected && !_diagBlankSuspected.load()) {
+        _diagBlankSuspected.store(true);
+        NSDictionary *firmware = [self diagnosticContextCached][@"firmware"] ?: @[];
+        LWDiagLog(@"LCD_BLANK_SUSPECTED",
+                  @"machine=%@ archive=%@ firmware=%@ resumed=%@ slices=%llu uniformStreak=%llu consecutiveFail=%llu",
+                  LWMachineName(self.archive.machine), self.archive.name ?: @"(none)",
+                  firmware, _diagResumeSummary ?: @"(none)",
+                  (unsigned long long)_diagSlices,
+                  (unsigned long long)_diagBlankStreak,
+                  (unsigned long long)_diagConsecutiveCopyFail);
     }
 }
 
@@ -327,11 +529,14 @@ static NSError *LWMakeBackendError(NSString *description) {
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
         if (![self loadAutoStateImplWithError:error]) {
             if (error && !*error) *error = LWMakeBackendError(@"自动存档读取失败");
+            LWDiagLog(@"STATE_LOAD", @"machine=%@ slot=AUTO ok=0 error=%@",
+                      LWMachineName(self.archive.machine), LWDiagErrorText(error));
             return NO;
         }
         _lcdSnapshotValid = NO;
         _lcdDirty.store(true);
         [self refreshMachineSleepingStateLocked];
+        LWDiagLog(@"STATE_LOAD", @"machine=%@ slot=AUTO ok=1", LWMachineName(self.archive.machine));
         return YES;
     } @finally {
         [_lock unlock];
@@ -346,6 +551,9 @@ static NSError *LWMakeBackendError(NSString *description) {
         [self flushPendingKeyReleases];
         BOOL ok = [self saveStateImplWithError:error];
         if (!ok && error && !*error) *error = LWMakeBackendError(@"手动存档写入失败");
+        LWDiagLog(@"STATE_SAVE", @"machine=%@ slot=MANUAL ok=%@ error=%@",
+                  LWMachineName(self.archive.machine), @(ok),
+                  ok ? @"" : LWDiagErrorText(error));
         return ok;
     } @finally {
         [_lock unlock];
@@ -369,6 +577,9 @@ static NSError *LWMakeBackendError(NSString *description) {
         [self flushPendingKeyReleases];
         BOOL ok = [self saveStateToRelativePathImpl:relativeStatePath error:error];
         if (!ok && error && !*error) *error = LWMakeBackendError(@"手动存档写入失败");
+        LWDiagLog(@"STATE_SAVE", @"machine=%@ slot=%@ ok=%@ error=%@",
+                  LWMachineName(self.archive.machine), relativeStatePath, @(ok),
+                  ok ? @"" : LWDiagErrorText(error));
         return ok;
     } @finally {
         [_lock unlock];
@@ -392,11 +603,16 @@ static NSError *LWMakeBackendError(NSString *description) {
         memset(_pendingKeyRelease, 0, sizeof(_pendingKeyRelease));
         if (![self loadStateFromRelativePathImpl:relativeStatePath error:error]) {
             if (error && !*error) *error = LWMakeBackendError(@"手动存档读取失败");
+            LWDiagLog(@"STATE_LOAD", @"machine=%@ slot=%@ ok=0 error=%@",
+                      LWMachineName(self.archive.machine), relativeStatePath,
+                      LWDiagErrorText(error));
             return NO;
         }
         _lcdSnapshotValid = NO;
         _lcdDirty.store(true);
         [self refreshMachineSleepingStateLocked];
+        LWDiagLog(@"STATE_LOAD", @"machine=%@ slot=%@ ok=1",
+                  LWMachineName(self.archive.machine), relativeStatePath);
         return YES;
     } @finally {
         [_lock unlock];
@@ -413,6 +629,9 @@ static NSError *LWMakeBackendError(NSString *description) {
         [self flushPendingKeyReleases];
         BOOL ok = [self saveStateAutoImplWithError:error];
         if (!ok && error && !*error) *error = LWMakeBackendError(@"自动存档写入失败");
+        LWDiagLog(@"STATE_SAVE", @"machine=%@ slot=AUTO ok=%@ error=%@",
+                  LWMachineName(self.archive.machine), @(ok),
+                  ok ? @"" : LWDiagErrorText(error));
         return ok;
     } @finally {
         [_lock unlock];
@@ -519,6 +738,94 @@ static void LWWQXMissingOverride(id object, SEL selector) {
 - (uint32_t)audioSampleRateImpl {
     LWWQXMissingOverride(self, _cmd);
     return 0;
+}
+
+#pragma mark - Diagnostics
+
+NSDictionary *LWDiagProbeDictionary(LWRuntimeProbeData p) {
+    return @{
+        @"pc": [NSString stringWithFormat:@"0x%04X", p.pc],
+        @"ticks": @(p.ticks),
+        @"lcdAddr": [NSString stringWithFormat:@"0x%04X", p.lcdAddr],
+        @"lcdMask": [NSString stringWithFormat:@"0x%04X", p.lcdMask],
+        @"sleeping": @((p.flags & 1u) != 0),
+        @"shutdownRequested": @((p.flags & 2u) != 0),
+    };
+}
+
+- (NSDictionary *)diagnosticContext {
+    return @{};
+}
+
+- (NSDictionary *)diagnosticContextCached {
+    if (!_diagContextCache) {
+        _diagContextCache = [self diagnosticContext] ?: @{};
+    }
+    return _diagContextCache;
+}
+
+- (void)recordResumeCandidate:(NSString *)relativeStatePath
+                    stateSize:(unsigned long long)stateSize
+                      stateOK:(BOOL)stateOK
+                  sidecarName:(nullable NSString *)sidecarName
+                  sidecarSize:(unsigned long long)sidecarSize
+                    sidecarOK:(BOOL)sidecarOK
+                       loaded:(BOOL)loaded {
+    NSDictionary *entry = @{
+        @"slot": relativeStatePath ?: @"",
+        @"stateSize": @(stateSize),
+        @"stateOK": @(stateOK),
+        @"sidecar": sidecarName ?: @"",
+        @"sidecarSize": @(sidecarSize),
+        @"sidecarOK": @(sidecarOK),
+        @"loaded": @(loaded),
+    };
+    _diagResumeSummary = entry;
+    LWDiagLog(@"BOOT_RESUME_CANDIDATE",
+              @"machine=%@ slot=%@ stateSize=%llu stateOK=%@ sidecar=%@ sidecarSize=%llu sidecarOK=%@ loaded=%@",
+              LWMachineName(self.archive.machine), relativeStatePath ?: @"", stateSize,
+              @(stateOK), sidecarName ?: @"", sidecarSize, @(sidecarOK), @(loaded));
+}
+
+- (nullable NSDictionary *)runtimeProbeImpl {
+    return nil;
+}
+
+- (BOOL)hasSuspectedBlankLCD {
+    return _diagBlankSuspected.load();
+}
+
+- (NSDictionary *)diagnosticSnapshot {
+    // Ensure the static firmware table is cached outside the core lock; on the
+    // normal path initializeCore already populated it.
+    NSDictionary *context = [self diagnosticContextCached];
+    // Diagnostic counters are written on the simulation thread under _lock;
+    // read them under the same lock to avoid torn 64-bit reads.
+    [_lock lock];
+    @try {
+        return @{
+            @"machine": LWMachineName(self.archive.machine),
+            @"archive": self.archive.name ?: @"",
+            @"coreInitialized": @([self coreInitialized]),
+            @"detailedDiagnostics": @([LWDiagnosticLog detailedDiagnosticsEnabled]),
+            @"probe": _diagLastProbe ?: @{},
+            @"firmware": context[@"firmware"] ?: @[],
+            @"extras": context[@"extras"] ?: @{},
+            @"resume": _diagResumeSummary ?: @{},
+            @"lcd": @{
+                @"slices": @(_diagSlices),
+                @"copyOK": @(_diagCopyOK),
+                @"copyFail": @(_diagCopyFail),
+                @"consecutiveFail": @(_diagConsecutiveCopyFail),
+                @"uniformStreak": @(_diagBlankStreak),
+                @"everValidFrame": @(_diagEverValidFrame),
+                @"blankSuspected": @(_diagBlankSuspected.load()),
+                @"sleeping": @([self isMachineSleeping]),
+            },
+        };
+    } @finally {
+        [_lock unlock];
+    }
 }
 
 @end

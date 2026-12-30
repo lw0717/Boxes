@@ -7,6 +7,7 @@
 //
 
 #import "AppDelegate.h"
+#import "LWDiagnosticLog.h"
 #import <TipStore/TipStore-Swift.h>
 
 @interface AppDelegate ()
@@ -17,6 +18,9 @@
 
 // 应用启动完成（仅处理全局初始化，不涉及UI）
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    // Install crash handlers and (when detailed diagnostics is enabled) core
+    // stdout capture before any emulator core prints.
+    [LWDiagnosticLog installCrashHandlers];
     // Override point for customization after application launch.
     // 全局配置：注册推送、初始化第三方SDK等（不创建window）
     // 启动 StoreKit 2 交易监听，及时完成遗留的消耗型交易。

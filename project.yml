@@ -65,6 +65,7 @@ settingGroups:
       - "$(SRCROOT)/Boxes/NC3000/spce061a/host"
       - "$(SRCROOT)/Boxes/NC3000/sdlshim"
       - "$(SRCROOT)/Boxes/NC3000/sdlshim/SDL2"
+      - "$(SRCROOT)/Boxes/Utils/Diagnostics"
     GCC_PREPROCESSOR_DEFINITIONS:
       - "$(inherited)"
       - HANDYPSP
@@ -192,6 +193,7 @@ targets:
         - "$(SRCROOT)/Boxes/WQX"
         - "$(SRCROOT)/Boxes/Keyboard"
         - "$(SRCROOT)/Boxes/Utils/Audio"
+        - "$(SRCROOT)/Boxes/Utils/Diagnostics"
     dependencies:
       - target: Boxes
 

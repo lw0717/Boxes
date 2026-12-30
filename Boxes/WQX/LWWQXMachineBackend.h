@@ -130,4 +130,20 @@ FOUNDATION_EXPORT NSNotificationName const LWWQXBackendDidRequestShutdownNotific
 - (size_t)readAudio:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRate;
 
+/// Diagnostic snapshot shared by all three machines: firmware entries,
+/// startup resume candidates, LCD health counters and blank-screen suspicion.
+- (NSDictionary *)diagnosticSnapshot;
+/// YES when only uniform LCD frames (or failed copies) have been produced for
+/// several seconds while the machine is not asleep.
+- (BOOL)hasSuspectedBlankLCD;
+
 @end
+
+/// YES when every pixel decoded from `buffer` has the same alpha level.
+/// Works for both 1bpp (1600/1920 bytes) and NC3000 4-grey 2bpp (3200 bytes),
+/// independent of the core's LCD polarity. Exposed for unit tests.
+FOUNDATION_EXPORT BOOL LWLCDBufferIsUniform(const uint8_t *buffer, size_t bytes, BOOL greyMode);
+
+/// Build one diagnostic firmware entry for a path relative to Documents.
+/// Uses a first-4KB SHA-256 + size + mtime fingerprint (no full-dump hashing).
+FOUNDATION_EXPORT NSDictionary *LWDiagFirmwareEntry(NSString *slot, NSString *relativePath);

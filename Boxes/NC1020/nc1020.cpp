@@ -1,4 +1,5 @@
 #include "nc1020.h"
+#include "LWRuntimeProbe.h"
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -2832,6 +2833,14 @@ void RunTimeSlice(size_t time_slice, bool speed_up) {
 	wqx::reg_x = reg_x;
 	wqx::reg_y = reg_y;
 	wqx::reg_sp = reg_sp;
+}
+
+extern "C" LWRuntimeProbeData LWNC1020RuntimeProbe(void) {
+    LWRuntimeProbeData probe = {0};
+    probe.pc = nc1020_states.cpu.reg_pc;
+    probe.lcdAddr = (uint32_t)nc1020_states.lcd_addr;
+    probe.flags = nc1020_states.slept ? 1u : 0u;
+    return probe;
 }
 
 }

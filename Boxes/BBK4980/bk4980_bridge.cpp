@@ -7,6 +7,7 @@
 // core) is reached without patching the core.
 
 #include "bk4980_bridge.h"
+#include "LWRuntimeProbe.h"
 
 #include "src/libretro.h"
 
@@ -747,3 +748,17 @@ extern "C" bool LWBK4980FlashLooksValid(const char *path) {
 
 }  // namespace bk4980
 }  // namespace wqx
+
+extern "C" LWRuntimeProbeData LWBK4980RuntimeProbe(void) {
+    LWRuntimeProbeData probe = {0};
+    probe.ticks = wqx::bk4980::g_frames;
+    probe.flags = wqx::bk4980::g_shutdown ? 2u : 0u;
+    size_t n = retro_serialize_size();
+    if (n >= 0x8002) {
+        std::vector<uint8_t> state(n);
+        if (retro_serialize(state.data(), n)) {
+            probe.pc = (uint32_t)(state[0x8000] | ((uint32_t)state[0x8001] << 8));
+        }
+    }
+    return probe;
+}

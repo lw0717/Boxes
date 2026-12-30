@@ -78,6 +78,23 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
     }
 }
 
+- (NSDictionary *)diagnosticContext {
+    NSMutableArray *firmware = [NSMutableArray array];
+    [firmware addObject:LWDiagFirmwareEntry(@"bk8", self.archive.bk8Path)];
+    [firmware addObject:LWDiagFirmwareEntry(@"bkE", self.archive.bkEPath)];
+    if (self.archive.gamPath.length) {
+        [firmware addObject:LWDiagFirmwareEntry(@"gam", self.archive.gamPath)];
+    }
+    return @{
+        @"firmware": [firmware copy],
+        @"extras": @{@"hasGamConfigured": @(self.archive.hasGamFile)},
+    };
+}
+
+- (NSDictionary *)runtimeProbeImpl {
+    return LWDiagProbeDictionary(LWBK4980RuntimeProbe());
+}
+
 - (BOOL)hasAudioImpl {
     return NO;  // vendored core has no audio output path
 }
@@ -155,8 +172,26 @@ static std::atomic<NSInteger> sBK4980LiveInstances{0};
             if (!resumeName.length) continue;
             NSString *stateAbs = [base stringByAppendingPathComponent:resumeName];
             if (![fm fileExistsAtPath:stateAbs]) continue;
+            NSString *overlayRel = [self.archive flashOverlayPathForStatePath:resumeName];
+            NSString *overlayAbs = overlayRel.length
+                ? [base stringByAppendingPathComponent:overlayRel] : nil;
+            BOOL overlayExists = overlayAbs.length && [fm fileExistsAtPath:overlayAbs];
+            NSDictionary *stateAttrs = [fm attributesOfItemAtPath:stateAbs error:nil];
+            NSDictionary *overlayAttrs = overlayExists
+                ? [fm attributesOfItemAtPath:overlayAbs error:nil] : nil;
+            unsigned long long stateSize = [stateAttrs[NSFileSize] unsignedLongLongValue];
+            unsigned long long overlaySize = [overlayAttrs[NSFileSize] unsignedLongLongValue];
+            BOOL stateOK = LWBK4980StateLooksValid(stateAbs.UTF8String);
+            BOOL sidecarOK = LWBK4980FlashLooksValid(overlayAbs.UTF8String);
             NSError *error = nil;
             BOOL ok = [self loadSnapshotPairAtRelativePath:resumeName error:&error];
+            [self recordResumeCandidate:resumeName
+                              stateSize:stateSize
+                                stateOK:stateOK
+                            sidecarName:overlayRel
+                            sidecarSize:overlaySize
+                              sidecarOK:sidecarOK
+                                 loaded:ok];
             NSLog(@"lw0717: BK4980 resume %@ ok=%d error=%@", resumeName, (int)ok, error);
             if (ok) break;  // corrupt pair falls through to the next candidate
         }

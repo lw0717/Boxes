@@ -11,6 +11,8 @@
 #import "LWAutolayout.h"
 #import "LWThemeManager.h"
 #import "LWDisplaySettings.h"
+#import "LWDiagnosticExporter.h"
+#import "LWDiagnosticLog.h"
 #import "LWWQXRomPool.h"
 #import "LWWQXRomPoolViewController.h"
 #import "LWTipViewController.h"
@@ -85,6 +87,8 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
             @"显示效果",
         ], @[
             @"ROM 池",
+            @"导出诊断包",
+            @"详细诊断",
         ], @[
             @"支持开发者",
         ], @[
@@ -137,7 +141,9 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
     cell.accessibilityIdentifier = [NSString stringWithFormat:@"settings.row.%ld.%ld",
                                     (long)indexPath.section, (long)indexPath.row];
     cell.detailTextLabel.text = nil;
+    cell.accessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     if (isAppearanceRow) {
         cell.detailTextLabel.text = indexPath.row == 0
@@ -157,6 +163,20 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
             ? [NSString stringWithFormat:@"%lu 个未使用", (unsigned long)unused]
             : (entries.count ? @"无未使用文件" : @"空");
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if ([title isEqualToString:@"导出诊断包"]) {
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    if ([title isEqualToString:@"详细诊断"]) {
+        UISwitch *toggle = [[UISwitch alloc] initWithFrame:CGRectZero];
+        toggle.on = [LWDiagnosticLog detailedDiagnosticsEnabled];
+        [toggle addTarget:self action:@selector(detailedDiagnosticsChanged:)
+         forControlEvents:UIControlEventValueChanged];
+        toggle.accessibilityIdentifier = @"settings.switch.detailedDiagnostics";
+        cell.accessoryView = toggle;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
     NSString *value = self.values[title];
@@ -182,6 +202,11 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
     if ([title isEqualToString:@"ROM 池"]) {
         LWWQXRomPoolViewController *poolVC = [[LWWQXRomPoolViewController alloc] init];
         [self.navigationController pushViewController:poolVC animated:YES];
+        return;
+    }
+    if ([title isEqualToString:@"导出诊断包"]) {
+        UITableViewCell *cell = [self.tableview cellForRowAtIndexPath:indexPath];
+        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:self sourceView:cell];
         return;
     }
 
@@ -211,6 +236,10 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
 }
 
 #pragma mark - Private
+- (void)detailedDiagnosticsChanged:(UISwitch *)sender {
+    [LWDiagnosticLog setDetailedDiagnosticsEnabled:sender.on];
+}
+
 - (void)pushThemeOptions {
     NSArray<NSNumber *> *modes = LWThemeModes();
     NSMutableArray<NSString *> *titles = [NSMutableArray arrayWithCapacity:modes.count];

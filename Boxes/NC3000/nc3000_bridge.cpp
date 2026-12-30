@@ -1,10 +1,13 @@
 #include "nc3000_bridge.h"
+#include "LWRuntimeProbe.h"
 
 // Vendored GPL-3.0 core.  These headers are included with the same clang
 // portability patches that tools/build_nc3000_ref.sh applies to its scratch
 // copy; see that script for the exact transformations.
 #include "comm.h"
 #include "nc2000.h"
+#include "state.h"
+#include "cpu.h"
 #include "display.h"
 #include "spce061_bridge.h"
 #include "sound.h"
@@ -18,6 +21,7 @@
 // The core defines these globals in comm.cpp / key_new.cpp.
 extern WqxRom nc2k_rom;
 extern std::string rom_path;
+extern struct nc2k_states_t nc2k_states;
 void SetKeyWayback(int code_y, int code_x, bool down_or_up);
 bool is_clk_off();
 void warm_reset();
@@ -254,5 +258,15 @@ extern "C" bool LWNC3000StateLooksValid(const char *path) {
 extern "C" bool LWNC3000FlashOverlayLooksValid(const char *path) {
     if (!path || !*path) return false;
     return LWValidateFlashOverlayHeaderSize(path);
+}
+
+extern "C" LWRuntimeProbeData LWNC3000RuntimeProbe(void) {
+    LWRuntimeProbeData probe = {0};
+    probe.pc = cpu ? (uint32_t)cpu->PC : 0;
+    probe.ticks = (uint64_t)tick;
+    probe.lcdAddr = nc2k_states.lcdbuffaddr;
+    probe.lcdMask = nc2k_states.lcdbuffaddrmask;
+    probe.flags = is_clk_off() ? 1u : 0u;
+    return probe;
 }
 

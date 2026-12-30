@@ -11,6 +11,9 @@
 //
 
 #import "LWWQXMachineBackend.h"
+#import "LWRuntimeProbe.h"
+
+FOUNDATION_EXPORT NSDictionary *LWDiagProbeDictionary(LWRuntimeProbeData probe);
 
 @class LWWQXArchive;
 
@@ -58,5 +61,29 @@
 - (void)syncSessionPathToAuto;
 - (size_t)readAudioImpl:(int16_t *)out frames:(size_t)frames;
 - (uint32_t)audioSampleRateImpl;
+
+/// Optional diagnostic context for the base class. Returns a dictionary with:
+///   @"firmware": @[ @{ @"slot": NSString, @"name": NSString,
+///                      @"exists": @(BOOL), @"size": @(bytes),
+///                      @"fingerprint": NSString }, ... ],
+///   @"extras":   @{ NSString: NSObject, ... }
+/// Default implementation returns an empty dictionary.
+- (NSDictionary *)diagnosticContext;
+
+/// Record one startup resume candidate in the unified diagnostic format.
+/// The base implementation writes BOOT_RESUME_CANDIDATE and remembers the
+/// last candidate for -diagnosticSnapshot.
+- (void)recordResumeCandidate:(NSString *)relativeStatePath
+                    stateSize:(unsigned long long)stateSize
+                      stateOK:(BOOL)stateOK
+                  sidecarName:(nullable NSString *)sidecarName
+                  sidecarSize:(unsigned long long)sidecarSize
+                    sidecarOK:(BOOL)sidecarOK
+                       loaded:(BOOL)loaded;
+
+/// Optional read-only runtime probe (pc/ticks/lcdAddr/lcdMask/flags), called
+/// under the base lock only when detailed diagnostics is enabled. Return nil
+/// when the core has no probe.
+- (nullable NSDictionary *)runtimeProbeImpl;
 
 @end
