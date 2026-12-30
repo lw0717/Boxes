@@ -13,9 +13,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface LWDiagnosticExporter : NSObject
 
-/// Export `<Documents>/diagnostics/诊断包-yyyyMMdd-HHmmss.zip`.
+/// Export `<Documents>/diagnostics/诊断包-yyyyMMdd-HHmmss-SSS-xxxx.zip`.
 /// The archive contains boxes_diag.log, boxes_diag.prev.log, config.json and
-/// diagnostic_snapshot.json only.
+/// diagnostic_snapshot.json only. Only the most recent diagnostic package is
+/// kept on disk; older 诊断包-*.zip files are removed after a successful export.
 + (nullable NSURL *)exportDiagnosticPackageWithError:(NSError **)error;
 /// Export including the currently running backend's `diagnosticSnapshot`.
 + (nullable NSURL *)exportDiagnosticPackageWithBackendSnapshot:(nullable NSDictionary *)backendSnapshot

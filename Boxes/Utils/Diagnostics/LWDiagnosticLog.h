@@ -41,6 +41,10 @@ FOUNDATION_EXPORT NSUInteger const LWDiagnosticLogMaxBytes;
 - (NSString *)logFilePath;
 /// Existing log files in export order (current first, then previous).
 - (NSArray<NSString *> *)logFilePaths;
+/// Flush pending appends and copy existing log files into `directory` while
+/// holding the log's serial queue, so a concurrent rotation cannot move or
+/// delete a file mid-copy (used by diagnostic package export).
+- (BOOL)copyLogFilesToDirectory:(NSString *)directory error:(NSError **)error;
 - (nullable NSString *)tailStringWithMaxBytes:(NSUInteger)maxBytes;
 
 @end

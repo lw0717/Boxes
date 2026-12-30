@@ -16,6 +16,27 @@
 #import "LWWQXBackupManager.h"
 #include <stdio.h>
 
+/// Stubs presentation so the async share flow can be tested without invoking
+/// the system share sheet.
+@interface LWDiagnosticShareHostViewController : UIViewController
+@property (nonatomic, strong) NSMutableArray<UIViewController *> *presentedStubs;
+@end
+
+@implementation LWDiagnosticShareHostViewController
+- (instancetype)init {
+    if (self = [super init]) {
+        _presentedStubs = [NSMutableArray array];
+    }
+    return self;
+}
+- (void)presentViewController:(UIViewController *)viewControllerToPresent
+                     animated:(BOOL)flag
+                   completion:(void (^)(void))completion {
+    [self.presentedStubs addObject:viewControllerToPresent];
+    if (completion) completion();
+}
+@end
+
 @interface LWDiagnosticTests : XCTestCase
 @end
 
@@ -192,6 +213,90 @@
 
     [[NSFileManager defaultManager] removeItemAtPath:extractDir error:nil];
     [[NSFileManager defaultManager] removeItemAtPath:zipURL.path error:nil];
+}
+
+- (void)testExportKeepsOnlyLatestDiagnosticPackage {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *diagDir = [[LWDiagnosticLog sharedLog] directoryPath];
+    NSError *error = nil;
+    NSURL *first = [LWDiagnosticExporter exportDiagnosticPackageWithError:&error];
+    XCTAssertNotNil(first, @"first export should succeed: %@", error);
+    NSURL *second = [LWDiagnosticExporter exportDiagnosticPackageWithError:&error];
+    XCTAssertNotNil(second, @"second export should succeed: %@", error);
+    if (!second) return;
+
+    NSMutableArray *packages = [NSMutableArray array];
+    for (NSString *name in [fm contentsOfDirectoryAtPath:diagDir error:nil]) {
+        if ([name hasPrefix:@"诊断包-"] && [name hasSuffix:@".zip"]) {
+            [packages addObject:name];
+        }
+    }
+    XCTAssertEqual(packages.count, 1, @"only the latest diagnostic package should remain");
+    XCTAssertEqualObjects(packages.firstObject, second.lastPathComponent);
+    XCTAssertFalse([fm fileExistsAtPath:first.path], @"older package should be pruned");
+    [fm removeItemAtPath:second.path error:nil];
+}
+
+- (void)testShareIgnoresDoubleTapsAndReleasesGuard {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *diagDir = [[LWDiagnosticLog sharedLog] directoryPath];
+    UIWindow *originalKeyWindow = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState == UISceneActivationStateForegroundActive &&
+            [scene isKindOfClass:[UIWindowScene class]]) {
+            originalKeyWindow = ((UIWindowScene *)scene).keyWindow;
+            break;
+        }
+    }
+    LWDiagnosticShareHostViewController *hostVC = [[LWDiagnosticShareHostViewController alloc] init];
+    UIWindow *window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    window.rootViewController = hostVC;
+    [window makeKeyAndVisible];
+    @try {
+        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:hostVC
+                                                            sourceView:nil
+                                                       backendSnapshot:nil];
+        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:hostVC
+                                                            sourceView:nil
+                                                       backendSnapshot:nil];
+
+        XCTestExpectation *firstDone = [self expectationWithDescription:@"first share presented"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [firstDone fulfill];
+        });
+        [self waitForExpectationsWithTimeout:3.0 handler:nil];
+
+        XCTAssertEqual(hostVC.presentedStubs.count, 1, @"double tap should present only once");
+        XCTAssertTrue([hostVC.presentedStubs.firstObject isKindOfClass:[UIActivityViewController class]]);
+        XCTAssertTrue(hostVC.view.userInteractionEnabled);
+        NSUInteger packageCount = 0;
+        for (NSString *name in [fm contentsOfDirectoryAtPath:diagDir error:nil]) {
+            if ([name hasPrefix:@"诊断包-"] && [name hasSuffix:@".zip"]) packageCount++;
+        }
+        XCTAssertEqual(packageCount, 1, @"only one package should remain");
+
+        // Guard must be released: a subsequent export succeeds.
+        [hostVC.presentedStubs removeAllObjects];
+        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:hostVC
+                                                            sourceView:nil
+                                                       backendSnapshot:nil];
+        XCTestExpectation *secondDone = [self expectationWithDescription:@"second share presented"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [secondDone fulfill];
+        });
+        [self waitForExpectationsWithTimeout:3.0 handler:nil];
+        XCTAssertEqual(hostVC.presentedStubs.count, 1, @"guard should be released after presentation");
+    } @finally {
+        for (NSString *name in [fm contentsOfDirectoryAtPath:diagDir error:nil]) {
+            if ([name hasPrefix:@"诊断包-"] && [name hasSuffix:@".zip"]) {
+                [fm removeItemAtPath:[diagDir stringByAppendingPathComponent:name] error:nil];
+            }
+        }
+        window.hidden = YES;
+        [originalKeyWindow makeKeyAndVisible];
+    }
 }
 
 - (void)testRuntimeProbeDictionaryAndSnapshotFields {

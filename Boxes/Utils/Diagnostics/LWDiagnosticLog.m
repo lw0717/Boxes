@@ -278,6 +278,25 @@ static void LWDiagCoreCaptureSetEnabled(BOOL enabled) {
     return [paths copy];
 }
 
+- (BOOL)copyLogFilesToDirectory:(NSString *)directory error:(NSError **)error {
+    __block BOOL ok = YES;
+    __block NSError *copyError = nil;
+    dispatch_sync(_queue, ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        for (NSString *path in [self logFilePaths]) {
+            NSString *dest = [directory stringByAppendingPathComponent:path.lastPathComponent];
+            NSError *localError = nil;
+            if (![fm copyItemAtPath:path toPath:dest error:&localError]) {
+                ok = NO;
+                copyError = localError;
+                return;
+            }
+        }
+    });
+    if (!ok && error) *error = copyError;
+    return ok;
+}
+
 - (void)openFileLocked {
     const char *path = [[self logFilePath] fileSystemRepresentation];
     int newFD = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
