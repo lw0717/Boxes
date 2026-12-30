@@ -10,10 +10,8 @@
 
 @interface LWWQXGMUDScreenView : LWWQXScreenView
 
-/// Top inset reserved for the LCD zoom controls (corner-row centre + half the
-/// zoom bar + gap).  The LCD is fitted and centred below this line.
-/// Call after layout; before the corner button has a frame it falls back to
-/// the static control band.
+/// Top margin of the fitted LCD area.  The zoom bar is an on-demand overlay
+/// (double-tap to toggle) so it does not shrink the LCD permanently.
 - (CGFloat)lcdTopSafeInset;
 
 @end

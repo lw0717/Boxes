@@ -23,8 +23,4 @@
 /// order (row-major, up to 4 keys).  The base implementation is the NC1020 set.
 - (NSArray<LWKeyItem *> *)rightPanelKeyItems;
 
-/// The top-right 切换 button; used by LWWQXGMUDScreenView to align the LCD
-/// zoom bar with the corner row.
-@property (nonatomic, strong, readonly) UIButton *cornerToggleButton;
-
 @end

@@ -18,6 +18,8 @@
 #import "LWKeyItem.h"
 #import "LWAutolayout.h"
 #import "LWDisplaySettings.h"
+#import "LWAboutViewController.h"
+#import "LWGMUDDisplayOptionsViewController.h"
 
 @interface LWGMUDTestDelegate : NSObject <LWKeyboardViewDelegate>
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *downCodes;
@@ -53,6 +55,7 @@
 - (void)setUp {
     [super setUp];
     [[LWDisplaySettings sharedManager] setGmudLCDScale:LWGMUDMaxLCDScale];
+    [[LWDisplaySettings sharedManager] setGmudLCDDoubleTapEnabled:YES];
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     [self.window makeKeyAndVisible];
 }
@@ -60,6 +63,7 @@
 - (void)tearDown {
     [LWEmulationRunner stopAllActiveRunners];
     [[LWDisplaySettings sharedManager] setGmudLCDScale:LWGMUDMaxLCDScale];
+    [[LWDisplaySettings sharedManager] setGmudLCDDoubleTapEnabled:YES];
     self.window.hidden = YES;
     self.window.rootViewController = nil;
     self.window = nil;
@@ -332,9 +336,21 @@
     }
 }
 
+- (void)toggleLCDZoomBarInView:(LWWQXGMUDScreenView *)screen {
+    UITapGestureRecognizer *doubleTap = nil;
+    for (UIGestureRecognizer *gesture in screen.gestureRecognizers) {
+        if ([gesture isKindOfClass:[UITapGestureRecognizer class]] &&
+            ((UITapGestureRecognizer *)gesture).numberOfTapsRequired == 2) {
+            doubleTap = (UITapGestureRecognizer *)gesture;
+            break;
+        }
+    }
+    XCTAssertNotNil(doubleTap, @"missing double-tap gesture");
+    [screen performSelector:NSSelectorFromString(@"handleLCDDoubleTap:") withObject:doubleTap];
+}
+
 /// The +/- controls must resize the GMUD LCD while keeping its pixel aspect,
-/// centring it below the zoom bar, clamping at 50%-100%, and persisting the
-/// chosen scale.
+/// centring it, clamping at 50%-100%, and persisting the chosen scale.
 - (void)testGMUDLCDScaleButtonsResizeLCDWithoutDistortion {
     LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:CGRectZero
                                                                       style:LWScreenStyleLandscape
@@ -346,6 +362,7 @@
     }];
     [self.window layoutIfNeeded];
 
+    [self toggleLCDZoomBarInView:screen];
     UIButton *zoomOut = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.zoomOut" inView:screen];
     UIButton *zoomIn = (UIButton *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.zoomIn" inView:screen];
     UILabel *label = (UILabel *)[self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleLabel" inView:screen];
@@ -375,14 +392,12 @@
     XCTAssertEqualWithAccuracy([[LWDisplaySettings sharedManager] gmudLCDScale], 0.5, 0.001);
     CGPoint lcdCenter = [screen convertPoint:screen.lcdView.center fromView:screen.lcdView.superview];
     XCTAssertEqualWithAccuracy(lcdCenter.x, CGRectGetWidth(screen.bounds) / 2.0, 1.0);
-    // Centred in the area below the top zoom-bar band (4pt bottom fit inset).
     XCTAssertEqualWithAccuracy(lcdCenter.y,
                                ([screen lcdTopSafeInset] + CGRectGetHeight(screen.bounds) - 4.0) / 2.0,
                                1.0);
     UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
     XCTAssertNotNil(scaleBar);
-    XCTAssertEqual(CGRectIntersectsRect(screen.lcdView.frame, scaleBar.frame), NO,
-                   @"LCD must not sit under the zoom controls");
+    XCTAssertFalse(scaleBar.hidden);
 
     // At the lower bound extra taps must not shrink further.
     [zoomOut sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -436,8 +451,10 @@
         XCTAssertLessThan(CGRectGetMidY(toggleFrame), size.height * 0.25);
         XCTAssertEqualWithAccuracy(CGRectGetMidY(saveFrame), CGRectGetMidY(toggleFrame), 1.0);
         UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
-        XCTAssertEqualWithAccuracy(CGRectGetMidY(scaleBar.frame), CGRectGetMidY(saveFrame), 1.0,
-                                   @"zoom bar must align with the corner-button row");
+        XCTAssertEqual(CGRectIntersectsRect(scaleBar.frame, saveFrame), NO,
+                       @"zoom bar must not overlap 保存");
+        XCTAssertEqual(CGRectIntersectsRect(scaleBar.frame, toggleFrame), NO,
+                       @"zoom bar must not overlap 切换");
 
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         [self collectButtonsInView:screen into:buttons];
@@ -462,7 +479,7 @@
 
 /// Wide/short viewports must still keep the corner buttons clear of the
 /// D-pad/right panel by shrinking both the corner zone and the panels, with
-/// the zoom bar aligned to the corner row and clear of the LCD.
+/// the zoom bar hidden by default.
 - (void)testGMUDCornerButtonsClearPanelsOnWideShortViewports {
     NSArray<NSValue *> *sizes = @[
         [NSValue valueWithCGSize:CGSizeMake(800, 300)],
@@ -488,11 +505,7 @@
 
         UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
         XCTAssertNotNil(scaleBar);
-        XCTAssertEqualWithAccuracy(CGRectGetMidY(scaleBar.frame), CGRectGetMidY(saveFrame), 1.0,
-                                   @"%.0fx%.0f: zoom bar must align with the corner row",
-                                   size.width, size.height);
-        XCTAssertEqual(CGRectIntersectsRect(screen.lcdView.frame, scaleBar.frame), NO,
-                       @"%.0fx%.0f: LCD must clear the zoom controls", size.width, size.height);
+        XCTAssertTrue(scaleBar.hidden, @"zoom bar must be hidden by default");
 
         NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
         [self collectButtonsInView:screen into:buttons];
@@ -542,9 +555,14 @@
                                        ([screen lcdTopSafeInset] + size.height - 4.0) / 2.0, 1.0);
             UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
             XCTAssertGreaterThan(scaleBar.frame.size.width, 0.0);
-            XCTAssertEqual(CGRectIntersectsRect(lcdFrame, scaleBar.frame), NO,
-                           @"LCD must not sit under the zoom controls on %.0fx%.0f",
-                           size.width, size.height);
+            XCTAssertLessThanOrEqual(scaleBar.frame.size.width, 100.0,
+                                     @"zoom bar must stay compact");
+            XCTAssertLessThanOrEqual(scaleBar.frame.size.height, 26.0,
+                                     @"zoom bar must stay compact");
+            XCTAssertEqualWithAccuracy(CGRectGetHeight(lcdFrame),
+                                       size.height - [screen lcdTopSafeInset] - 4.0, 1.0,
+                                       @"100%% LCD should use the full fitted height");
+            XCTAssertTrue(scaleBar.hidden, @"zoom bar must be hidden by default");
         }
     }
 }
@@ -605,6 +623,98 @@
         previousWidth = width;
     }
     XCTAssertEqualWithAccuracy(previousWidth, baseWidth * 0.5, 1.0);
+}
+
+/// The zoom bar is hidden by default and toggled by a double-tap gesture;
+/// disabling double-tap in settings hides it and disables the gesture.
+- (void)testGMUDLCDZoomBarDoubleTapToggle {
+    LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:self.window.bounds
+                                                                      style:LWScreenStyleLandscape
+                                                                    machine:0
+                                                                   delegate:[[LWGMUDTestDelegate alloc] init]];
+    [self.window addSubview:screen];
+    [self.window layoutIfNeeded];
+
+    UIView *scaleBar = [self viewWithAccessibilityIdentifier:@"gmud.lcd.scaleBar" inView:screen];
+    XCTAssertNotNil(scaleBar);
+    XCTAssertTrue(scaleBar.hidden);
+    UITapGestureRecognizer *doubleTap = nil;
+    for (UIGestureRecognizer *gesture in screen.gestureRecognizers) {
+        if ([gesture isKindOfClass:[UITapGestureRecognizer class]] &&
+            ((UITapGestureRecognizer *)gesture).numberOfTapsRequired == 2) {
+            doubleTap = (UITapGestureRecognizer *)gesture;
+            break;
+        }
+    }
+    XCTAssertNotNil(doubleTap);
+    XCTAssertTrue(doubleTap.enabled);
+
+    [self toggleLCDZoomBarInView:screen];
+    XCTAssertFalse(scaleBar.hidden);
+    [self toggleLCDZoomBarInView:screen];
+    XCTAssertTrue(scaleBar.hidden);
+
+    [[LWDisplaySettings sharedManager] setGmudLCDDoubleTapEnabled:NO];
+    XCTAssertFalse(doubleTap.enabled);
+    XCTAssertTrue(scaleBar.hidden);
+    [[LWDisplaySettings sharedManager] setGmudLCDDoubleTapEnabled:YES];
+    XCTAssertTrue(doubleTap.enabled);
+}
+
+/// Settings entry exposes the double-tap switch and the default LCD scale.
+- (void)testGMUDDisplayOptionsSettingsAndSettingsEntry {
+    [[LWDisplaySettings sharedManager] setGmudLCDScale:0.8];
+    LWWQXGMUDScreenView *screen = [[LWWQXGMUDScreenView alloc] initWithFrame:self.window.bounds
+                                                                      style:LWScreenStyleLandscape
+                                                                    machine:0
+                                                                   delegate:[[LWGMUDTestDelegate alloc] init]];
+    [self.window addSubview:screen];
+    [self.window layoutIfNeeded];
+    CGFloat fullWidth = screen.lcdView.bounds.size.width / 0.8; // 100% baseline
+
+    LWAboutViewController *settings = [[LWAboutViewController alloc] init];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:settings];
+    self.window.rootViewController = nav;
+    [self.window layoutIfNeeded];
+
+    UITableView *settingsTable = (UITableView *)[self viewWithAccessibilityIdentifier:@"settings.table"
+                                                                              inView:settings.view];
+    XCTAssertNotNil(settingsTable);
+    NSIndexPath *entry = [NSIndexPath indexPathForRow:2 inSection:0];
+    UITableViewCell *entryCell = [settingsTable cellForRowAtIndexPath:entry];
+    XCTAssertEqualObjects(entryCell.textLabel.text, @"游戏界面 LCD");
+    XCTAssertTrue([entryCell.detailTextLabel.text containsString:@"80%"]);
+    XCTAssertTrue([entryCell.detailTextLabel.text containsString:@"双击开"]);
+
+    [(id<UITableViewDelegate>)settings tableView:settingsTable didSelectRowAtIndexPath:entry];
+    LWGMUDDisplayOptionsViewController *options =
+        (LWGMUDDisplayOptionsViewController *)nav.topViewController;
+    XCTAssertTrue([options isKindOfClass:[LWGMUDDisplayOptionsViewController class]]);
+    [options loadViewIfNeeded];
+    [options.view layoutIfNeeded];
+
+    UISwitch *toggle = (UISwitch *)[self viewWithAccessibilityIdentifier:@"gmudSettings.switch.doubleTap"
+                                                                 inView:options.view];
+    XCTAssertNotNil(toggle);
+    XCTAssertTrue(toggle.on);
+    toggle.on = NO;
+    [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+    XCTAssertFalse([LWDisplaySettings sharedManager].gmudLCDDoubleTapEnabled);
+
+    UITableView *optionsTable = (UITableView *)[self viewWithAccessibilityIdentifier:@"gmudSettings.table"
+                                                                             inView:options.view];
+    XCTAssertNotNil(optionsTable);
+    [(id<UITableViewDelegate>)options tableView:optionsTable
+                      didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:3 inSection:1]];
+    XCTAssertEqualWithAccuracy([LWDisplaySettings sharedManager].gmudLCDScale, 0.7, 0.001);
+    [self.window layoutIfNeeded];
+    XCTAssertEqualWithAccuracy(screen.lcdView.bounds.size.width, fullWidth * 0.7, 1.0,
+                               @"live GMUD screen must follow the default scale setting");
+
+    [settingsTable reloadData];
+    entryCell = [settingsTable cellForRowAtIndexPath:entry];
+    XCTAssertTrue([entryCell.detailTextLabel.text containsString:@"70%"]);
+    XCTAssertTrue([entryCell.detailTextLabel.text containsString:@"双击关"]);
 }
 
 - (void)testBK4980RootViewCanToggleGMUDLayout {

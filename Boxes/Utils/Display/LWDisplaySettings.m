@@ -8,6 +8,7 @@
 
 NSNotificationName const LWLCDRenderModeDidChangeNotification = @"LWLCDRenderModeDidChangeNotification";
 NSNotificationName const LWGmudLCDScaleDidChangeNotification = @"LWGmudLCDScaleDidChangeNotification";
+NSNotificationName const LWGmudLCDDoubleTapDidChangeNotification = @"LWGmudLCDDoubleTapDidChangeNotification";
 
 CGFloat const LWGMUDMinLCDScale = 0.5;
 CGFloat const LWGMUDMaxLCDScale = 1.0;
@@ -15,6 +16,7 @@ CGFloat const LWGMUDLCDScaleStep = 0.1;
 
 static NSString * const LWLCDRenderModeUserDefaultsKey = @"LWLCDRenderMode";
 static NSString * const LWGmudLCDScaleUserDefaultsKey = @"LWGmudLCDScale";
+static NSString * const LWGmudLCDDoubleTapUserDefaultsKey = @"LWGmudLCDDoubleTapEnabled";
 
 @interface LWDisplaySettings ()
 + (BOOL)isValidMode:(NSInteger)mode;
@@ -46,6 +48,10 @@ static NSString * const LWGmudLCDScaleUserDefaultsKey = @"LWGmudLCDScale";
         CGFloat scale = ([storedScale respondsToSelector:@selector(doubleValue)])
             ? (CGFloat)[storedScale doubleValue] : LWGMUDMaxLCDScale;
         _gmudLCDScale = [self.class clampedGmudLCDScale:scale];
+        id storedDoubleTap = [defaults objectForKey:LWGmudLCDDoubleTapUserDefaultsKey];
+        _gmudLCDDoubleTapEnabled = (storedDoubleTap == nil)
+            ? YES
+            : [storedDoubleTap respondsToSelector:@selector(boolValue)] && [storedDoubleTap boolValue];
     }
     return self;
 }
@@ -86,6 +92,23 @@ static NSString * const LWGmudLCDScaleUserDefaultsKey = @"LWGmudLCDScale";
     [NSUserDefaults.standardUserDefaults setDouble:clamped forKey:LWGmudLCDScaleUserDefaultsKey];
     [NSUserDefaults.standardUserDefaults synchronize];
     [NSNotificationCenter.defaultCenter postNotificationName:LWGmudLCDScaleDidChangeNotification
+                                                    object:self];
+}
+
+- (void)setGmudLCDDoubleTapEnabled:(BOOL)enabled {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self setGmudLCDDoubleTapEnabled:enabled];
+        });
+        return;
+    }
+    if (_gmudLCDDoubleTapEnabled == enabled) {
+        return;
+    }
+    _gmudLCDDoubleTapEnabled = enabled;
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:LWGmudLCDDoubleTapUserDefaultsKey];
+    [NSUserDefaults.standardUserDefaults synchronize];
+    [NSNotificationCenter.defaultCenter postNotificationName:LWGmudLCDDoubleTapDidChangeNotification
                                                     object:self];
 }
 

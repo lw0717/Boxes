@@ -23,15 +23,16 @@ static BOOL LWGMUDShouldInjectSpeedKey(LWWQXMachineType machine, NSInteger code)
 
 // Minimum vertical breathing room so a "fit" LCD never touches/clips an edge.
 static CGFloat const LWGMUDLCDFitInset = 4.0;
-static CGFloat const LWGMUDLCDControlHeight = 32.0;
-static CGFloat const LWGMUDLCDControlTopInset = 6.0;
-static CGFloat const LWGMUDLCDControlButtonWidth = 38.0;
-static CGFloat const LWGMUDLCDControlLabelWidth = 48.0;
-static CGFloat const LWGMUDLCDControlSpacing = 4.0;
-// Gap between the zoom bar and the top of the fitted LCD.
-static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
+// Compact zoom bar pinned to the top edge so it barely takes LCD space.
+static CGFloat const LWGMUDLCDControlHeight = 24.0;
+static CGFloat const LWGMUDLCDControlTopInset = 4.0;
+static CGFloat const LWGMUDLCDControlButtonWidth = 28.0;
+static CGFloat const LWGMUDLCDControlLabelWidth = 36.0;
+static CGFloat const LWGMUDLCDControlSpacing = 2.0;
+// Accessibility identifier for the on-demand zoom bar.
+static NSString * const LWGMUDLCDScaleBarIdentifier = @"gmud.lcd.scaleBar";
 
-@interface LWWQXGMUDScreenView ()
+@interface LWWQXGMUDScreenView () <UIGestureRecognizerDelegate>
 
 @property (nonatomic, assign) LWScreenStyle style;
 
@@ -40,6 +41,7 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
 
 @property (nonatomic, strong) NSLayoutConstraint *lcdWidthConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *lcdCenterYConstraint;
+@property (nonatomic, strong) UITapGestureRecognizer *lcdDoubleTapGesture;
 @property (nonatomic, strong) UIView *lcdScaleBar;
 @property (nonatomic, strong) UIButton *lcdZoomOutButton;
 @property (nonatomic, strong) UIButton *lcdZoomInButton;
@@ -61,19 +63,18 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
     [self addSubview:self.keyboardView];
 
     [self setupLCDScaleControls];
+    [self setupLCDDoubleTapGesture];
 
-    // Fit logic: the LCD is always fully visible, centred in the area below
-    // the zoom bar, and keeps its native pixel aspect.  The +/- scale
-    // multiplies the *fit* baseline (the largest LCD that fits in that area),
-    // not the full container width, so every step (100% -> 90% -> 80% ...)
-    // visibly changes the size even when the fit baseline is height-limited
-    // (e.g. BBK4980 on iPhone).
+    // Fit logic: the LCD is always fully visible, centred, and keeps its native
+    // pixel aspect.  The +/- scale multiplies the *fit* baseline (the largest
+    // LCD that fits inside the viewport), not the full container width, so every
+    // step (100% -> 90% -> 80% ...) visibly changes the size even when the fit
+    // baseline is height-limited (e.g. BBK4980 on iPhone).
     [self.lcdView lw_makeConstraints:^(LWConstraintMaker * _Nonnull make) {
         make.centerX.equalTo(self);
     }];
-    // Centre the LCD in the area below the zoom bar, not the whole screen, so
-    // the +/- capsule never covers the top LCD row.  The offset is refreshed in
-    // -updateLCDWidthConstraint once the corner button's real size is known.
+    // Centre the LCD in [topSafeInset, height - fitInset]; the zoom bar is a
+    // hidden-by-default overlay toggled by double-tap, not a permanent band.
     self.lcdCenterYConstraint =
         [NSLayoutConstraint constraintWithItem:self.lcdView
                                      attribute:NSLayoutAttributeCenterY
@@ -112,6 +113,10 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
                                            selector:@selector(lcdScaleDidChange:)
                                                name:LWGmudLCDScaleDidChangeNotification
                                              object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self
+                                           selector:@selector(lcdDoubleTapSettingDidChange:)
+                                               name:LWGmudLCDDoubleTapDidChangeNotification
+                                             object:nil];
 }
 
 - (void)dealloc {
@@ -125,7 +130,8 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
     self.lcdScaleBar.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.45];
     self.lcdScaleBar.layer.cornerRadius = LWGMUDLCDControlHeight / 2.0;
     self.lcdScaleBar.clipsToBounds = YES;
-    self.lcdScaleBar.accessibilityIdentifier = @"gmud.lcd.scaleBar";
+    self.lcdScaleBar.accessibilityIdentifier = LWGMUDLCDScaleBarIdentifier;
+    self.lcdScaleBar.hidden = YES;
     [self addSubview:self.lcdScaleBar];
 
     self.lcdZoomOutButton = [self lcdControlButtonWithTitle:@"-" identifier:@"gmud.lcd.zoomOut"];
@@ -135,7 +141,7 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
 
     self.lcdScaleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     self.lcdScaleLabel.textColor = [UIColor whiteColor];
-    self.lcdScaleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    self.lcdScaleLabel.font = [UIFont boldSystemFontOfSize:10.0];
     self.lcdScaleLabel.textAlignment = NSTextAlignmentCenter;
     self.lcdScaleLabel.accessibilityIdentifier = @"gmud.lcd.scaleLabel";
 
@@ -150,19 +156,10 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
     [self.lcdScaleBar addSubview:stack];
 
     [self.lcdScaleBar lw_makeConstraints:^(LWConstraintMaker *make) {
+        make.top.equalTo(self).offset(LWGMUDLCDControlTopInset);
         make.centerX.equalTo(self);
         make.height.equalTo(@(LWGMUDLCDControlHeight));
     }];
-    // Vertically align the zoom bar with the left/right corner buttons.
-    NSLayoutConstraint *barCenterY =
-        [NSLayoutConstraint constraintWithItem:self.lcdScaleBar
-                                     attribute:NSLayoutAttributeCenterY
-                                     relatedBy:NSLayoutRelationEqual
-                                        toItem:self.keyboardView.cornerToggleButton
-                                     attribute:NSLayoutAttributeCenterY
-                                    multiplier:1.0
-                                      constant:0.0];
-    barCenterY.active = YES;
     [stack lw_makeConstraints:^(LWConstraintMaker *make) {
         make.top.left.right.bottom.equalTo(self.lcdScaleBar);
     }];
@@ -177,13 +174,43 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
     }];
 }
 
+- (void)setupLCDDoubleTapGesture {
+    UITapGestureRecognizer *doubleTap =
+        [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleLCDDoubleTap:)];
+    doubleTap.numberOfTapsRequired = 2;
+    doubleTap.cancelsTouchesInView = NO;
+    doubleTap.delegate = self;
+    doubleTap.enabled = [LWDisplaySettings sharedManager].gmudLCDDoubleTapEnabled;
+    [self addGestureRecognizer:doubleTap];
+    self.lcdDoubleTapGesture = doubleTap;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+       shouldReceiveTouch:(UITouch *)touch {
+    // Double-tapping a game key or the +/- buttons must not toggle the bar.
+    return ![touch.view isKindOfClass:[UIButton class]];
+}
+
+- (void)handleLCDDoubleTap:(UITapGestureRecognizer *)gesture {
+    (void)gesture;
+    self.lcdScaleBar.hidden = !self.lcdScaleBar.hidden;
+}
+
+- (void)lcdDoubleTapSettingDidChange:(NSNotification *)notification {
+    BOOL enabled = [LWDisplaySettings sharedManager].gmudLCDDoubleTapEnabled;
+    self.lcdDoubleTapGesture.enabled = enabled;
+    if (!enabled) {
+        self.lcdScaleBar.hidden = YES;
+    }
+}
+
 - (UIButton *)lcdControlButtonWithTitle:(NSString *)title identifier:(NSString *)identifier {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     [button setTitle:title forState:UIControlStateNormal];
     [button setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [button setTitleColor:[[UIColor whiteColor] colorWithAlphaComponent:0.5]
                  forState:UIControlStateDisabled];
-    button.titleLabel.font = [UIFont boldSystemFontOfSize:20.0];
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:16.0];
     button.exclusiveTouch = YES;
     button.accessibilityIdentifier = identifier;
     return button;
@@ -200,14 +227,9 @@ static CGFloat const LWGMUDLCDControlBottomGap = 6.0;
 }
 
 - (CGFloat)lcdTopSafeInset {
-    [self.keyboardView layoutIfNeeded];
-    UIButton *corner = self.keyboardView.cornerToggleButton;
-    CGRect cornerFrame = [corner convertRect:corner.bounds toView:self];
-    if (CGRectGetHeight(cornerFrame) <= 0.0) {
-        return LWGMUDLCDControlTopInset + LWGMUDLCDControlHeight + LWGMUDLCDControlBottomGap;
-    }
-    return CGRectGetMidY(cornerFrame) + LWGMUDLCDControlHeight / 2.0
-         + LWGMUDLCDControlBottomGap;
+    // The zoom bar is hidden by default and overlays the LCD when toggled; only
+    // a small margin is kept so the LCD uses the full available area.
+    return LWGMUDLCDFitInset;
 }
 
 /// width = min(self.width, (self.height - topSafeInset - inset) / aspect) * scale,

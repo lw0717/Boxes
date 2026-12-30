@@ -152,7 +152,6 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
 
 @interface LWGMUDKeyboardView ()
 @property (nonatomic, strong) NSMutableArray<UIButton *> *lw_buttons;
-@property (nonatomic, strong, readwrite) UIButton *cornerToggleButton;
 - (UIStackView *)lw_horizontalStack;
 - (UIStackView *)lw_verticalStack;
 - (UIView *)lw_spacer;
@@ -263,7 +262,6 @@ static void LWGMUDSetCornerButtonConstraints(UIButton *button, UIView *container
         save.accessibilityIdentifier = @"gmud.corner.save";
     UIButton *toggle = [self lw_buttonWithTitle:@"切换" tag:kWQXCustomKeyCodeSwitch];
     toggle.accessibilityIdentifier = @"gmud.corner.switch";
-    self.cornerToggleButton = toggle;
         [self addSubview:save];
         [self addSubview:toggle];
         LWGMUDSetCornerButtonConstraints(save, self, YES);

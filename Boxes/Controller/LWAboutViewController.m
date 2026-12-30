@@ -8,11 +8,11 @@
 
 #import "LWAboutViewController.h"
 #import "LWAppearanceOptionsViewController.h"
+#import "LWGMUDDisplayOptionsViewController.h"
+#import "LWDiagnosticOptionsViewController.h"
 #import "LWAutolayout.h"
 #import "LWThemeManager.h"
 #import "LWDisplaySettings.h"
-#import "LWDiagnosticExporter.h"
-#import "LWDiagnosticLog.h"
 #import "LWWQXRomPool.h"
 #import "LWWQXRomPoolViewController.h"
 #import "LWTipViewController.h"
@@ -54,6 +54,13 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
                                            selector:@selector(appearanceDidChange:)
                                                name:LWLCDRenderModeDidChangeNotification
                                              object:nil];
+    for (NSNotificationName name in @[LWGmudLCDScaleDidChangeNotification,
+                                      LWGmudLCDDoubleTapDidChangeNotification]) {
+        [NSNotificationCenter.defaultCenter addObserver:self
+                                               selector:@selector(appearanceDidChange:)
+                                                   name:name
+                                                 object:nil];
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -80,15 +87,15 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
 }
 
 - (void)setupData {
-    self.headerTitles = @[@"外观", @"存储", @"支持", @"关于"];
+    self.headerTitles = @[@"外观", @"存储与诊断", @"支持", @"关于"];
     self.titles = @[
         @[
             @"主题",
             @"显示效果",
+            @"游戏界面 LCD",
         ], @[
             @"ROM 池",
-            @"导出诊断包",
-            @"详细诊断",
+            @"诊断",
         ], @[
             @"支持开发者",
         ], @[
@@ -146,9 +153,16 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     if (isAppearanceRow) {
-        cell.detailTextLabel.text = indexPath.row == 0
-            ? [LWThemeManager titleForMode:[LWThemeManager sharedManager].mode]
-            : [LWDisplaySettings titleForMode:[LWDisplaySettings sharedManager].renderMode];
+        if (indexPath.row == 0) {
+            cell.detailTextLabel.text = [LWThemeManager titleForMode:[LWThemeManager sharedManager].mode];
+        } else if (indexPath.row == 1) {
+            cell.detailTextLabel.text = [LWDisplaySettings titleForMode:[LWDisplaySettings sharedManager].renderMode];
+        } else {
+            LWDisplaySettings *settings = [LWDisplaySettings sharedManager];
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld%% · 双击%@",
+                (long)llround(settings.gmudLCDScale * 100.0),
+                settings.gmudLCDDoubleTapEnabled ? @"开" : @"关"];
+        }
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
@@ -165,18 +179,8 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         return cell;
     }
-    if ([title isEqualToString:@"导出诊断包"]) {
+    if ([title isEqualToString:@"诊断"]) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        return cell;
-    }
-    if ([title isEqualToString:@"详细诊断"]) {
-        UISwitch *toggle = [[UISwitch alloc] initWithFrame:CGRectZero];
-        toggle.on = [LWDiagnosticLog detailedDiagnosticsEnabled];
-        [toggle addTarget:self action:@selector(detailedDiagnosticsChanged:)
-         forControlEvents:UIControlEventValueChanged];
-        toggle.accessibilityIdentifier = @"settings.switch.detailedDiagnostics";
-        cell.accessoryView = toggle;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
     NSString *value = self.values[title];
@@ -194,6 +198,9 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
             [self pushThemeOptions];
         } else if (indexPath.row == 1) {
             [self pushDisplayOptions];
+        } else {
+            LWGMUDDisplayOptionsViewController *vc = [[LWGMUDDisplayOptionsViewController alloc] init];
+            [self.navigationController pushViewController:vc animated:YES];
         }
         return;
     }
@@ -204,9 +211,9 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
         [self.navigationController pushViewController:poolVC animated:YES];
         return;
     }
-    if ([title isEqualToString:@"导出诊断包"]) {
-        UITableViewCell *cell = [self.tableview cellForRowAtIndexPath:indexPath];
-        [LWDiagnosticExporter shareDiagnosticPackageFromViewController:self sourceView:cell];
+    if ([title isEqualToString:@"诊断"]) {
+        LWDiagnosticOptionsViewController *vc = [[LWDiagnosticOptionsViewController alloc] init];
+        [self.navigationController pushViewController:vc animated:YES];
         return;
     }
 
@@ -236,10 +243,6 @@ static NSArray<NSNumber *> *LWDisplayModes(void) {
 }
 
 #pragma mark - Private
-- (void)detailedDiagnosticsChanged:(UISwitch *)sender {
-    [LWDiagnosticLog setDetailedDiagnosticsEnabled:sender.on];
-}
-
 - (void)pushThemeOptions {
     NSArray<NSNumber *> *modes = LWThemeModes();
     NSMutableArray<NSString *> *titles = [NSMutableArray arrayWithCapacity:modes.count];
