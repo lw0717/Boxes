@@ -15,6 +15,8 @@ S="$SRC/src_nc3000"
 SP="$SRC/spce061a"
 OUT="${1:-/tmp/nc3000_ref_headless}"
 
+DIAG="$ROOT/Boxes/Utils/Diagnostics"
+
 # Self-contained SDL shim: the core is GUI/audio-backend agnostic when driven
 # through its API, so no SDL2 (or Homebrew) dependency is needed.
 SDK_INC="-I$SRC/sdlshim -I$SRC/sdlshim/SDL2"
@@ -67,7 +69,7 @@ if [ $# -ge 2 ]; then
   for f in "${CORE_SOURCES[@]}"; do
     [ "$(basename "$f")" = "main_headless.cpp" ] || BRIDGE_CORES+=("$f")
   done
-  clang++ $CXXFLAGS -I"$SRC" $INCLUDES \
+  clang++ $CXXFLAGS -I"$SRC" -I"$DIAG" $INCLUDES \
     "$SRC/bridge_test.cpp" "$SRC/nc3000_bridge.cpp" \
     "${BRIDGE_CORES[@]}" "${OBJS[@]}" $SDK_LIB -o "$BRIDGE_OUT"
   echo "built $BRIDGE_OUT"

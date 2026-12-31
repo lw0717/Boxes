@@ -15,8 +15,10 @@ SRC="$ROOT/Boxes/BBK4980"
 BUILD="$(mktemp -d "${TMPDIR:-/tmp}/bbk4980_web_obj.XXXXXX")"
 trap 'rm -rf "$BUILD"' EXIT
 
+DIAG="$ROOT/Boxes/Utils/Diagnostics"
+
 clang -std=c11 -O2 -w -I"$SRC/src" -c "$SRC/src/libretro.c" -o "$BUILD/libretro.o"
-clang++ -std=c++11 -O2 -w -I"$SRC" -c "$SRC/bk4980_bridge.cpp" -o "$BUILD/bridge.o"
+clang++ -std=c++11 -O2 -w -I"$SRC" -I"$DIAG" -c "$SRC/bk4980_bridge.cpp" -o "$BUILD/bridge.o"
 clang++ -std=c++11 -O2 -w -I"$SRC" -c "$DIR/wrapper.cpp" -o "$BUILD/wrapper.o"
 clang++ -std=c++11 -O2 -w -dynamiclib "$BUILD/libretro.o" "$BUILD/bridge.o" "$BUILD/wrapper.o" \
     -o "$DIR/libbk4980.dylib"
